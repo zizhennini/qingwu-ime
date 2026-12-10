@@ -1,0 +1,20 @@
+Package: qingwu-ime
+Version: @PROJECT_VERSION@
+Section: utils
+Priority: optional
+Architecture: @QINGWU_DEB_ARCH@
+Installed-Size: @QINGWU_INSTALLED_SIZE@
+Depends: @QINGWU_FRAMEWORK_DEPS@, libc6 (>= 2.14), libstdc++6 (>= 5.2),
+ python3, python3-gi, python3-dbus, gir1.2-appindicator3-0.1
+Maintainer: Qingwu IME contributors <qingwu-ime@localhost>
+Homepage: https://github.com/your-account/qingwu-ime
+Description: Qingwu Pinyin input method for Fcitx (Linux)
+ Qingwu is a community fork of the Zhiyi IME Linux port. Reuses the upstream
+ 1.46-million-entry pinyin lexicon and shuangpin schemas. Ships the input method
+ addon for the
+ selected Fcitx front end, with the same engine behavior on Fcitx 4 and Fcitx 5.
+ .
+ Supports full pinyin, initials abbreviations, fuzzy pinyin, five shuangpin
+ schemes, sentence composition, Chinese punctuation and user dictionary
+ learning. Configuration is handled by the qingwu-config command and the
+ qingwu-tray settings menu (all options, including skin switching).

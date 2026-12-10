@@ -1,0 +1,39 @@
+# CMake / build trees
+/build/
+/cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+CPackConfig.cmake
+CPackSourceConfig.cmake
+Makefile
+*.o
+*.a
+*.so
+
+# Debian package output
+/dist/
+_CPack_Packages/
+*.deb
+
+# Local Fcitx SDK, downloaded by scripts/fetch-sdk.sh on first build
+/.deps/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Runtime dictionaries generated from vendor/data/pinyin.dict.db.zip
+qingwu.dict.bin
+qingwu.initials.bin
+qingwu.syllables
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# ZCode session artifacts
+.zcode/
