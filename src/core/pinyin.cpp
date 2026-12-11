@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <json.hpp>
 
 namespace qingwu {
@@ -111,40 +112,66 @@ std::vector<std::string> PinyinTable::fuzzy_variants(const std::string& input,
 }
 
 bool ShuangpinTable::load(const std::string& schema_path) {
+    clear();
     std::ifstream in(schema_path);
     if (!in) return false;
     try {
         nlohmann::json j;
         in >> j;
         const auto& speller = j.at("speller");
-        const auto& initials = speller.at("initials");
-        for (auto it = initials.begin(); it != initials.end(); ++it) {
-            const std::string key = it.value().get<std::string>();
-            if (key.size() == 1) initial_by_key_[key[0]] = it.key();
-        }
-        const auto& finals = speller.at("finals");
-        for (auto it = finals.begin(); it != finals.end(); ++it) {
-            const std::string key = it.value().get<std::string>();
-            if (key.size() == 1) {
-                const auto inserted = final_by_key_.emplace(key[0], it.key());
-                // Keep the longest final when a key maps to several.
-                if (!inserted.second && it.key().size() > inserted.first->second.size()) {
-                    inserted.first->second = it.key();
+        // A schema value is either one key ("ang": "h") or several keys for
+        // the same syllable ("ue": ["t", "v"]). Both forms occur upstream.
+        auto each_key = [](const nlohmann::json& value,
+                           const std::function<void(const std::string&)>& fn) {
+            if (value.is_string()) {
+                fn(value.get<std::string>());
+            } else if (value.is_array()) {
+                for (const auto& item : value) {
+                    if (item.is_string()) fn(item.get<std::string>());
                 }
             }
+        };
+        for (auto it = speller.at("initials").begin();
+             it != speller.at("initials").end(); ++it) {
+            each_key(it.value(), [&](const std::string& key) {
+                if (key.size() == 1) initial_by_key_[key[0]] = it.key();
+            });
+        }
+        for (auto it = speller.at("finals").begin();
+             it != speller.at("finals").end(); ++it) {
+            each_key(it.value(), [&](const std::string& key) {
+                if (key.size() != 1) return;
+                const auto inserted = final_by_key_.emplace(key[0], it.key());
+                // Keep the longest final when a key maps to several.
+                if (!inserted.second &&
+                    it.key().size() > inserted.first->second.size()) {
+                    inserted.first->second = it.key();
+                }
+            });
         }
         if (speller.contains("zero_initials")) {
             for (auto it = speller["zero_initials"].begin();
                  it != speller["zero_initials"].end(); ++it) {
-                zero_initial_[it.key()] = it.value().get<std::string>();
+                each_key(it.value(), [&](const std::string& keys) {
+                    if (keys.size() == 2) zero_initial_[keys] = it.key();
+                });
             }
         }
     } catch (const std::exception&) {
+        clear();
         return false;
     }
     loaded_ = !initial_by_key_.empty() && !final_by_key_.empty();
     return loaded_;
 }
+
+void ShuangpinTable::clear() {
+    initial_by_key_.clear();
+    final_by_key_.clear();
+    zero_initial_.clear();
+    loaded_ = false;
+}
+
 
 std::string ShuangpinTable::convert(const std::string& keys) const {
     if (!loaded_) return keys;

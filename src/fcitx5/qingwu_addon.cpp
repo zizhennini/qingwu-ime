@@ -86,6 +86,9 @@ qingwu::Key make_key(const Key& key) {
     result.ctrl = states.test(KeyState::Ctrl);
     result.alt = states.test(KeyState::Alt);
     result.shift = states.test(KeyState::Shift);
+    // Super/Meta combos belong to the window manager, not to the IME.
+    result.super = states.test(KeyState::Super) || states.test(KeyState::Super2) ||
+                   states.test(KeyState::Hyper) || states.test(KeyState::Meta);
 
     const KeySym sym = key.sym();
     if (sym >= FcitxKey_a && sym <= FcitxKey_z) {
@@ -284,6 +287,11 @@ void QingwuAddon::startConfigMonitor() {
             while ((nread = ::read(fd, buffer, sizeof(buffer))) > 0) {
                 changed = true;
             }
+            // Re-arm the watches: ~/.config/qingwu may not have existed when
+            // the addon started, and inotify does not follow directories
+            // created after the watch on the parent was added. add_watch() is
+            // idempotent and returns the existing watch descriptor.
+            addConfigWatches();
             QINGWU5_DEBUG() << "Qingwu IME: config monitor fired changed="
                            << changed;
             if (changed) {
@@ -307,8 +315,9 @@ void QingwuAddon::selectCandidate(InputContext* inputContext,
     const std::string text = engine_.select_visible(index);
     if (text.empty()) return;
     inputContext->commitString(text);
-    inputContext->inputPanel().reset();
-    inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
+    // A partial selection leaves the rest of the spelling in the engine, so
+    // the panel must be rebuilt instead of just cleared.
+    updateUI(inputContext);
 }
 
 // Rebuilds the whole input panel (preedit + current candidate page). The
@@ -338,7 +347,8 @@ void QingwuAddon::updateUI(InputContext* inputContext) {
 
     if (engine_.candidate_count() > 0) {
         auto list = std::make_unique<CommonCandidateList>();
-        const int page_size = engine_.config().page_size;
+        const int page_size =
+            engine_.config().page_size < 1 ? 1 : engine_.config().page_size;
         list->setPageSize(page_size);
         list->setSelectionKey(selection_keys());
         // Horizontal/vertical candidate display follows the "layout" config
@@ -375,8 +385,10 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
 
     if (!result.commit.empty()) {
         inputContext->commitString(result.commit);
-        inputContext->inputPanel().reset();
-        inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
+        // A partial selection (e.g. picking a single character) leaves the rest
+        // of the spelling in the engine, so rebuild the panel instead of just
+        // clearing it; updateUI() also tells clients the preedit changed.
+        updateUI(inputContext);
         event.filterAndAccept();
         return;
     }
@@ -399,6 +411,8 @@ void QingwuAddon::reset(const InputMethodEntry& entry,
     auto* inputContext = event.inputContext();
     if (inputContext) {
         inputContext->inputPanel().reset();
+        // Tell clients that mirrored the preedit that it is gone.
+        inputContext->updatePreedit();
         inputContext->updateUserInterface(UserInterfaceComponent::InputPanel);
     }
 }

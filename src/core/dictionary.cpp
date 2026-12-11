@@ -80,12 +80,18 @@ bool Dictionary::open(const std::string& path) {
 }
 
 std::string Dictionary::code_at(const DictEntry& e) const {
-    if (e.code_off + e.code_len > strings_size_) return {};
+    // Validate against the string blob before doing pointer arithmetic: a
+    // truncated/corrupt file must not turn into an out-of-bounds read.
+    if (e.code_off > strings_size_ || e.code_len > strings_size_ - e.code_off) {
+        return {};
+    }
     return std::string(strings_ + e.code_off, e.code_len);
 }
 
 std::string Dictionary::text_at(const DictEntry& e) const {
-    if (e.text_off + e.text_len > strings_size_) return {};
+    if (e.text_off > strings_size_ || e.text_len > strings_size_ - e.text_off) {
+        return {};
+    }
     return std::string(strings_ + e.text_off, e.text_len);
 }
 
@@ -94,7 +100,14 @@ std::size_t Dictionary::lower_bound(const std::string& key) const {
     while (lo < hi) {
         const std::size_t mid = lo + (hi - lo) / 2;
         const DictEntry& e = entries_[mid];
-        if (compare_code(strings_ + e.code_off, e.code_len, key) < 0) {
+        // Same bounds check as code_at(), but without allocating: this runs
+        // O(log n) times per keystroke.
+        const bool valid =
+            e.code_off <= strings_size_ && e.code_len <= strings_size_ - e.code_off;
+        const int cmp = valid
+                            ? compare_code(strings_ + e.code_off, e.code_len, key)
+                            : -1;
+        if (cmp < 0) {
             lo = mid + 1;
         } else {
             hi = mid;

@@ -37,6 +37,8 @@ private:
 class ShuangpinTable {
 public:
     bool load(const std::string& schema_path);
+    // Forget the loaded scheme (config switched back to full pinyin).
+    void clear();
     bool valid() const { return loaded_; }
     // Two keys per syllable; an odd trailing key is returned as-is so the UI
     // can still show what the user typed.

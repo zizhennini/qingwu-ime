@@ -37,13 +37,15 @@ struct Key {
     bool ctrl = false;
     bool alt = false;
     bool shift = false;
+    bool super = false;  // Super/Win/Meta: never input for the IME
 };
 
 struct Candidate {
     std::string text;
     std::string comment;
-    std::size_t consumed = 0;   // pinyin bytes this candidate commits
-    int kind = 0;               // 0 sentence, 1 exact, 2 initials, 3 prefix, 4 single
+    std::size_t consumed = 0;      // pinyin bytes this candidate commits
+    std::size_t raw_consumed = 0;  // raw keys to drop (differs for shuangpin)
+    int kind = 0;                  // 0 sentence, 1 exact, 2 initials, 3 prefix, 4 single
     std::int64_t score = 0;
 };
 
@@ -81,7 +83,8 @@ public:
 private:
     void refresh_candidates();
     void add_candidates(const std::vector<DictCandidate>& source, int kind,
-                        std::size_t consumed, std::size_t limit);
+                        std::size_t consumed, std::size_t raw_consumed,
+                        std::size_t limit);
     std::string compose_greedy(const std::string& input) const;
     std::string compose_syllables(const std::string& input) const;
     std::string english_punctuation(char ch);
@@ -90,6 +93,13 @@ private:
     std::string select(std::size_t index);
     void load_user_dict();
     void load_config();
+    // Config page_size clamped to a sane value: page_count() divides by it.
+    std::size_t page_size() const;
+    // Number of raw keys that make up the first `input_bytes` pinyin bytes.
+    std::size_t raw_prefix_length(std::size_t input_bytes) const;
+    // Recompute input_ from raw_input_ (drops syllable separators, applies the
+    // shuangpin conversion).
+    void rebuild_input();
 
     Dictionary dict_;
     Dictionary initials_;
@@ -103,7 +113,8 @@ private:
     std::vector<Candidate> candidates_;
     int page_ = 0;
     bool english_ = false;
-    bool quote_open_ = true;
+    bool single_quote_open_ = true;
+    bool double_quote_open_ = true;
     std::unordered_map<std::string, std::int32_t> user_freq_;
     static constexpr std::size_t kMaxInput = 64;
 };

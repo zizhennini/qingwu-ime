@@ -8,7 +8,7 @@
 
 ## 效果演示
 
-[在线查看输入法效果](https://your-account.github.io/qingwu-ime/) ·
+[在线查看输入法效果](https://zizhennini.github.io/qingwu-ime/) ·
 [演示页面源码](docs/qingwu-ime-linux.html)
 
 演示页面是独立的静态 HTML，无需构建；每次推送到 `main` 分支时，
@@ -162,7 +162,7 @@ Release 页面的“更新内容”取自 `CHANGELOG.md` 中与标签版本对�
 用户的版本摘要；打标签前请先补上该版本内容。若该章节缺失，工作流会退化为列出
 两个标签之间的提交记录。
 
-下载页面：https://github.com/your-account/qingwu-ime/releases
+下载页面：https://github.com/zizhennini/qingwu-ime/releases
 
 ## 安装与使用
 
@@ -280,7 +280,8 @@ libappindicator 静默放弃注册、图标永不出现（libappindicator 的 db
 
 ## 测试
 
-`ctest` 覆盖：核心词典/组句/标点/中英切换（10 项）、fcitx4 候选词 ABI 契约
+`ctest` 覆盖：核心词典/组句/标点/中英切换、双拼（小鹤方案加载与部分选词）
+与引擎级回归（13 项）、fcitx4 候选词 ABI 契约
 （fcitx4 构建时）、fcitx5 插件进程内端到端（`fcitx5_end_to_end`：激活、
 组句、数字/鼠标选词、翻页、退格、Esc、标点、配置热加载（inotify 与
 `reloadConfig` 两路径）、Ctrl+Space 去激活/再激活）。

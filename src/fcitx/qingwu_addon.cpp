@@ -53,6 +53,7 @@ qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english) {
     key.ctrl = (state & FcitxKeyState_Ctrl) != 0;
     key.alt = (state & FcitxKeyState_Alt) != 0;
     key.shift = (state & FcitxKeyState_Shift) != 0;
+    key.super = (state & FcitxKeyState_Super) != 0;
 
     if (english && sym >= 0x20 && sym <= 0x7e) {
         // Every printable ASCII key is a literal character in English mode:
@@ -222,7 +223,9 @@ static void* QingwuCreate(FcitxInstance* instance) {
         // Fcitx calls FcitxInstanceCleanInputWindow() (which resets this list)
         // immediately before GetCandWords, so resetting again is unnecessary
         // and would risk a double free of the previous round's strings.
-        const int page_size = addon->engine.config().page_size;
+        const int page_size = addon->engine.config().page_size < 1
+                                  ? 1
+                                  : addon->engine.config().page_size;
         FcitxCandidateWordSetPageSize(list, page_size);
         FcitxCandidateWordSetChoose(list, "1234567890");
         // Horizontal/vertical candidate display follows the "layout" config

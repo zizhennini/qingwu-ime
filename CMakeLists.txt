@@ -104,6 +104,15 @@ add_custom_command(
 )
 add_custom_target(qingwu-dictionaries ALL DEPENDS ${QINGWU_DICT_FILES})
 
+# Shuangpin schemes are installed next to the dictionaries; mirror that layout
+# in the build tree so the engine (and ctest) can load them without installing.
+add_custom_target(qingwu-schemas ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/vendor/schemas"
+            "${QINGWU_GENERATED_DATA}/schemas"
+    COMMENT "Copying shuangpin schemas into the build data directory"
+)
+
 # ---- Framework-independent engine ----
 add_library(qingwu-core STATIC
     src/core/config.cpp
@@ -122,6 +131,11 @@ target_compile_options(qingwu-core PRIVATE -Wall -Wextra -Wno-unused-parameter)
 add_executable(qingwu-query tools/query.cpp)
 target_link_libraries(qingwu-query PRIVATE qingwu-core)
 add_dependencies(qingwu-query qingwu-dictionaries)
+
+# Engine-level regression tests (shuangpin, partial selection, reload, quotes).
+add_executable(qingwu-engine-test tools/engine_test.cpp)
+target_link_libraries(qingwu-engine-test PRIVATE qingwu-core)
+add_dependencies(qingwu-engine-test qingwu-dictionaries qingwu-schemas)
 
 # ---- Fcitx 4 input method addon ----
 if(QINGWU_ENABLE_FCITX4)
@@ -199,6 +213,30 @@ if(BUILD_TESTING)
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys woaini --expect "我爱你")
+    # Shuangpin: a separate XDG_CONFIG_HOME keeps the scheme out of the other
+    # tests, which run with the default full-pinyin config.
+    set(QINGWU_TEST_CONFIG "${CMAKE_BINARY_DIR}/test-config")
+    file(MAKE_DIRECTORY "${QINGWU_TEST_CONFIG}/xiaohe/qingwu")
+    file(WRITE "${QINGWU_TEST_CONFIG}/xiaohe/qingwu/config.json"
+         "{\"shuangpin\": \"xiaohe\"}\n")
+    add_test(NAME shuangpin_xiaohe
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys nihc --expect "你好")
+    set_tests_properties(shuangpin_xiaohe PROPERTIES ENVIRONMENT
+        "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/xiaohe")
+    # Regression: selecting a single character while a shuangpin syllable
+    # expands to more letters than keys typed used to throw std::out_of_range.
+    add_test(NAME shuangpin_partial_select
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "zhzh6" --expect "脏")
+    set_tests_properties(shuangpin_partial_select PROPERTIES ENVIRONMENT
+        "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/xiaohe")
+    add_test(NAME engine_regressions
+        COMMAND qingwu-engine-test "${QINGWU_GENERATED_DATA}"
+                "${QINGWU_TEST_CONFIG}" "${CMAKE_BINARY_DIR}/test-user")
+
     add_test(NAME dictionary_initials
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"

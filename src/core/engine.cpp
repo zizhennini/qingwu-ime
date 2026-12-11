@@ -4,6 +4,7 @@
 #include "engine.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <set>
@@ -67,11 +68,24 @@ std::string utf8_to_fullwidth(char ch) {
 
 void Engine::load_config() {
     config_.load(config_file_path());
-    english_ = config_.default_english;
-    if (!config_.shuangpin.empty()) {
-        shuangpin_.load(join_path(data_dir_, "schemas/pinyin." +
-                                  config_.shuangpin + ".schema.json"));
+    if (config_.shuangpin.empty()) {
+        // Switching back to full pinyin must drop the previously loaded scheme;
+        // otherwise the stale table keeps converting every keystroke.
+        shuangpin_.clear();
+        return;
     }
+    // The vendor schemas are named pinyin.<scheme>-shuangpin.schema.json while
+    // the config value / qingwu-config use the short name ("xiaohe"). Accept
+    // both spellings, and also an explicit "...-shuangpin" config value.
+    const std::string schema_dir = join_path(data_dir_, "schemas");
+    for (const std::string& name : {config_.shuangpin,
+                                    config_.shuangpin + "-shuangpin"}) {
+        if (shuangpin_.load(
+                join_path(schema_dir, "pinyin." + name + ".schema.json"))) {
+            return;
+        }
+    }
+    shuangpin_.clear();
 }
 
 void Engine::load_user_dict() {
@@ -94,6 +108,9 @@ bool Engine::initialize(const std::string& data_dir, const std::string& user_dir
     user_dir_ = user_dir.empty() ? user_data_dir() : user_dir;
     ensure_dir(user_dir_);
     load_config();
+    // default_english describes the startup mode only; a later reload must not
+    // yank the user out of English (or Chinese) mid-session.
+    english_ = config_.default_english;
     load_user_dict();
     pinyin_.load(join_path(data_dir_, "qingwu.syllables"));
     if (!dict_.open(join_path(data_dir_, "qingwu.dict.bin"))) return false;
@@ -123,7 +140,11 @@ void Engine::save() {
     // config, so writing it back would clobber changes made between fcitx
     // start and exit (e.g. "qingwu-config --set ... && fcitx -r", whose exit
     // hook fires before the new instance loads the file).
-    std::ofstream out(join_path(user_dir_, "user.tsv"), std::ios::trunc);
+    // Write to a sibling file and rename, so a crash or a full disk mid-write
+    // cannot leave a half-written user.tsv behind.
+    const std::string path = join_path(user_dir_, "user.tsv");
+    const std::string tmp = path + ".tmp";
+    std::ofstream out(tmp, std::ios::trunc);
     if (!out) return;
     for (const auto& item : user_freq_) {
         if (item.second > 0 && item.first.find('\n') == std::string::npos &&
@@ -131,25 +152,68 @@ void Engine::save() {
             out << item.first << '\t' << item.second << '\n';
         }
     }
+    out.flush();
+    if (!out) {
+        out.close();
+        std::remove(tmp.c_str());
+        return;
+    }
+    out.close();
+    if (std::rename(tmp.c_str(), path.c_str()) != 0) std::remove(tmp.c_str());
+}
+
+std::size_t Engine::page_size() const {
+    return config_.page_size < 1 ? 1u : static_cast<std::size_t>(config_.page_size);
+}
+
+std::size_t Engine::raw_prefix_length(std::size_t input_bytes) const {
+    // Shuangpin consumes two raw keys per syllable; everything else is a
+    // byte-for-byte match apart from the optional '\'' separators.
+    if (shuangpin_.valid() && input_bytes < input_.size()) {
+        std::size_t keys = 0;
+        std::size_t i = 0;
+        for (; i < raw_input_.size() && keys < 2; ++i) {
+            if (raw_input_[i] != '\'') ++keys;
+        }
+        return i;
+    }
+    std::size_t seen = 0;
+    std::size_t i = 0;
+    for (; i < raw_input_.size() && seen < input_bytes; ++i) {
+        if (raw_input_[i] != '\'') ++seen;
+    }
+    return i;
+}
+
+void Engine::rebuild_input() {
+    // The syllable separator is display-only: leaving it in the lookup key
+    // makes "xi'an" miss every dictionary code, so strip it here.
+    std::string keys;
+    keys.reserve(raw_input_.size());
+    for (char c : raw_input_) {
+        if (c != '\'') keys.push_back(c);
+    }
+    input_ = shuangpin_.valid() ? shuangpin_.convert(keys) : keys;
 }
 
 std::vector<Candidate> Engine::visible_candidates() const {
     std::vector<Candidate> result;
-    const std::size_t begin = static_cast<std::size_t>(page_) * config_.page_size;
+    const std::size_t begin = static_cast<std::size_t>(page_) * page_size();
     if (begin >= candidates_.size()) return result;
-    const std::size_t end = std::min(candidates_.size(), begin + config_.page_size);
+    const std::size_t end = std::min(candidates_.size(), begin + page_size());
     result.assign(candidates_.begin() + begin, candidates_.begin() + end);
     return result;
 }
 
 int Engine::page_count() const {
     if (candidates_.empty()) return 0;
-    return static_cast<int>((candidates_.size() + config_.page_size - 1) /
-                            config_.page_size);
+    const std::size_t size = page_size();
+    return static_cast<int>((candidates_.size() + size - 1) / size);
 }
 
 void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
-                            std::size_t consumed, std::size_t limit) {
+                            std::size_t consumed, std::size_t raw_consumed,
+                            std::size_t limit) {
     for (const auto& item : source) {
         if (item.text.empty()) continue;
         if (candidates_.size() >= limit) break;
@@ -157,6 +221,7 @@ void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
         c.text = item.text;
         c.comment = item.code;
         c.consumed = consumed;
+        c.raw_consumed = raw_consumed;
         c.kind = kind;
         const auto learned = user_freq_.find(item.text);
         const std::int64_t boost = learned == user_freq_.end()
@@ -171,7 +236,8 @@ void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
 std::string Engine::compose_greedy(const std::string& input) const {
     std::string out;
     std::string rest = input;
-    for (int guard = 0; !rest.empty() && guard < 20; ++guard) {
+    // One word per iteration at worst, so the input length is the hard bound.
+    for (std::size_t guard = 0; !rest.empty() && guard <= input.size(); ++guard) {
         std::size_t consumed = 0;
         DictCandidate best;
         if (!dict_.longest_prefix_word(rest, &consumed, &best) || consumed == 0) {
@@ -230,16 +296,52 @@ void Engine::refresh_candidates() {
         }
     }
 
+    // 0b. An explicit syllable separator ("xi'an") must actually segment the
+    //     spelling: plain concatenation would only look up "xian" and rank the
+    //     one-character words 先/现 on top. Prefer a dictionary word with
+    //     exactly one character per segment (西安, 我爱你, ...).
+    if (config_.enable_sentence && !shuangpin_.valid() &&
+        raw_input_.find('\'') != std::string::npos) {
+        std::size_t segments = 1;
+        for (char c : raw_input_) {
+            if (c == '\'') ++segments;
+        }
+        // CJK text is 3 bytes per character in UTF-8; anything else (latin
+        // words from the dictionary) is not a match for this heuristic.
+        const std::size_t wanted = segments * 3;
+        std::string segmented;
+        if (wanted > 3) {
+            for (const auto& hit : dict_.exact(input_, 64)) {
+                if (hit.text.size() == wanted && hit.text[0] != '\0' &&
+                    static_cast<unsigned char>(hit.text[0]) >= 0x80) {
+                    segmented = hit.text;
+                    break;
+                }
+            }
+        }
+        if (!segmented.empty() && candidates_.size() < kMaxCandidates) {
+            Candidate c;
+            c.text = std::move(segmented);
+            c.comment = "句";
+            c.consumed = input_.size();
+            c.raw_consumed = raw_input_.size();
+            c.kind = 0;
+            // Above the greedy/syllable sentences of the same input.
+            c.score = 10LL * 1000000000LL + 1;
+            candidates_.push_back(std::move(c));
+        }
+    }
+
     // 1. Exact whole-word matches, then shuangpin/initials abbreviations and
     //    prefix completions for an unfinished spelling.
     for (const auto& variant : variants) {
         if (candidates_.size() < kMaxCandidates) {
             add_candidates(dict_.exact(variant, 20), 1, input_.size(),
-                           kMaxCandidates);
+                           raw_input_.size(), kMaxCandidates);
         }
         if (candidates_.size() < kMaxCandidates) {
             add_candidates(dict_.prefix(variant, 16), 2, input_.size(),
-                           kMaxCandidates);
+                           raw_input_.size(), kMaxCandidates);
         }
         // Abbreviation matches are ranked below full-pinyin completions: the
         // upstream syllable_ids column is occasionally mis-segmented, so a
@@ -248,21 +350,36 @@ void Engine::refresh_candidates() {
         if (config_.enable_initials && initials_.is_open() &&
             candidates_.size() < kMaxCandidates) {
             add_candidates(initials_.exact(variant, 12), 3, input_.size(),
-                           kMaxCandidates);
+                           raw_input_.size(), kMaxCandidates);
         }
     }
 
-    // 4. Single characters for the first syllable, so choosing one leaves the
-    //    rest of the spelling in the preedit (partial selection).
-    if (!pinyin_.empty()) {
+    // 4. Single characters for the first syllable (or first explicit segment,
+    //    "xi'an"), so choosing one leaves the rest of the spelling in the
+    //    preedit (partial selection).
+    std::size_t first_len = 0;
+    const std::size_t quote =
+        shuangpin_.valid() ? std::string::npos : raw_input_.find('\'');
+    if (quote != std::string::npos) {
+        for (std::size_t i = 0; i < quote; ++i) {
+            if (raw_input_[i] != '\'') ++first_len;
+        }
+    } else if (!pinyin_.empty()) {
         const auto parts = pinyin_.split(input_);
-        if (!parts.empty() && parts.front().size() < input_.size()) {
-            add_candidates(dict_.exact(parts.front(), 9), 4, parts.front().size(),
-                           kMaxCandidates);
-        }
+        if (!parts.empty()) first_len = parts.front().size();
+    }
+    if (first_len > 0 && first_len < input_.size() &&
+        candidates_.size() < kMaxCandidates) {
+        add_candidates(dict_.exact(input_.substr(0, first_len), 9), 4, first_len,
+                       raw_prefix_length(first_len), kMaxCandidates);
     }
 
-    // Keep the highest scoring candidate per distinct text.
+    // Rank first, then keep the best-scoring candidate per distinct text. The
+    // other order would keep whatever spelling happened to be inserted first.
+    std::stable_sort(candidates_.begin(), candidates_.end(),
+                     [](const Candidate& a, const Candidate& b) {
+                         return a.score > b.score;
+                     });
     std::unordered_set<std::string> seen;
     std::vector<Candidate> unique;
     unique.reserve(candidates_.size());
@@ -270,15 +387,11 @@ void Engine::refresh_candidates() {
         if (!seen.insert(c.text).second) continue;
         unique.push_back(std::move(c));
     }
-    std::stable_sort(unique.begin(), unique.end(),
-                     [](const Candidate& a, const Candidate& b) {
-                         return a.score > b.score;
-                     });
     candidates_ = std::move(unique);
 }
 
 std::string Engine::select(std::size_t index) {
-    const std::size_t absolute = static_cast<std::size_t>(page_) * config_.page_size + index;
+    const std::size_t absolute = static_cast<std::size_t>(page_) * page_size() + index;
     if (absolute >= candidates_.size()) return {};
     Candidate chosen = candidates_[absolute];
     user_freq_[chosen.text] += 1;
@@ -287,10 +400,19 @@ std::string Engine::select(std::size_t index) {
     if (chosen.consumed > 0 && chosen.consumed < input_.size()) {
         remaining = input_.substr(chosen.consumed);
     }
-    const std::string raw_remaining = remaining.empty()
-                                          ? std::string{}
-                                          : raw_input_.substr(
-                                                raw_input_.size() - remaining.size());
+    // Take the matching prefix off the raw keys as well. raw_consumed is set
+    // when the candidate is built: shuangpin expands two keys into a whole
+    // syllable, so the byte counts of input_ and raw_input_ differ and the
+    // old "raw_input_.size() - remaining.size()" arithmetic could underflow
+    // (std::string::substr then throws and takes the input method down).
+    const std::size_t drop = std::min(chosen.raw_consumed, raw_input_.size());
+    std::string raw_remaining =
+        remaining.empty() ? std::string{} : raw_input_.substr(drop);
+    // After "xi'an" -> 洗, the tail is "'an"; the separator only matters
+    // between syllables, so drop it from the start of the new preedit.
+    while (!raw_remaining.empty() && raw_remaining.front() == '\'') {
+        raw_remaining.erase(0, 1);
+    }
     reset_composition();
     if (!remaining.empty()) {
         input_ = remaining;
@@ -333,13 +455,13 @@ std::string Engine::english_punctuation(char ch) {
         case '{': return "｛";
         case '}': return "｝";
         case '\'': {
-            const bool open = quote_open_;
-            quote_open_ = !quote_open_;
+            const bool open = single_quote_open_;
+            single_quote_open_ = !single_quote_open_;
             return open ? "‘" : "’";
         }
         case '"': {
-            const bool open = quote_open_;
-            quote_open_ = !quote_open_;
+            const bool open = double_quote_open_;
+            double_quote_open_ = !double_quote_open_;
             return open ? "“" : "”";
         }
         default: return std::string(1, ch);
@@ -352,7 +474,9 @@ EngineResult Engine::process(const Key& key) {
 
     if (key.kind == KeyKind::kToggleEnglish) {
         english_ = !english_;
-        if (!english_ && !input_.empty()) {
+        // Never drop a live composition silently: switching mode with pending
+        // pinyin commits the raw spelling, like Enter and punctuation do.
+        if (!raw_input_.empty()) {
             result.commit = commit_raw();
         } else {
             reset_composition();
@@ -361,7 +485,9 @@ EngineResult Engine::process(const Key& key) {
         result.display_changed = true;
         return result;
     }
-    if (key.ctrl || key.alt || key.kind == KeyKind::kUnknown) return result;
+    if (key.ctrl || key.alt || key.super || key.kind == KeyKind::kUnknown) {
+        return result;
+    }
     if (english_) {
         // Fcitx's global fcitx-punc addon rewrites ',' -> '，' in its post
         // input filter whenever the front end returns IRV_TO_PROCESS. It does
@@ -394,8 +520,7 @@ EngineResult Engine::process(const Key& key) {
             if (ch >= 'A' && ch <= 'Z') {
                 if (raw_input_.size() < kMaxInput) {
                     raw_input_.push_back(static_cast<char>(ch - 'A' + 'a'));
-                    input_ = shuangpin_.valid() ? shuangpin_.convert(raw_input_)
-                                                : raw_input_;
+                    rebuild_input();
                     refresh_candidates();
                 }
                 result.consumed = true;
@@ -405,8 +530,7 @@ EngineResult Engine::process(const Key& key) {
             if (ch >= 'a' && ch <= 'z') {
                 if (raw_input_.size() < kMaxInput) {
                     raw_input_.push_back(ch);
-                    input_ = shuangpin_.valid() ? shuangpin_.convert(raw_input_)
-                                                : raw_input_;
+                    rebuild_input();
                     refresh_candidates();
                 }
                 result.consumed = true;
@@ -432,7 +556,8 @@ EngineResult Engine::process(const Key& key) {
         }
         case KeyKind::kDigit: {
             const int digit = key.ch == '0' ? 9 : key.ch - '1';
-            if (!candidates_.empty() && digit >= 0 && digit < config_.page_size) {
+            if (!candidates_.empty() && digit >= 0 &&
+                digit < static_cast<int>(page_size())) {
                 const std::string text = select(static_cast<std::size_t>(digit));
                 if (!text.empty()) {
                     result.commit = text;
@@ -442,16 +567,16 @@ EngineResult Engine::process(const Key& key) {
                 }
             }
             // No candidates: digits go straight to the application.
-            result.commit = commit_raw() + key.ch;
-            result.consumed = !raw_input_.empty();
-            result.display_changed = result.consumed;
+            const bool had_input = !raw_input_.empty();
+            result.commit = commit_raw() + key.ch;  // commit_raw() clears first
+            result.consumed = had_input;
+            result.display_changed = had_input;
             break;
         }
         case KeyKind::kBackspace: {
             if (!raw_input_.empty()) {
                 raw_input_.pop_back();
-                input_ = shuangpin_.valid() ? shuangpin_.convert(raw_input_)
-                                            : raw_input_;
+                rebuild_input();
                 refresh_candidates();
                 result.consumed = true;
                 result.display_changed = true;

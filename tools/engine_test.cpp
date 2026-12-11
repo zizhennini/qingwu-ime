@@ -1,0 +1,249 @@
+// Copyright (c) 2026 Zhiyi IME Linux port contributors. (original work)
+// Copyright (c) 2026 Qingwu IME contributors. (fork modifications)
+// GPL-3.0-only.
+//
+// Engine-level regression tests for behaviour that the CLI probe cannot reach
+// easily: shuangpin loading/reloading, partial candidate selection and the
+// page-size guard. Each scenario gets its own Engine because the config is
+// read from XDG_CONFIG_HOME at initialize()/reload time.
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
+#include "core/engine.h"
+
+namespace {
+
+int failures = 0;
+
+#define CHECK_MSG(cond, msg)                                                  \
+    do {                                                                      \
+        if (!(cond)) {                                                        \
+            std::fprintf(stderr, "FAIL(line %d): %s (%s)\n", __LINE__, #cond, \
+                         msg);                                                \
+            ++failures;                                                       \
+        }                                                                     \
+    } while (0)
+#define CHECK(cond) CHECK_MSG(cond, "")
+
+void write_config(const std::string& config_home, const std::string& json) {
+    // XDG_CONFIG_HOME/qingwu may not exist in a fresh build tree.
+    ::mkdir(config_home.c_str(), 0755);
+    ::mkdir((config_home + "/qingwu").c_str(), 0755);
+    std::ofstream out(config_home + "/qingwu/config.json", std::ios::trunc);
+    out << json << "\n";
+}
+
+qingwu::Key ch(char c) {
+    qingwu::Key key;
+    key.kind = qingwu::KeyKind::kChar;
+    key.ch = c;
+    return key;
+}
+
+std::string type(qingwu::Engine& engine, const std::string& keys) {
+    std::string commits;
+    for (char c : keys) commits += engine.process(ch(c)).commit;
+    return commits;
+}
+
+std::string type_digit(qingwu::Engine& engine, char digit) {
+    qingwu::Key key;
+    key.kind = qingwu::KeyKind::kDigit;
+    key.ch = digit;
+    return engine.process(key).commit;
+}
+
+std::string type_space(qingwu::Engine& engine) {
+    qingwu::Key key;
+    key.kind = qingwu::KeyKind::kSpace;
+    return engine.process(key).commit;
+}
+
+std::string type_punct(qingwu::Engine& engine, char c) { return type(engine, {c}); }
+
+bool contains(const std::vector<qingwu::Candidate>& list, const std::string& text) {
+    for (const auto& c : list) {
+        if (c.text == text) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 4) {
+        std::fprintf(stderr,
+                     "usage: %s DATA_DIR CONFIG_HOME USER_DIR\n", argv[0]);
+        return 2;
+    }
+    const std::string data_dir = argv[1];
+    const std::string config_home = argv[2];
+    const std::string user_dir = argv[3];
+    setenv("XDG_CONFIG_HOME", config_home.c_str(), 1);
+
+    // ---- full pinyin still works ------------------------------------------
+    write_config(config_home, "{}");
+    {
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize");
+        type(engine, "nihao");
+        CHECK_MSG(contains(engine.visible_candidates(), "你好"), "full pinyin");
+        CHECK_MSG(type_space(engine) == "你好", "space selects 你好");
+    }
+
+    // ---- shuangpin (xiaohe) loads and converts ----------------------------
+    // "nihc" is n+i (ni) and h+c (hao) in xiaohe.
+    write_config(config_home, "{\"shuangpin\": \"xiaohe\"}");
+    {
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize xiaohe");
+        type(engine, "nihc");
+        CHECK_MSG(contains(engine.visible_candidates(), "你好"),
+                  "xiaohe conversion");
+        CHECK_MSG(type_space(engine) == "你好", "xiaohe commit");
+    }
+
+    // ---- partial selection must not underflow -----------------------------
+    // "zhzh" is 张张 in xiaohe: two keys (z+h) expand to a five-letter
+    // syllable, so the raw key count is smaller than the pinyin length. Picking
+    // a single-character candidate used to compute raw_input_.size() -
+    // remaining.size() and throw std::out_of_range.
+    {
+        qingwu::Engine probe;
+        CHECK_MSG(probe.initialize(data_dir, user_dir), "initialize partial");
+        type(probe, "zhzh");
+        const std::size_t preedit = probe.preedit().size();
+        const auto candidates = probe.visible_candidates();
+        // consumed is measured in pinyin bytes; in shuangpin the pinyin is
+        // longer than the raw keys, so compare against the largest candidate
+        // span instead of the preedit length.
+        std::size_t full_span = 0;
+        for (const auto& c : candidates) {
+            if (c.consumed > full_span) full_span = c.consumed;
+        }
+        std::size_t partial = candidates.size();
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (candidates[i].consumed > 0 && candidates[i].consumed < full_span) {
+                partial = i;
+                break;
+            }
+        }
+        CHECK_MSG(partial < candidates.size(), "no partial candidate for zhzh");
+
+        // 1) Candidate window click (CandidateWord::select -> select_visible).
+        qingwu::Engine mouse;
+        CHECK_MSG(mouse.initialize(data_dir, user_dir), "initialize mouse");
+        type(mouse, "zhzh");
+        const std::string clicked = mouse.select_visible(partial);
+        CHECK_MSG(!clicked.empty(), "partial candidate commits (mouse)");
+        CHECK_MSG(mouse.preedit().size() < preedit, "remainder kept (mouse)");
+
+        // 2) Digit key (Engine::process path).
+        qingwu::Engine keyboard;
+        CHECK_MSG(keyboard.initialize(data_dir, user_dir), "initialize keyboard");
+        type(keyboard, "zhzh");
+        const char digit = partial < 9 ? static_cast<char>('1' + partial) : '0';
+        const std::string typed = type_digit(keyboard, digit);
+        CHECK_MSG(!typed.empty(), "partial candidate commits (digit)");
+        CHECK_MSG(keyboard.preedit().size() < preedit, "remainder kept (digit)");
+    }
+
+    // ---- switching back to full pinyin drops the stale scheme -------------
+    {
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize reload");
+        type(engine, "zhzh");
+        CHECK_MSG(engine.candidate_count() > 0, "xiaohe active before reload");
+        write_config(config_home, "{\"shuangpin\": \"\"}");
+        engine.reload_config();
+        engine.reset();  // drop the "zhzh" composition left from the probe
+        type(engine, "vv");
+        // "vv" is zhui in xiaohe; as raw full pinyin it is not a syllable.
+        CHECK_MSG(engine.candidate_count() == 0, "stale shuangpin table cleared");
+        CHECK_MSG(type_space(engine) == "vv", "raw input still committable");
+    }
+
+    // ---- page_size 0 must not divide by zero ------------------------------
+    {
+        qingwu::Engine engine;
+        write_config(config_home, "{\"page_size\": 0}");
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize page size");
+        type(engine, "nihao");
+        CHECK_MSG(engine.page_count() >= 1, "page count with clamped page size");
+        CHECK_MSG(!engine.visible_candidates().empty(), "visible page");
+    }
+
+    // ---- an apostrophe forces syllable segmentation -----------------------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize apostrophe");
+        type(engine, "xi'an");
+        const auto page0 = engine.visible_candidates();
+        CHECK_MSG(contains(page0, "西安"), "xi'an segments to 西安");
+        CHECK_MSG(!page0.empty() && page0.front().text == "西安",
+                  "segmented word ranks first");
+
+        // Selecting a single character leaves the tail of the spelling (with
+        // its separator) usable: type a letter and candidates must come back.
+        std::size_t span = 0;
+        for (const auto& c : page0) {
+            if (c.consumed > span) span = c.consumed;
+        }
+        bool selected = false;
+        for (int page = 0; page < engine.page_count() && !selected; ++page) {
+            const auto list = engine.visible_candidates();
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                if (list[i].consumed == 0 || list[i].consumed >= span) continue;
+                selected = !engine.select_visible(i).empty();
+                break;
+            }
+            if (selected) break;
+            qingwu::Key next;
+            next.kind = qingwu::KeyKind::kPageDown;
+            engine.process(next);
+        }
+        CHECK_MSG(selected, "partial candidate across separator");
+        CHECK_MSG(!engine.preedit().empty(), "tail spelling kept in preedit");
+        CHECK_MSG(engine.preedit().front() != '\'',
+                  "no leading separator in the remaining preedit");
+        type(engine, "g");
+        CHECK_MSG(engine.candidate_count() > 0,
+                  "tail spelling still resolves after partial selection");
+    }
+
+    // ---- quotes keep independent open/close state -------------------------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize quotes");
+        CHECK_MSG(type_punct(engine, '\'') == "‘", "open single quote");
+        CHECK_MSG(type_punct(engine, '"') == "“", "open double quote");
+        CHECK_MSG(type_punct(engine, '\'') == "’", "close single quote");
+        CHECK_MSG(type_punct(engine, '"') == "”", "close double quote");
+    }
+
+    // ---- English toggle keeps the pending composition ---------------------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize toggle");
+        type(engine, "nihao");
+        qingwu::Key toggle;
+        toggle.kind = qingwu::KeyKind::kToggleEnglish;
+        const auto result = engine.process(toggle);
+        CHECK_MSG(result.commit == "nihao", "toggle commits pending raw input");
+        CHECK_MSG(engine.preedit().empty(), "composition cleared after toggle");
+    }
+
+    if (failures) {
+        std::fprintf(stderr, "%d engine assertion(s) failed\n", failures);
+        return 1;
+    }
+    std::printf("engine tests passed\n");
+    return 0;
+}
