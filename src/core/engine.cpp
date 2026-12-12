@@ -524,6 +524,27 @@ EngineResult Engine::process(const Key& key) {
     switch (key.kind) {
         case KeyKind::kChar: {
             const char ch = key.ch;
+            if (key.caps_lock &&
+                ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'))) {
+                // Caps Lock is the literal Latin mode. Commit the pending
+                // spelling first, exactly like punctuation does, then the
+                // letter. XKB already folded caps/shift into the symbol, but
+                // recomputing the case from the modifiers also covers front
+                // ends and test harnesses that pass the base symbol.
+                const bool uppercase = key.caps_lock != key.shift;
+                char out = ch;
+                if (out >= 'a' && out <= 'z') {
+                    if (uppercase) out = static_cast<char>(out - 'a' + 'A');
+                } else if (!uppercase) {
+                    out = static_cast<char>(out - 'A' + 'a');
+                }
+                std::string text(1, out);
+                if (!raw_input_.empty()) text = commit_raw() + text;
+                result.commit = std::move(text);
+                result.consumed = true;
+                result.display_changed = true;
+                break;
+            }
             if (ch >= 'A' && ch <= 'Z') {
                 if (raw_input_.size() < kMaxInput) {
                     if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();

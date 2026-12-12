@@ -1,10 +1,14 @@
 # 青梧输入法 · Linux 版（Fcitx 4 / Fcitx 5）
 
-青梧输入法（Qingwu IME）是 [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux)
-的社区分支；引擎与 146 万条拼音词库来自 Windows 版
-[知意输入法](https://github.com/dd1000001000/zhiyi_ime)。
-源码同时提供 **Fcitx 4 与 Fcitx 5 双输入法插件**；CI 按发行版生成对应的单前端
-`.deb`，可直接 `dpkg -i` 安装。
+青梧输入法（Qingwu IME）是一款面向 Linux 桌面的中文拼音输入法：内置 146 万
+条拼音词库，支持全拼、简拼、模糊音、双拼、逐音节组句与用户词频自学习；
+同时提供 **Fcitx 4 与 Fcitx 5 两套原生插件**，在 GTK / Qt / X11 / Wayland
+应用中都能直接输入中文。候选窗支持横排 / 竖排与 8 套主题，配置和皮肤都可以
+通过 `qingwu-config` 或托盘菜单即时切换，无需重启输入法。
+
+项目以 **GPL-3.0-only** 开源。青梧由知意输入法 Linux 移植版继续开发而来，
+词库与产品行为参考 Windows 版知意输入法；完整的上游与参考项目见文末
+[「参考项目与致谢」](#参考项目与致谢)。
 
 ## 效果演示
 
@@ -81,6 +85,7 @@ data/                   —— 构建期从上游词库生成的二进制词典
 - 编码内编辑：←/→ 移动光标，Home/End 跳到首尾，Delete 删除光标后字符
   （打错一个字母时无需整段重输）
 - 中文标点、全角、轻按 Shift 切换中英文
+- 大写锁定（Caps Lock）直接输出大写英文字母，`Shift+Caps Lock` 输出小写
 - 用户词频自学习（`$XDG_DATA_HOME/qingwu/user.tsv`）
 - 候选数、候选窗横排/竖排、中文标点、模糊音、双拼等可配置
 
@@ -187,8 +192,8 @@ fcitx5 -r                   # 重启正在运行的 fcitx5；fcitx4 机器则 fc
 | `/usr/share/fcitx/inputmethod/qingwu.conf` | fcitx4 输入法注册 |
 | `/usr/share/fcitx5/addon/qingwu.conf` | fcitx5 插件描述（OnDemand） |
 | `/usr/share/fcitx5/inputmethod/qingwu.conf` | fcitx5 输入法注册（Label=青） |
-| `/usr/share/fcitx5/themes/qingwu-*` | fcitx5 classic-ui 主题 ×5（移植自青简） |
-| `/usr/share/fcitx/skin/qingwu-qingjian*/` | fcitx4 经典皮肤 ×5（移植自青简） |
+| `/usr/share/fcitx5/themes/qingwu*` | fcitx5 classic-ui 主题 ×8（5 套移植自青简 + 3 套青梧专属） |
+| `/usr/share/fcitx/skin/qingwu*/` | fcitx4 经典皮肤 ×8（5 套移植自青简 + 3 套青梧专属） |
 | `/usr/share/qingwu/data/` | 词典、音节表、双拼方案、出厂配置 |
 | `/usr/bin/qingwu-config` | 配置工具（自动通知运行中的框架热加载） |
 
@@ -212,30 +217,35 @@ qingwu-config --set chinese_punctuation 1
 inotify 监视 `~/.config/qingwu/` 兜底），fcitx4 走 `ReloadConfig`；均立即
 生效，无需 `fcitx -r` / `fcitx5 -r`。
 
-## 皮肤（移植自青简）
+## 皮肤与主题（8 套）
 
-5 套皮肤同时提供了两个框架的格式，配色、字号、边距与青简
-`crates/qingjian-render/themes/qingjian/theme.json` 默认主题逐字段一致：
+8 套皮肤同时提供 fcitx4 与 fcitx5 两种格式：5 套移植自青简（配色、字号、边距
+与青简 `crates/qingjian-render/themes/qingjian/theme.json` 默认主题逐字段一致），
+3 套为青梧专属设计（渐变卡片 + 主题色顶边）：
 
-| 主题 id | 外观 | fcitx4（classic-ui 皮肤） | fcitx5（classicui 主题） |
-|---|---|---|---|
-| `qingwu-qingjian` | 青梧青简绿：淡绿底、深绿字 | `/usr/share/fcitx/skin/` | `/usr/share/fcitx5/themes/` |
-| `qingwu-qingjian-light` | 青梧简白：白底黑字 | 同上 | 同上 |
-| `qingwu-qingjian-dark` | 青梧深黑：黑底白字 | 同上 | 同上 |
-| `qingwu-qingjian-orange` | 青梧青简橙：暖橙底、深棕字 | 同上 | 同上 |
-| `qingwu-qingjian-blue` | 青梧青简蓝：晴蓝底、深蓝字 | 同上 | 同上 |
+| 主题 id | 外观 | 来源 |
+|---|---|---|
+| `qingwu` | **青梧墨玉**：墨青渐变底、玉色首候选（推荐暗色） | 青梧专属 |
+| `qingwu-liuguang` | **青梧流光**：淡青到淡蓝渐变、青绿强调 | 青梧专属 |
+| `qingwu-zhuying` | **青梧竹影**：暖白到浅竹绿渐变、竹青强调 | 青梧专属 |
+| `qingwu-qingjian` | 青梧青简绿：淡绿底、深绿字 | 青简 |
+| `qingwu-qingjian-light` | 青梧简白：白底黑字 | 青简 |
+| `qingwu-qingjian-dark` | 青梧深黑：黑底白字 | 青简 |
+| `qingwu-qingjian-orange` | 青梧青简橙：暖橙底、深棕字 | 青简 |
+| `qingwu-qingjian-blue` | 青梧青简蓝：晴蓝底、深蓝字 | 青简 |
 
-- fcitx5：写 `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu-qingjian`，
-  或用 `qingwu-config`/托盘菜单切换（托盘会补发
-  `ReloadAddonConfig("classicui")` 即时换肤）。
+- fcitx5：用托盘菜单的「皮肤」直接切换（会补发
+  `ReloadAddonConfig("classicui")` 即时换肤），或写
+  `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu` 后重启 fcitx5。
 - fcitx4：`fcitx-config-gtk3` 的「外观 → 皮肤」里选择，或写
-  `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu-qingjian`，
+  `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu`，
   改完 `fcitx -r` 生效。
 
 fcitx5 主题由 `scripts/generate_fcitx5_themes.py` 从 fcitx4 皮肤转换生成后
 提交在 `data/fcitx5-themes/`（背景图复用皮肤的 `input.png` 做 9-patch，
-`Background/Margin` 即圆角边距）。皮肤 id 统一带 `qingwu-` 前缀，与系统里
-青简官方皮肤并存，互不覆盖。
+`Background/Margin` 即圆角边距）。皮肤 id 统一带 `qingwu` 前缀，与系统里
+其它输入法的主题并存，互不覆盖。只想重建青梧专属的三套皮肤时可执行
+`python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying`。
 
 ## 托盘设置（图形界面）
 
@@ -253,7 +263,7 @@ fcitx5 主题由 `scripts/generate_fcitx5_themes.py` 从 fcitx4 皮肤转换生�
 双拼      ▸  全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
 模糊音    ▸  7 组复选
 中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  默认英文 ✓
-皮肤      ▸  已安装皮肤/主题单选（含 fcitx 自带与青简系列）
+皮肤      ▸  已安装皮肤/主题单选（含 fcitx 自带、青简系列与青梧专属）
 重新启动 Fcitx4 / Fcitx5 / 退出托盘
 ```
 
@@ -284,10 +294,11 @@ libappindicator 静默放弃注册、图标永不出现（libappindicator 的 db
 ## 测试
 
 `ctest` 覆盖：核心词典/组句/标点/中英切换、双拼（小鹤方案加载与部分选词）
-与引擎级回归（13 项）、fcitx4 候选词 ABI 契约
-（fcitx4 构建时）、fcitx5 插件进程内端到端（`fcitx5_end_to_end`：激活、
-组句、数字/鼠标选词、翻页、退格、Esc、标点、配置热加载（inotify 与
-`reloadConfig` 两路径）、Ctrl+Space 去激活/再激活）。
+与引擎级回归（`engine_regressions`：光标编辑、Caps Lock、配置重载等）、
+fcitx4 候选词 ABI 契约（fcitx4 构建时）、fcitx5 插件进程内端到端
+（`fcitx5_end_to_end`：激活、组句、数字/鼠标选词、翻页、退格、Esc、标点、
+Caps Lock、配置热加载（inotify 与 `reloadConfig` 两路径）、
+Ctrl+Space 去激活/再激活）。
 
 全栈人工级验证（可选，需 Xvfb 与 xdotool，对用户会话零影响）：
 
@@ -297,6 +308,22 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # 真实 fcitx5 守护进程 +
                                                   # GTK 输入模块 + XTEST 打字，
                                                   # 截图验证两套主题渲染
 ```
+
+## 参考项目与致谢
+
+青梧输入法站在这些开源项目的基础上，感谢它们的作者与社区：
+
+| 项目 | 在青梧中的角色 |
+|---|---|
+| [知意输入法（Windows）](https://github.com/dd1000001000/zhiyi_ime) | 146 万条拼音词库、双拼 schema、组句/简拼/标点等产品行为参考 |
+| [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux) | 本项目的直接上游与分支基础 |
+| [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | 输入法框架、classic-ui 主题格式、testfrontend 端到端测试设施 |
+| [青简输入法](https://github.com/qingjian-team/qingjian) | 5 套青简配色皮肤的移植来源；青梧专属主题的圆角卡片风格亦受其启发 |
+| [rime-ice](https://github.com/iDvel/rime-ice) | 词库数据来源（GPL-3.0-only） |
+| [nlohmann/json](https://github.com/nlohmann/json) | `src/core/config.cpp` 的 JSON 解析（MIT） |
+| [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | 青梧专属主题在留白、圆角与高亮层次上的设计参考（MIT，未直接复用资源） |
+| [Catppuccin](https://github.com/catppuccin/catppuccin) / [Nord](https://github.com/nordtheme/nord) | 「青梧墨玉」等暗色主题的配色思路参考（MIT，未直接复用资源） |
+| [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | 生成皮肤/托盘图标时使用的字体（SIL OFL-1.1，仅构建期使用） |
 
 ## 许可证
 

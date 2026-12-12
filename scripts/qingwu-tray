@@ -256,7 +256,8 @@ class Fcitx4Backend:
         for skin_id in sorted(set(ids),
                               key=lambda s: (0 if s in ('default', 'dark',
                                                         'classic', 'default-dark')
-                                             else 1 if s.startswith('qingwu-')
+                                             else 1 if s == 'qingwu' or
+                                             s.startswith('qingwu-')
                                              else 2, s)):
             if skin_id not in seen:
                 seen.add(skin_id)
@@ -468,7 +469,8 @@ class Fcitx5Backend:
         for skin_id in sorted(set(ids),
                               key=lambda s: (0 if s in ('default', 'dark',
                                                         'classic', 'default-dark')
-                                             else 1 if s.startswith('qingwu-')
+                                             else 1 if s == 'qingwu' or
+                                             s.startswith('qingwu-')
                                              else 2, s)):
             if skin_id not in seen:
                 seen.add(skin_id)

@@ -69,12 +69,14 @@ Fcitx5 下轻按 Shift（全局 AltTriggerKeys）或 Ctrl+Space 可切换中英�
 配置文件： ~/.config/qingwu/config.json （qingwu-config 会自动通知运行中的
 框架热加载，立即生效）
 
-皮肤（5 套，移植自青简输入法）：
-  fcitx5: /usr/share/fcitx5/themes/qingwu-*
+皮肤（8 套：5 套移植自青简输入法 + 3 套青梧专属）：
+  fcitx5: /usr/share/fcitx5/themes/qingwu*
     写 ~/.config/fcitx5/conf/classicui.conf 的 Theme= 或 qingwu-tray 菜单选择
-  fcitx4: /usr/share/fcitx/skin/qingwu-qingjian*
+  fcitx4: /usr/share/fcitx/skin/qingwu*/
     fcitx-config-gtk3 外观 -> 皮肤 里选择，或写 ~/.config/fcitx/config 的
     [Appearance] SkinName=，改完执行 fcitx -r 生效
+  推荐先试 qingwu（青梧墨玉，暗色）、qingwu-liuguang（流光）、
+  qingwu-zhuying（竹影）
 
 托盘设置（推荐）：登录后自动运行 qingwu-tray，切到青梧输入法时托盘出现
 「青」图标，菜单可直接改候选数、横竖排、双拼、模糊音、皮肤等，全部立即生效；

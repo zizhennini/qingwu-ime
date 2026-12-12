@@ -178,7 +178,8 @@ static void* QingwuCreate(FcitxInstance* instance) {
             return IRV_TO_PROCESS;
         }
         if (addon->shift_down) addon->shift_used = true;
-        const qingwu::Key key = make_key(sym, state, addon->engine.english());
+        qingwu::Key key = make_key(sym, state, addon->engine.english());
+        key.caps_lock = (state & FcitxKeyState_CapsLock) != 0;
         const auto result = addon->engine.process(key);
         if (!result.commit.empty()) {
             if (addon->engine.english()) {

@@ -43,6 +43,10 @@ struct Key {
     bool alt = false;
     bool shift = false;
     bool super = false;  // Super/Win/Meta: never input for the IME
+    // Caps Lock is a toggle, not a held modifier. Fcitx only keeps it on the
+    // raw key event, so the front ends copy it here. A letter then becomes
+    // literal Latin text instead of pinyin (Shift inverts the case, like XKB).
+    bool caps_lock = false;
 };
 
 struct Candidate {

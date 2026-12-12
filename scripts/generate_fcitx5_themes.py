@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the committed Fcitx4 Qingjian skins into Fcitx5 classic-ui themes.
+"""Convert the committed Fcitx4 Qingjian/Qingwu skins into Fcitx5 themes.
 
 Reads data/skins/<id>/fcitx_skin.conf (colours, margins) and emits
 data/fcitx5-themes/<id>/theme.conf plus the PNG assets. Committed to git like
@@ -38,6 +38,9 @@ HIGHLIGHT_BG = {
     "qingwu-qingjian-dark": "#3c3c3c",
     "qingwu-qingjian-orange": "#f1d9b6",
     "qingwu-qingjian-blue": "#d0e2f5",
+    "qingwu": "#2a4a43",
+    "qingwu-liuguang": "#cdeeea",
+    "qingwu-zhuying": "#deebc6",
 }
 
 EN_NAMES = {
@@ -46,6 +49,9 @@ EN_NAMES = {
     "qingwu-qingjian-dark": "Qingwu Qingjian Dark",
     "qingwu-qingjian-orange": "Qingwu Qingjian Orange",
     "qingwu-qingjian-blue": "Qingwu Qingjian Blue",
+    "qingwu": "Qingwu Ink Jade",
+    "qingwu-liuguang": "Qingwu Flowing Light",
+    "qingwu-zhuying": "Qingwu Bamboo Shade",
 }
 
 

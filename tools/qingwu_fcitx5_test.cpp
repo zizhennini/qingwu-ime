@@ -139,6 +139,21 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
         CHECK(!ic->inputPanel().candidateList());
     }
 
+    // ---- Caps Lock commits literal uppercase Latin ----
+    frontend->call<ITestFrontend::pushCommitExpectation>("N");
+    frontend->call<ITestFrontend::keyEvent>(
+        uuid, Key(FcitxKey_n, KeyState::CapsLock), false);
+    CHECK(!ic->inputPanel().candidateList());
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
+    // A pending spelling is flushed before the literal letter.
+    frontend->call<ITestFrontend::pushCommitExpectation>("nihaoN");
+    type(instance, uuid, {"n", "i", "h", "a", "o"});
+    frontend->call<ITestFrontend::keyEvent>(
+        uuid, Key(FcitxKey_n, KeyState::CapsLock), false);
+    CHECK(!ic->inputPanel().candidateList());
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
     // ---- space commits the first candidate ----
     frontend->call<ITestFrontend::pushCommitExpectation>("你好");
     type(instance, uuid, {"n", "i", "h", "a", "o", "space"});

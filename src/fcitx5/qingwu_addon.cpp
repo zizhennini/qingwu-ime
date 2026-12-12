@@ -395,7 +395,10 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
         return;
     }
 
-    const qingwu::Key key = make_key(event.key());
+    qingwu::Key key = make_key(event.key());
+    // KeyEvent::key() is normalized to Ctrl/Alt/Shift/Super and therefore
+    // drops Caps Lock; the raw event still carries it.
+    key.caps_lock = event.rawKey().states().test(KeyState::CapsLock);
     const auto result = engine_.process(key);
 
     if (!result.commit.empty()) {

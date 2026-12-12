@@ -147,6 +147,34 @@ int main(int argc, char** argv) {
         CHECK_MSG(engine.preedit().empty(), "no composition after idle left");
     }
 
+    // ---- Caps Lock commits literal Latin letters --------------------------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize caps lock");
+        qingwu::Key caps;
+        caps.kind = qingwu::KeyKind::kChar;
+        caps.ch = 'n';
+        caps.caps_lock = true;
+        CHECK_MSG(engine.process(caps).commit == "N", "caps lock uppercase");
+        CHECK_MSG(engine.preedit().empty(),
+                  "caps lock leaves no composition");
+
+        caps.shift = true;
+        CHECK_MSG(engine.process(caps).commit == "n",
+                  "shift+caps lock lowercases");
+
+        // A pending spelling is flushed before the literal letter, just like
+        // punctuation does.
+        caps.shift = false;
+        type(engine, "nihao");
+        const auto flushed = engine.process(caps);
+        CHECK_MSG(flushed.commit == "nihaoN",
+                  "caps lock flushes the composition");
+        CHECK_MSG(engine.preedit().empty(),
+                  "composition cleared after caps lock");
+    }
+
     // ---- shuangpin (xiaohe) loads and converts ----------------------------
     // "nihc" is n+i (ni) and h+c (hao) in xiaohe.
     write_config(config_home, "{\"shuangpin\": \"xiaohe\"}");

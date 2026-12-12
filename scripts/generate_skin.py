@@ -18,8 +18,13 @@ Python Pillow >= 8.2（rounded_rectangle）：
 
 五套皮肤：简白（白底黑字）、深黑（黑底白字）、青简绿、青简橙、青简蓝。
 前两套与青简渲染器的浅色/深色一致；后三套把 accent 铺成背景，绿/橙/蓝能一眼分辨。
+2026-12 又加入三套青梧专属主题：墨玉（暗色渐变的旗舰主题）、流光、竹影。
+可只重建指定主题，避免无关 PNG 因 Pillow 版本差异产生噪声：
+
+    python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying
 """
 import shutil
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -79,18 +84,67 @@ BLUE = {
     "accent": (47, 111, 237),
 }
 
+# ---- 青梧专属配色（2026-12 新增） --------------------------------------
+# 墨玉：深墨青底 + 玉色强调，专为青梧设计的暗色主题。
+INK_JADE = {
+    "surface": (24, 37, 38),
+    "text": (226, 239, 233),
+    "gloss": (158, 190, 178),
+    "faint": (112, 145, 133),
+    "fresh": (99, 226, 173),
+    "cloud": (126, 198, 231),
+    "accent": (79, 191, 148),
+}
+# 流光：淡青到淡蓝的浅色渐变，强调色取青绿。
+LIUGUANG = {
+    "surface": (237, 248, 250),
+    "text": (22, 54, 61),
+    "gloss": (60, 98, 106),
+    "faint": (128, 163, 170),
+    "fresh": (0, 150, 136),
+    "cloud": (32, 120, 190),
+    "accent": (0, 168, 150),
+}
+# 竹影：暖白到浅竹绿的浅色渐变，强调色取竹青。
+ZHUYING = {
+    "surface": (243, 247, 234),
+    "text": (42, 61, 33),
+    "gloss": (85, 108, 66),
+    "faint": (140, 158, 118),
+    "fresh": (118, 168, 58),
+    "cloud": (0, 145, 130),
+    "accent": (96, 148, 52),
+}
+
 SKINS = (
+    # id, 中文名, 描述, 调色板, 可选样式（渐变起止色 / 箭头颜色）
     ("qingwu-qingjian-light", "青梧简白", "白底黑字（青简浅色配色）", LIGHT),
     ("qingwu-qingjian-dark", "青梧深黑", "黑底白字（青简深色配色）", DARK),
     ("qingwu-qingjian", "青梧青简绿", "青简绿：淡绿底、深绿字", GREEN),
     ("qingwu-qingjian-orange", "青梧青简橙", "暖橙底、深棕字", ORANGE),
     ("qingwu-qingjian-blue", "青梧青简蓝", "晴蓝底、深蓝字", BLUE),
+    # 青梧专属：旗舰暗色主题用墨青到墨黑的渐变，其余两套用浅色渐变。
+    ("qingwu", "青梧墨玉", "青梧专属：墨青渐变底、玉色首候选",
+     INK_JADE, {"gradient": ((38, 57, 57), (16, 26, 28)),
+                "arrow": INK_JADE["fresh"],
+                "accent_line": INK_JADE["fresh"],
+                "author": "青梧输入法"}),
+    ("qingwu-liuguang", "青梧流光", "青梧专属：淡青流光渐变、青绿强调",
+     LIUGUANG, {"gradient": ((232, 250, 252), (222, 238, 252)),
+                "arrow": LIUGUANG["accent"],
+                "accent_line": LIUGUANG["accent"],
+                "author": "青梧输入法"}),
+    ("qingwu-zhuying", "青梧竹影", "青梧专属：暖白竹影渐变、竹青强调",
+     ZHUYING, {"gradient": ((248, 250, 240), (229, 239, 215)),
+               "arrow": ZHUYING["accent"],
+               "accent_line": ZHUYING["accent"],
+               "author": "青梧输入法"}),
 )
 
 SKIN_CONF = """[SkinInfo]
 Name={name}
 Version=1
-Author=青简
+Author={author}
 Desc={desc}
 
 [SkinFont]
@@ -177,6 +231,47 @@ def rounded(size, fill, radius, border=None):
     return image
 
 
+def gradient(size, top, bottom, radius, border=None):
+    """Vertical gradient clipped to a rounded rectangle (9-patch friendly)."""
+    width, height = size
+    strip = Image.new("RGB", (1, height))
+    pixels = strip.load()
+    for y in range(height):
+        t = y / (height - 1) if height > 1 else 0.0
+        pixels[0, y] = tuple(
+            round(top[i] + (bottom[i] - top[i]) * t) for i in range(3)
+        )
+    body = strip.resize(size)
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, width - 1, height - 1), radius=radius, fill=255
+    )
+    image = Image.new("RGBA", size, (0, 0, 0, 0))
+    image.paste(body, (0, 0), mask)
+    if border is not None:
+        ImageDraw.Draw(image).rounded_rectangle(
+            (0, 0, width - 1, height - 1), radius=radius, outline=border, width=1
+        )
+    return image
+
+
+def surface_image(size, radius, palette, style):
+    border = border_for(palette)
+    if style and style.get("gradient"):
+        image = gradient(size, style["gradient"][0], style["gradient"][1],
+                         radius, border)
+    else:
+        image = rounded(size, palette["surface"] + (255,), radius, border)
+    line = (style or {}).get("accent_line")
+    if line:
+        draw = ImageDraw.Draw(image)
+        draw.line(
+            (radius + 2, 1, size[0] - radius - 3, 1),
+            fill=line + (200,), width=1
+        )
+    return image
+
+
 def tray_icon(size, color):
     # 原脚本把青简的竹简图标染成单色；移植版改用「青」字图标，不引用
     # qingjian 仓库的美术资源。字体不可用时与 text_icon 一样退到内置位图字体。
@@ -224,29 +319,29 @@ def arrow(size, direction, color):
     return image
 
 
-def build(skin_id, name, desc, palette, font_size=16):
+def build(skin_id, name, desc, palette, style=None, font_size=16):
     out = OUT / skin_id
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    border = border_for(palette)
-    surface = palette["surface"] + (255,)
-    rounded((200, 100), surface, 12, border).save(out / "input.png")
-    rounded((200, 40), surface, 10, border).save(out / "bar.png")
-    rounded((200, 40), surface, 10, border).save(out / "menu.png")
+    surface_image((200, 100), 12, palette, style).save(out / "input.png")
+    surface_image((200, 40), 10, palette, style).save(out / "bar.png")
+    surface_image((200, 40), 10, palette, style).save(out / "menu.png")
     tray_icon((22, 22), palette["text"]).save(out / "active.png")
     tray_icon((22, 22), palette["faint"]).save(out / "inactive.png")
     tray_icon((22, 22), palette["text"]).save(out / "logo.png")
     text_icon((24, 24), "中", palette["text"]).save(out / "cn.png")
     text_icon((24, 24), "EN", palette["faint"], 11).save(out / "en.png")
-    arrow((6, 12), "left", palette["faint"]).save(out / "prev.png")
-    arrow((6, 12), "right", palette["faint"]).save(out / "next.png")
+    arrow_color = (style or {}).get("arrow", palette["faint"])
+    arrow((6, 12), "left", arrow_color).save(out / "prev.png")
+    arrow((6, 12), "right", arrow_color).save(out / "next.png")
 
     values = {key: rgb(value) for key, value in palette.items()}
     # 菜单高亮：深色底用白字，浅色底用深字
     values["on_accent"] = "255 255 255" if luminance(palette["accent"]) < 0.6 else "40 40 40"
-    values.update(name=name, desc=desc, font_size=font_size)
+    values.update(name=name, desc=desc, font_size=font_size,
+                  author=(style or {}).get("author", "青简"))
     (out / "fcitx_skin.conf").write_text(SKIN_CONF.format(**values), encoding="utf-8")
 
 
@@ -277,8 +372,13 @@ def tray_badge(size, text, fill, glyph_color, font_ratio=0.62):
 
 
 def main():
-    for skin_id, name, desc, palette in SKINS:
-        build(skin_id, name, desc, palette)
+    wanted = set(sys.argv[1:])
+    for item in SKINS:
+        skin_id, name, desc, palette = item[:4]
+        style = item[4] if len(item) > 4 else None
+        if wanted and skin_id not in wanted:
+            continue
+        build(skin_id, name, desc, palette, style)
         print(skin_id, name, "->", len(list((OUT / skin_id).iterdir())), "个文件")
     icons = OUT.parent / "icons"
     icons.mkdir(parents=True, exist_ok=True)
