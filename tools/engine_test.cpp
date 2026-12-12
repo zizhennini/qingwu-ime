@@ -167,6 +167,25 @@ int main(int argc, char** argv) {
         CHECK_MSG(type_space(engine) == "vv", "raw input still committable");
     }
 
+    // ---- reloading a partial config restores defaults ---------------------
+    {
+        qingwu::Engine engine;
+        write_config(config_home,
+                     "{\"page_size\": 3, \"layout\": \"horizontal\","
+                     " \"shuangpin\": \"xiaohe\"}");
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize partial");
+        CHECK_MSG(engine.config().layout == "horizontal",
+                  "horizontal after initialize");
+        CHECK_MSG(engine.config().page_size == 3, "page_size after initialize");
+        write_config(config_home, "{\"page_size\": 7}");
+        engine.reload_config();
+        CHECK_MSG(engine.config().layout == "vertical",
+                  "absent layout falls back to vertical");
+        CHECK_MSG(engine.config().page_size == 7, "present page_size applied");
+        CHECK_MSG(engine.config().shuangpin.empty(),
+                  "absent shuangpin falls back to full pinyin");
+    }
+
     // ---- page_size 0 must not divide by zero ------------------------------
     {
         qingwu::Engine engine;

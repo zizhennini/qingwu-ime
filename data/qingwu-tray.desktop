@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=青梧输入法托盘
 Comment=青梧输入法 (fcitx4 / fcitx5) 托盘：全部设置的图形界面
-Exec=qingwu-tray
+Exec=/usr/bin/python3 /usr/bin/qingwu-tray
 Icon=/usr/share/qingwu/icons/qingwu-tray-cn.png
 Terminal=false
 Type=Application

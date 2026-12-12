@@ -184,7 +184,7 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
     type(instance, uuid, {"n"});
     {
         std::ofstream out(config_file, std::ios::trunc);
-        out << "{\"page_size\": 3}";
+        out << "{\"page_size\": 3, \"layout\": \"horizontal\"}";
         out.close();
         CHECK(out.good());
         // Continue after the event loop had a chance to deliver inotify.
@@ -212,6 +212,7 @@ static void run_tests_part2(Instance* instance, const ICUUID& uuid,
                           << "]";
         }
         CHECK(list->size() <= 3);
+        CHECK(list->layoutHint() == CandidateLayoutHint::Horizontal);
         frontend->call<ITestFrontend::keyEvent>(uuid, Key("Escape"), false);
     }
 
@@ -228,6 +229,7 @@ static void run_tests_part2(Instance* instance, const ICUUID& uuid,
         auto list = ic->inputPanel().candidateList();
         CHECK(list);
         CHECK(list->size() <= 7);
+        CHECK(list->layoutHint() == CandidateLayoutHint::Vertical);
         frontend->call<ITestFrontend::keyEvent>(uuid, Key("Escape"), false);
     }
 

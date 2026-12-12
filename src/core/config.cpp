@@ -4,6 +4,8 @@
 #include "config.h"
 
 #include <fstream>
+#include <utility>
+
 #include <json.hpp>
 
 namespace qingwu {
@@ -25,23 +27,29 @@ void get_if(const nlohmann::json& j, const char* key, T& out) {
 bool Config::load(const std::string& path) {
     std::ifstream in(path);
     if (!in) return false;
+    // Parse into a fresh set of defaults: a key that is absent from the file
+    // must fall back to its default even when this Config object already holds
+    // values from an earlier reload. Otherwise a partial edit (for example
+    // writing only {"page_size": 7}) would silently keep stale options.
+    Config next;
     try {
         nlohmann::json j;
         in >> j;
-        get_if(j, "page_size", page_size);
-        get_if(j, "chinese_punctuation", chinese_punctuation);
-        get_if(j, "full_shape", full_shape);
-        get_if(j, "enable_initials", enable_initials);
-        get_if(j, "enable_sentence", enable_sentence);
-        get_if(j, "default_english", default_english);
-        get_if(j, "fuzzy", fuzzy);
-        get_if(j, "shuangpin", shuangpin);
-        get_if(j, "layout", layout);
+        get_if(j, "page_size", next.page_size);
+        get_if(j, "chinese_punctuation", next.chinese_punctuation);
+        get_if(j, "full_shape", next.full_shape);
+        get_if(j, "enable_initials", next.enable_initials);
+        get_if(j, "enable_sentence", next.enable_sentence);
+        get_if(j, "default_english", next.default_english);
+        get_if(j, "fuzzy", next.fuzzy);
+        get_if(j, "shuangpin", next.shuangpin);
+        get_if(j, "layout", next.layout);
     } catch (const std::exception&) {
         return false;
     }
-    if (page_size < 1 || page_size > 10) page_size = 9;
-    if (layout != "horizontal") layout = "vertical";
+    if (next.page_size < 1 || next.page_size > 10) next.page_size = 9;
+    if (next.layout != "horizontal") next.layout = "vertical";
+    *this = std::move(next);
     return true;
 }
 
