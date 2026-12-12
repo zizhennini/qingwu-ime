@@ -23,6 +23,11 @@ enum class KeyKind {
     kChar,           // ch holds the ASCII character
     kDigit,          // ch holds '0'..'9'
     kBackspace,
+    kDelete,
+    kLeft,
+    kRight,
+    kHome,
+    kEnd,
     kReturn,
     kEscape,
     kSpace,
@@ -70,6 +75,10 @@ public:
 
     bool ready() const { return dict_.is_open(); }
     std::string preedit() const { return raw_input_; }
+    // Caret position inside the preedit, as a byte offset in raw_input_.
+    // raw_input_ is ASCII (letters plus the '\'' separator), so this is also
+    // the character position the front ends need for their cursor markers.
+    std::size_t cursor() const { return cursor_; }
     std::vector<Candidate> visible_candidates() const;
     std::size_t candidate_count() const { return candidates_.size(); }
     int page() const { return page_; }
@@ -110,6 +119,7 @@ private:
     std::string user_dir_;
     std::string raw_input_;     // keys as typed (shown in the preedit)
     std::string input_;         // normalized pinyin used for lookups
+    std::size_t cursor_ = 0;    // caret offset in raw_input_ (0..size)
     std::vector<Candidate> candidates_;
     int page_ = 0;
     bool english_ = false;

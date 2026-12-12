@@ -105,6 +105,21 @@ qingwu::Key make_key(const Key& key) {
             case FcitxKey_BackSpace:
                 result.kind = qingwu::KeyKind::kBackspace;
                 break;
+            case FcitxKey_Delete:
+                result.kind = qingwu::KeyKind::kDelete;
+                break;
+            case FcitxKey_Left:
+                result.kind = qingwu::KeyKind::kLeft;
+                break;
+            case FcitxKey_Right:
+                result.kind = qingwu::KeyKind::kRight;
+                break;
+            case FcitxKey_Home:
+                result.kind = qingwu::KeyKind::kHome;
+                break;
+            case FcitxKey_End:
+                result.kind = qingwu::KeyKind::kEnd;
+                break;
             case FcitxKey_Return:
             case FcitxKey_KP_Enter:
                 result.kind = qingwu::KeyKind::kReturn;
@@ -338,11 +353,11 @@ void QingwuAddon::updateUI(InputContext* inputContext) {
     // fcitx5-chinese-addons) and the floating window preedit.
     Text client_preedit;
     client_preedit.append(preedit_text, TextFormatFlag::Underline);
-    client_preedit.setCursor(client_preedit.textLength());
+    client_preedit.setCursor(static_cast<int>(engine_.cursor()));
     panel.setClientPreedit(client_preedit);
     Text window_preedit;
     window_preedit.append(preedit_text);
-    window_preedit.setCursor(window_preedit.textLength());
+    window_preedit.setCursor(static_cast<int>(engine_.cursor()));
     panel.setPreedit(window_preedit);
 
     if (engine_.candidate_count() > 0) {

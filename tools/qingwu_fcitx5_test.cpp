@@ -113,6 +113,32 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
         CHECK(!ic->inputPanel().candidateList());
     }
 
+    // ---- arrow keys edit the composition before the caret ----
+    frontend->call<ITestFrontend::pushCommitExpectation>("你好");
+    type(instance, uuid, {"n", "i", "h", "a", "o"});
+    {
+        auto preedit = ic->inputPanel().clientPreedit();
+        CHECK(preedit.toString() == "nihao");
+        CHECK(preedit.cursor() == 5);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("Left"), false);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("Left"), false);
+        preedit = ic->inputPanel().clientPreedit();
+        CHECK(preedit.cursor() == 3);
+        // Insert a stray letter at the caret and remove it again: the
+        // candidates must follow the corrected spelling.
+        type(instance, uuid, {"x"});
+        CHECK(ic->inputPanel().clientPreedit().toString() == "nihxao");
+        CHECK(ic->inputPanel().clientPreedit().cursor() == 4);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("BackSpace"), false);
+        CHECK(ic->inputPanel().clientPreedit().toString() == "nihao");
+        CHECK(ic->inputPanel().clientPreedit().cursor() == 3);
+        CHECK(first_candidate(ic) == "你好");
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("End"), false);
+        CHECK(ic->inputPanel().clientPreedit().cursor() == 5);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("space"), false);
+        CHECK(!ic->inputPanel().candidateList());
+    }
+
     // ---- space commits the first candidate ----
     frontend->call<ITestFrontend::pushCommitExpectation>("你好");
     type(instance, uuid, {"n", "i", "h", "a", "o", "space"});

@@ -76,6 +76,11 @@ qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english) {
     } else {
         switch (sym) {
             case FcitxKey_BackSpace: key.kind = qingwu::KeyKind::kBackspace; break;
+            case FcitxKey_Delete: key.kind = qingwu::KeyKind::kDelete; break;
+            case FcitxKey_Left: key.kind = qingwu::KeyKind::kLeft; break;
+            case FcitxKey_Right: key.kind = qingwu::KeyKind::kRight; break;
+            case FcitxKey_Home: key.kind = qingwu::KeyKind::kHome; break;
+            case FcitxKey_End: key.kind = qingwu::KeyKind::kEnd; break;
             case FcitxKey_Return:
             case FcitxKey_KP_Enter: key.kind = qingwu::KeyKind::kReturn; break;
             case FcitxKey_Escape: key.kind = qingwu::KeyKind::kEscape; break;
@@ -137,8 +142,9 @@ void update_display(QingwuAddon* addon) {
         FcitxMessagesAddMessageAtLast(client_preedit, MSG_INPUT, "%s",
                                       text.c_str());
     }
-    FcitxInputStateSetCursorPos(input, static_cast<int>(text.size()));
-    FcitxInputStateSetClientCursorPos(input, static_cast<int>(text.size()));
+    FcitxInputStateSetCursorPos(input, static_cast<int>(addon->engine.cursor()));
+    FcitxInputStateSetClientCursorPos(
+        input, static_cast<int>(addon->engine.cursor()));
     FcitxInputStateSetShowCursor(input, true);
 
     // Intentionally leave AuxUp empty. Classic-UI renders it on the same line

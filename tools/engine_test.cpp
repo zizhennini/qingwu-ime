@@ -95,6 +95,58 @@ int main(int argc, char** argv) {
         CHECK_MSG(type_space(engine) == "你好", "space selects 你好");
     }
 
+    // ---- arrow keys edit the composition caret ----------------------------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize editing");
+        type(engine, "nihao");
+        CHECK_MSG(engine.cursor() == 5, "caret starts at the end");
+
+        qingwu::Key left;
+        left.kind = qingwu::KeyKind::kLeft;
+        engine.process(left);
+        engine.process(left);
+        CHECK_MSG(engine.cursor() == 3, "left moves the caret");
+        CHECK_MSG(engine.preedit() == "nihao", "moving keeps the spelling");
+
+        // Insert a stray letter mid-composition and delete it again: this is
+        // the "nihvoai" repair path. Candidates must be rebuilt from the
+        // corrected spelling.
+        type(engine, "x");
+        CHECK_MSG(engine.preedit() == "nihxao", "letter inserted at caret");
+        CHECK_MSG(engine.cursor() == 4, "caret follows the insertion");
+        qingwu::Key backspace;
+        backspace.kind = qingwu::KeyKind::kBackspace;
+        engine.process(backspace);
+        CHECK_MSG(engine.preedit() == "nihao", "backspace deletes at caret");
+        CHECK_MSG(engine.cursor() == 3, "caret follows backspace");
+        CHECK_MSG(contains(engine.visible_candidates(), "你好"),
+                  "candidates refreshed after editing");
+
+        // Home/End plus Delete: Delete removes the character after the caret,
+        // unlike Backspace which removes the one before it.
+        qingwu::Key home;
+        home.kind = qingwu::KeyKind::kHome;
+        engine.process(home);
+        CHECK_MSG(engine.cursor() == 0, "home moves to the start");
+        qingwu::Key del;
+        del.kind = qingwu::KeyKind::kDelete;
+        engine.process(del);
+        CHECK_MSG(engine.preedit() == "ihao", "delete removes after caret");
+        CHECK_MSG(engine.cursor() == 0, "delete keeps the caret");
+        qingwu::Key end;
+        end.kind = qingwu::KeyKind::kEnd;
+        engine.process(end);
+        CHECK_MSG(engine.cursor() == 4, "end moves to the end");
+
+        // Navigation while idle belongs to the application, not the IME.
+        engine.reset();
+        const auto idle = engine.process(left);
+        CHECK_MSG(!idle.consumed, "left is forwarded when not composing");
+        CHECK_MSG(engine.preedit().empty(), "no composition after idle left");
+    }
+
     // ---- shuangpin (xiaohe) loads and converts ----------------------------
     // "nihc" is n+i (ni) and h+c (hao) in xiaohe.
     write_config(config_home, "{\"shuangpin\": \"xiaohe\"}");

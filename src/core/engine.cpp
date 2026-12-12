@@ -126,6 +126,7 @@ void Engine::reload_config() {
 void Engine::reset_composition() {
     raw_input_.clear();
     input_.clear();
+    cursor_ = 0;
     candidates_.clear();
     page_ = 0;
 }
@@ -186,6 +187,9 @@ std::size_t Engine::raw_prefix_length(std::size_t input_bytes) const {
 }
 
 void Engine::rebuild_input() {
+    // Editing can leave the caret one past the end; keep it valid before the
+    // pinyin is rebuilt. Inserts at the end therefore need no special case.
+    if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
     // The syllable separator is display-only: leaving it in the lookup key
     // makes "xi'an" miss every dictionary code, so strip it here.
     std::string keys;
@@ -417,6 +421,9 @@ std::string Engine::select(std::size_t index) {
     if (!remaining.empty()) {
         input_ = remaining;
         raw_input_ = raw_remaining;
+        // The candidate consumed the head of the spelling; leave the caret at
+        // the end of the remaining keys, ready for the next letter.
+        cursor_ = raw_input_.size();
         refresh_candidates();
     }
     return chosen.text;
@@ -519,7 +526,10 @@ EngineResult Engine::process(const Key& key) {
             const char ch = key.ch;
             if (ch >= 'A' && ch <= 'Z') {
                 if (raw_input_.size() < kMaxInput) {
-                    raw_input_.push_back(static_cast<char>(ch - 'A' + 'a'));
+                    if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    raw_input_.insert(cursor_, 1,
+                                      static_cast<char>(ch - 'A' + 'a'));
+                    ++cursor_;
                     rebuild_input();
                     refresh_candidates();
                 }
@@ -529,7 +539,9 @@ EngineResult Engine::process(const Key& key) {
             }
             if (ch >= 'a' && ch <= 'z') {
                 if (raw_input_.size() < kMaxInput) {
-                    raw_input_.push_back(ch);
+                    if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    raw_input_.insert(cursor_, 1, ch);
+                    ++cursor_;
                     rebuild_input();
                     refresh_candidates();
                 }
@@ -540,7 +552,9 @@ EngineResult Engine::process(const Key& key) {
             if (ch == '\'' && !raw_input_.empty()) {
                 // Syllable separator, common for "xi'an".
                 if (raw_input_.size() < kMaxInput) {
-                    raw_input_.push_back('\'');
+                    if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    raw_input_.insert(cursor_, 1, '\'');
+                    ++cursor_;
                 }
                 result.consumed = true;
                 result.display_changed = true;
@@ -575,11 +589,65 @@ EngineResult Engine::process(const Key& key) {
         }
         case KeyKind::kBackspace: {
             if (!raw_input_.empty()) {
-                raw_input_.pop_back();
-                rebuild_input();
-                refresh_candidates();
+                if (cursor_ > 0) {
+                    if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    raw_input_.erase(cursor_ - 1, 1);
+                    --cursor_;
+                    rebuild_input();
+                    refresh_candidates();
+                }
                 result.consumed = true;
                 result.display_changed = true;
+            }
+            break;
+        }
+        case KeyKind::kDelete: {
+            if (cursor_ < raw_input_.size()) {
+                raw_input_.erase(cursor_, 1);
+                rebuild_input();
+                refresh_candidates();
+                result.display_changed = true;
+            }
+            if (!raw_input_.empty()) result.consumed = true;
+            break;
+        }
+        case KeyKind::kLeft: {
+            if (!raw_input_.empty()) {
+                if (cursor_ > 0) {
+                    --cursor_;
+                    result.display_changed = true;
+                }
+                result.consumed = true;
+            }
+            break;
+        }
+        case KeyKind::kRight: {
+            if (!raw_input_.empty()) {
+                if (cursor_ < raw_input_.size()) {
+                    ++cursor_;
+                    result.display_changed = true;
+                }
+                result.consumed = true;
+            }
+            break;
+        }
+        case KeyKind::kHome: {
+            if (!raw_input_.empty()) {
+                if (cursor_ != 0) {
+                    cursor_ = 0;
+                    result.display_changed = true;
+                }
+                result.consumed = true;
+            }
+            break;
+        }
+        case KeyKind::kEnd: {
+            if (!raw_input_.empty()) {
+                if (cursor_ != raw_input_.size()) {
+                    cursor_ = raw_input_.size();
+                    result.display_changed = true;
+                }
+                result.consumed = true;
             }
             break;
         }

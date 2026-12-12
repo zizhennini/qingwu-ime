@@ -42,6 +42,11 @@ std::vector<qingwu::Key> parse_keys(const std::string& spec) {
         qingwu::Key key;
         switch (spec[i]) {
             case 'B': key.kind = qingwu::KeyKind::kBackspace; break;
+            case 'D': key.kind = qingwu::KeyKind::kDelete; break;
+            case '<': key.kind = qingwu::KeyKind::kLeft; break;
+            case '>': key.kind = qingwu::KeyKind::kRight; break;
+            case 'H': key.kind = qingwu::KeyKind::kHome; break;
+            case ']': key.kind = qingwu::KeyKind::kEnd; break;
             case 'R': key.kind = qingwu::KeyKind::kReturn; break;
             case 'E': key.kind = qingwu::KeyKind::kEscape; break;
             case 'S': key.kind = qingwu::KeyKind::kSpace; break;
@@ -76,7 +81,8 @@ int main(int argc, char** argv) {
         else if (arg == "--help" || arg == "-h") {
             std::cout << "usage: qingwu-query --data DIR [--user DIR] "
                          "[--keys SEQUENCE] [--expect WORD]\n"
-                         "  escapes: \\B backspace \\R return \\E escape \\S space "
+                         "  escapes: \\B backspace \\D delete \\< left \\> right "
+                         "\\H home \\] end \\R return \\E escape \\S space "
                          "\\N next page \\P prev page \\T toggle English\n";
             return 0;
         }
