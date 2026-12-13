@@ -481,9 +481,9 @@
   }
   .themes-grid {
     display: grid;
-    grid-template-columns: repeat(5, 320px);
+    grid-template-columns: repeat(4, 320px);
     gap: 24px;
-    margin-bottom: 44px;
+    margin-bottom: 32px;
   }
   .theme-card {
     border-radius: 22px;
@@ -869,11 +869,11 @@
       </div>
     </section>
 
-    <!-- SCENE 4: 5 QINGJIAN THEMES & HORIZONTAL/VERTICAL (15.5 - 21.0s) -->
+    <!-- SCENE 4: 8 THEMES & HORIZONTAL/VERTICAL (15.5 - 21.0s) -->
     <section class="scene" id="scene4">
       <div class="s4-header">
-        <div class="section-eyebrow">QINGJIAN SKINS · DUAL FRAMEWORK</div>
-        <h2 class="section-h2" style="margin-bottom:10px;">5 套高颜值青简皮肤 · 横竖排随心切</h2>
+        <div class="section-eyebrow">8 THEMES · DUAL FRAMEWORK</div>
+        <h2 class="section-h2" style="margin-bottom:10px;">8 套高颜值主题 · 横竖排随心切</h2>
       </div>
 
       <div class="themes-grid" id="themesGrid">
@@ -925,6 +925,36 @@
             <div class="theme-row" style="background:#d0e2f5; color:#1677ff;">1. 晴蓝通透</div>
             <div class="theme-row">2. 沉稳高效</div>
             <div class="theme-row">3. 极客气质</div>
+          </div>
+        </div>
+        <!-- 6. Ink Jade (Qingwu exclusive) -->
+        <div class="theme-card" id="tc5" style="background:#182526; color:#e2efe9; border-color:#63e2ad;">
+          <div class="theme-name-row"><span class="theme-title">青梧墨玉</span><span class="theme-dot" style="background:#63e2ad"></span></div>
+          <div class="theme-py">mo'yu</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#2a4a43; color:#63e2ad;">1. 墨玉旗舰</div>
+            <div class="theme-row">2. 暗色渐变</div>
+            <div class="theme-row">3. 玉色首候选</div>
+          </div>
+        </div>
+        <!-- 7. Flowing Light (Qingwu exclusive) -->
+        <div class="theme-card" id="tc6" style="background:#edf8fa; color:#16363d; border-color:#009688;">
+          <div class="theme-name-row"><span class="theme-title">青梧流光</span><span class="theme-dot" style="background:#009688"></span></div>
+          <div class="theme-py">liu'guang</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#cdeeea; color:#006d64;">1. 淡青流光</div>
+            <div class="theme-row">2. 青绿强调</div>
+            <div class="theme-row">3. 日间清爽</div>
+          </div>
+        </div>
+        <!-- 8. Bamboo Shade (Qingwu exclusive) -->
+        <div class="theme-card" id="tc7" style="background:#f3f7ea; color:#2a3d21; border-color:#76a83a;">
+          <div class="theme-name-row"><span class="theme-title">青梧竹影</span><span class="theme-dot" style="background:#76a83a"></span></div>
+          <div class="theme-py">zhu'ying</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#deebc6; color:#42641a;">1. 暖白竹影</div>
+            <div class="theme-row">2. 竹青强调</div>
+            <div class="theme-row">3. 护眼浅色</div>
           </div>
         </div>
       </div>
@@ -1100,7 +1130,7 @@
     { s: 0.0, e: 4.5, html: '在 Ubuntu 上写代码写文档，<span class="hl">终于不用再折腾输入法了</span>' },
     { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.1.0</span>：146万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
     { s: 9.5, e: 15.5, html: '原生 C++ 引擎 + mmap 索引：<span class="hl">全拼、简拼、5种双拼、模糊音与词频自学习</span>一应俱全' },
-    { s: 15.5, e: 21.0, html: '内置 <span class="hl">5 套高颜值青简皮肤</span>，支持候选窗横竖排自由切换，颜值与手感双在线' },
+    { s: 15.5, e: 21.0, html: '内置 <span class="hl">8 套高颜值主题</span>（3 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
     { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span> 与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
     { s: 25.5, e: 29.5, html: 'GitHub 自动打包 <span class="hl">Ubuntu 20.04 ~ 26.04</span> 四个 .deb，两行命令装完即用' },
     { s: 29.5, e: 34.0, html: '完全开源免费！简介区获取 GitHub 下载地址，<span class="hl">一键三连支持开源项目</span>' },
@@ -1238,11 +1268,11 @@
       });
     }
 
-    // ===== Scene 4: 5 Themes Spotlight =====
+    // ===== Scene 4: 8 Themes Spotlight =====
     if (t >= 15.4 && t <= 21.2) {
       const lt = t - 15.5; // 0 .. 5.5s
-      const activeIdx = Math.min(4, Math.floor(lt / 0.95));
-      for (let i = 0; i < 5; i++) {
+      const activeIdx = Math.min(7, Math.floor(lt / 0.68));
+      for (let i = 0; i < 8; i++) {
         const card = el(`tc${i}`);
         const enter = easeOutBack(prog(lt, i * 0.16, 0.65 + i * 0.16));
         const isSpot = i === activeIdx;
