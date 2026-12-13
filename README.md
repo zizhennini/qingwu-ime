@@ -93,8 +93,9 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying
 从 [Releases](https://github.com/zizhennini/qingwu-ime/releases/latest) 下载对应发行版的 `.deb`（Ubuntu 20.04 为 Fcitx 4 版，22.04 及以上为 Fcitx 5 版）：
 
 ```bash
-sudo apt install ./qingwu-ime_0.1.0_amd64.deb   # 自动补齐依赖
-fcitx5 -r                                        # Fcitx 4 机器改用 fcitx -r
+# 文件名带发行版前缀，按实际下载的包替换
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.0_amd64.deb   # 自动补齐依赖
+fcitx5 -r                                                        # Fcitx 4 机器改用 fcitx -r
 ```
 
 > 💡 若系统默认框架不是 Fcitx，先执行 `im-config -n fcitx` 并重新登录。托盘自启动项也要**重新登录**后生效；当前会话可先手动运行 `qingwu-tray &`。

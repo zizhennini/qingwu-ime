@@ -638,7 +638,7 @@
   .term-body {
     padding: 36px 44px;
     font-family: var(--font-mono);
-    font-size: 32px;
+    font-size: 28px;
     line-height: 1.8;
     color: #e2e8f0;
   }
@@ -991,7 +991,7 @@
             <div class="tray-item" id="tmShuangpin"><span>双拼方案 · 小鹤 / 自然码 / 微软</span><span class="tray-arrow">▸</span></div>
             <div class="tray-item"><span>模糊音 (7 组复选)</span><span class="tray-arrow">▸</span></div>
             <div class="tray-item"><span>中文标点 / 简拼 / 组句</span><span class="tray-check">✓</span></div>
-            <div class="tray-item" id="tmSkin"><span>皮肤切换 · 5 套青简主题</span><span class="tray-arrow">▸</span></div>
+            <div class="tray-item" id="tmSkin"><span>皮肤切换 · 8 套主题</span><span class="tray-arrow">▸</span></div>
           </div>
         </div>
 
@@ -1304,7 +1304,7 @@
     // ===== Scene 6: One-Line Install =====
     if (t >= 25.4 && t <= 29.7) {
       const lt = t - 25.5; // 0 .. 4.0s
-      const c1 = 'sudo dpkg -i qingwu-ime_0.1.0_amd64.deb';
+      const c1 = 'sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.0_amd64.deb';
       const c2 = 'fcitx5 -r';
       const cm = '# Ubuntu 20.04 使用 fcitx -r';
       el('cmdLine1').textContent = c1.slice(0, Math.floor(prog(lt, 0.15, 1.5) * c1.length));
