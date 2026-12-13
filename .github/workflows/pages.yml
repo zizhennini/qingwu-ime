@@ -26,6 +26,11 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          # First run on a fresh repository: create the Pages site with the
+          # "GitHub Actions" source instead of failing with "Get Pages site
+          # failed: Not Found". Idempotent once Pages exists.
+          enablement: true
 
       - name: Upload demo site
         id: upload
