@@ -69,11 +69,21 @@ def meaningful(text):
     )
 
 
+# The spellings table also lists single-letter shorthand keys (f, g, i, l,
+# r, u, v, ...).  They are not syllables: leaving them in makes the runtime
+# splitter and the initials generator treat "gong" as g:o:n:g.
+SINGLE_LETTER_SYLLABLES = frozenset("aeomn")
+
+
 def build_syllable_data(connection):
     rows = connection.execute(
         "SELECT DISTINCT syllable FROM spellings WHERE type = 0 AND syllable != ''"
     ).fetchall()
-    syllables = sorted({r[0].lower() for r in rows if r[0].isalpha()})
+    syllables = sorted({
+        r[0].lower() for r in rows
+        if r[0].isalpha() and
+        (len(r[0]) > 1 or r[0].lower() in SINGLE_LETTER_SYLLABLES)
+    })
     # Some builds only have the input column populated; fall back to a small
     # standard syllable list so initials can still be derived.
     if len(syllables) < 100:
@@ -127,8 +137,63 @@ def split_syllables(code, syllable_tuple):
     return dp[n] if dp[n] else []
 
 
-def initials_of(code, syllable_ids, syllable_tuple):
+def han_count(text):
+    return sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+
+
+@functools.lru_cache(maxsize=200000)
+def segment_into(code, count, syllable_tuple):
+    """Segment code into exactly count syllables, or return None.
+
+    Every CJK character is one syllable, so for a pure-CJK word the character
+    count is the authoritative syllable count.  This repairs both upstream
+    failure modes (bang:o:n:g, tuan).  One-letter syllables are only allowed in
+    the permissive retry: "xian" must split as xi:an, never xia:n.
+    """
+    if count <= 0 or not code:
+        return None
+    strict = tuple(s for s in syllable_tuple if len(s) > 1)
+    for syllables in (strict, syllable_tuple):
+        found = _segment_strict(code, count, syllables)
+        if found is not None:
+            return found
+    return None
+
+
+def _segment_strict(code, count, syllable_tuple):
+    max_len = min(max((len(s) for s in syllable_tuple), default=1), len(code))
+    syllables = set(syllable_tuple)
+
+    @functools.lru_cache(maxsize=None)
+    def solve(pos, left):
+        if left == 0:
+            return () if pos == len(code) else None
+        remaining = len(code) - pos
+        if remaining < left or remaining > left * max_len:
+            return None
+        # Longest piece first: "xian" + count 2 tries xia:n before xi:an, but
+        # the single-letter pass is strict-only, so the retry finds xi:an.
+        for size in range(min(max_len, remaining), 0, -1):
+            piece = code[pos:pos + size]
+            if piece in syllables:
+                rest = solve(pos + size, left - 1)
+                if rest is not None:
+                    return (piece,) + rest
+        return None
+
+    return solve(0, count)
+
+
+def initials_of(code, syllable_ids, syllable_tuple, text):
     parts = [p for p in syllable_ids.split(":") if p]
+    han = han_count(text)
+    # Upstream syllable_ids are sometimes split at the wrong boundaries.  For
+    # pure-CJK words the character count exposes that, so re-derive them from
+    # the spelling before building the abbreviation key.
+    if han and han == len(text) and len(parts) != han:
+        segmented = segment_into(code, han, syllable_tuple)
+        if segmented:
+            parts = list(segmented)
     if not parts:
         parts = split_syllables(code, syllable_tuple)
     if not parts:
@@ -139,6 +204,7 @@ def initials_of(code, syllable_ids, syllable_tuple):
 def collect(connection, min_frequency, syllable_tuple, progress):
     seen_main = {}
     seen_initials = {}
+    resegmented = 0
     cursor = connection.execute(
         "SELECT text, code, frequency, syllable_ids FROM dict"
     )
@@ -156,11 +222,17 @@ def collect(connection, min_frequency, syllable_tuple, progress):
         if seen_main.get(key, -1) < freq:
             seen_main[key] = freq
 
-        initials = initials_of(code, syllable_ids or "", syllable_tuple)
+        parts = [p for p in (syllable_ids or "").split(":") if p]
+        initials = initials_of(code, syllable_ids or "", syllable_tuple, text)
         if initials and initials != code:
+            if len(parts) != han_count(text) and len(text) == han_count(text):
+                resegmented += 1
             ikey = (initials, text)
             if seen_initials.get(ikey, -1) < freq:
                 seen_initials[ikey] = freq
+    if resegmented:
+        print("  re-segmented initials for %d rows" % resegmented,
+              file=sys.stderr)
     return seen_main, seen_initials
 
 

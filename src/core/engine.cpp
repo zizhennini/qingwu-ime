@@ -347,10 +347,12 @@ void Engine::refresh_candidates() {
             add_candidates(dict_.prefix(variant, 16), 2, input_.size(),
                            raw_input_.size(), kMaxCandidates);
         }
-        // Abbreviation matches are ranked below full-pinyin completions: the
-        // upstream syllable_ids column is occasionally mis-segmented, so a
-        // short full-pinyin prefix ("nih") must not be hijacked by an
-        // unrelated initials entry ("那还剩").
+        // Abbreviation matches are ranked below full-pinyin completions: when
+        // an input reads both ways ("sh" = "是"/prefix vs 说话's initials),
+        // the full-pinyin interpretation is the more common intent.  Keys
+        // that are not valid pinyin prefixes ("nh", "bgs") have no full
+        // matches, so the abbreviation still lands on the first page.  The
+        // keys themselves are re-derived per character by build_dictionary.py.
         if (config_.enable_initials && initials_.is_open() &&
             candidates_.size() < kMaxCandidates) {
             add_candidates(initials_.exact(variant, 12), 3, input_.size(),

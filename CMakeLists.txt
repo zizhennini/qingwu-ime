@@ -241,6 +241,22 @@ if(BUILD_TESTING)
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys nh --expect "你好")
+    # Upstream syllable_ids split "gong" as g:o:n:g, so 办公室 used to be
+    # keyed as "bongs"; initials are now re-derived from the character count.
+    add_test(NAME initials_resegmented_word
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys bgs --expect "办公室")
+    add_test(NAME initials_resegmented_long
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys zhrmghg --expect "中华人民共和国")
+    # The opposite upstream failure (tuan for 图案, yin:i:an for 一年) now
+    # yields the expected per-character abbreviations as well.
+    add_test(NAME initials_merged_syllable
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys yn --expect "一年")
     add_test(NAME backspace_and_commit
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
