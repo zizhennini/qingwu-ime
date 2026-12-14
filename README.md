@@ -78,6 +78,7 @@
 
 - **Fcitx 5**：托盘菜单「皮肤」直接切换（会补发 `ReloadAddonConfig("classicui")` 即时换肤），或写 `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu` 后重启 fcitx5
 - **Fcitx 4**：`fcitx-config-gtk3` 的「外观 → 皮肤」里选择，或写 `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu`，改完 `fcitx -r` 生效
+- **深浅色跟随系统**：托盘「皮肤」勾选「深浅色跟随系统」后，分别指定「浅色时使用 / 深色时使用」的皮肤（默认 `qingwu-zhuying` / `qingwu`）。托盘每 5 秒通过 XDG portal 的 `org.freedesktop.appearance/color-scheme` 读取桌面偏好（GNOME/KDE 均支持；无 portal 时退回 gsettings / GTK 设置），切换系统主题时即时换肤；偏好无法判断时保持当前皮肤。手动点选其它皮肤会退出跟随。跟随只在 `qingwu-tray` 运行时生效，对应配置键为 `theme_follow_system`、`theme_light`、`theme_dark`。
 
 Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`（背景图复用皮肤的 `input.png` 做 9-patch，`Background/Margin` 即圆角边距）。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。只想重建青梧专属的三套皮肤时可执行：
 
@@ -177,6 +178,9 @@ qingwu-config --set page_size 9
 qingwu-config --set fuzzy 5             # 位掩码: z_zh=1 c_ch=2 s_sh=4 ...
 qingwu-config --set shuangpin xiaohe    # 空字符串 = 全拼
 qingwu-config --set layout horizontal   # 候选横排显示（默认 vertical 竖排）
+qingwu-config --set theme_follow_system 1
+qingwu-config --set theme_light qingwu-zhuying
+qingwu-config --set theme_dark qingwu
 qingwu-config --set chinese_punctuation 1
 qingwu-config --add-phrase zg 中国
 qingwu-config --add-phrase rq "今天是{date}"
@@ -195,6 +199,9 @@ qingwu-config --list-phrases
 | `enable_sentence` | 0 / 1 | `1` | 逐音节组句 |
 | `enable_phrases` | 0 / 1 | `1` | 自定义短语 |
 | `default_english` | 0 / 1 | `0` | 仅 Fcitx 4 生效 |
+| `theme_follow_system` | 0 / 1 | `0` | 深浅色跟随系统（托盘执行） |
+| `theme_light` | 皮肤 id | `qingwu-zhuying` | 系统浅色时使用的皮肤 |
+| `theme_dark` | 皮肤 id | `qingwu` | 系统深色时使用的皮肤 |
 
 配置文件只由 `qingwu-config` 或手工编辑修改，引擎不会回写（框架退出时只保存用户词频 `user.tsv`）。`qingwu-config` 写完会自动探测运行中的框架并通知热加载：Fcitx 5 走 `Controller1.ReloadAddonConfig("qingwu")`（插件另有 inotify 监视 `~/.config/qingwu/` 兜底），Fcitx 4 走 `ReloadConfig`；均立即生效，无需重启框架。
 
@@ -244,10 +251,13 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 编辑自定义短语…
 备份与恢复 ▸  导出配置与词库… / 导入配置与词库…
 皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 8 套）
+            ├ 深浅色跟随系统 ☐
+            ├ 浅色时使用 ▸
+            └ 深色时使用 ▸
 重新启动 Fcitx4 / Fcitx5 / 退出托盘
 ```
 
-点击菜单项即写 `~/.config/qingwu/config.json` 并触发热加载，**立即生效**；皮肤在 Fcitx 4 下写 `SkinType=`、Fcitx 5 下写 `Theme=`，即时换肤。
+点击菜单项即写 `~/.config/qingwu/config.json` 并触发热加载，**立即生效**；皮肤在 Fcitx 4 下写 `SkinType=`、Fcitx 5 下写 `Theme=`，即时换肤。勾选「深浅色跟随系统」时按上面的浅色 / 深色映射自动选择皮肤；手动点选皮肤会取消跟随。
 
 ```bash
 qingwu-tray --check        # 无界面检查：框架 / 当前 IM / 状态 / 配置 / 皮肤 / 依赖
@@ -303,7 +313,8 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | --- | --- |
 | `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、自定义短语与中英切换 |
 | `dictionary_*` / `shuangpin_*` | 词典索引、组句、简拼、小鹤方案加载与部分选词 |
-| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出 |
+| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随键） |
+| `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑；缺 Gtk / AppIndicator 时跳过 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
 | `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、Caps Lock、配置热加载（inotify 与 `reloadConfig` 两路径）、`Ctrl+Space` 去激活 / 再激活 |
 

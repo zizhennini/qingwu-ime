@@ -44,7 +44,8 @@ IM_NAMES = {'qingwu': '青梧输入法', 'qingjian': '青简', 'sogoupinyin': '�
 ICON_CN = 'qingwu-tray-cn.png'
 ICON_EN = 'qingwu-tray-en.png'
 
-# 与 src/core/config.{h,cpp} 的字段一一对应
+# 前 10 项与 src/core/config.{h,cpp} 的字段一一对应；theme_* 仅托盘使用，
+# 引擎会忽略它们（但 qingwu-config 会把它们写进同一份 config.json）
 DEFAULTS = {
     'page_size': 9,
     'chinese_punctuation': True,
@@ -56,6 +57,9 @@ DEFAULTS = {
     'fuzzy': 0,
     'shuangpin': '',
     'layout': 'vertical',
+    'theme_follow_system': False,
+    'theme_light': 'qingwu-zhuying',
+    'theme_dark': 'qingwu',
 }
 FUZZY_BITS = (
     ('z_zh', 1, 'z ↔ zh'),
@@ -562,7 +566,74 @@ def load_config():
     return data
 
 
-def set_config(key, value):
+def _gsettings_string(schema_id, key):
+    """读一个 GSettings 字符串；schema/key 不存在时返回 None。"""
+    try:
+        source = Gio.SettingsSchemaSource.get_default()
+        schema = source.lookup(schema_id, True) if source else None
+        if schema is None or not schema.has_key(key):
+            return None
+        return Gio.Settings.new_full(schema, None, None).get_string(key)
+    except Exception as error:
+        log.debug('settings read failed schema=%s key=%s error=%s',
+                  schema_id, key, error)
+        return None
+
+
+def system_prefers_dark():
+    """桌面当前的深浅色偏好：XDG portal -> GNOME gsettings -> GTK。
+
+    portal 的 org.freedesktop.appearance/color-scheme：0 无偏好、1 深色、
+    2 浅色；GNOME/KDE 都实现了它。都没有时返回 None（表示未知），调用方
+    应保持当前皮肤，而不是猜测成浅色。
+    """
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        reply = bus.call_sync(
+            'org.freedesktop.portal.Desktop',
+            '/org/freedesktop/portal/desktop',
+            'org.freedesktop.portal.Settings', 'Read',
+            GLib.Variant('(ss)', ('org.freedesktop.appearance',
+                                  'color-scheme')),
+            None, Gio.DBusCallFlags.NONE, 300, None)
+        scheme = reply.unpack()[0]
+        if scheme == 1:
+            return True
+        if scheme == 2:
+            return False
+    except Exception as error:
+        log.debug('portal color-scheme unavailable error=%s', error)
+    scheme = _gsettings_string('org.gnome.desktop.interface', 'color-scheme')
+    if scheme == 'prefer-dark':
+        return True
+    if scheme in ('prefer-light', 'default'):
+        return False
+    gtk_theme = _gsettings_string('org.gnome.desktop.interface', 'gtk-theme')
+    if gtk_theme:
+        return 'dark' in gtk_theme.lower()
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            return bool(settings.get_property(
+                'gtk-application-prefer-dark-theme'))
+    except Exception as error:
+        log.debug('GTK dark preference unavailable error=%s', error)
+    return None
+
+
+def follow_theme(config, dark):
+    """跟随系统时应使用的皮肤 id；未开启、偏好未知或映射为空时返回 None。"""
+    if not config.get('theme_follow_system') or dark is None:
+        return None
+    key = 'theme_dark' if dark else 'theme_light'
+    value = config.get(key)
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    return value or None
+
+
+def set_config(key, value, reload=True):
     """读-改-写 config.json：保留未知键，其他字段不动。"""
     try:
         data = json.loads(CONFIG.read_text(encoding='utf-8'))
@@ -572,10 +643,16 @@ def set_config(key, value):
         data = dict(DEFAULTS)
     data[key] = value
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps(data, ensure_ascii=False, indent=4) + '\n',
-                      encoding='utf-8')
+    # 原子替换：引擎的 inotify 可能正好在写文件时读取，半截 JSON 会被当成
+    # 空配置。先写同目录临时文件再 rename。
+    tmp = CONFIG.with_name(CONFIG.name + '.tmp')
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=4) + '\n',
+                   encoding='utf-8')
+    os.replace(tmp, CONFIG)
     log.info('config changed key=%s value=%r', key, value)
-    reload_config()
+    # 皮肤相关项不改变引擎行为，避免切换时打断正在输入的候选。
+    if reload:
+        reload_config()
 
 
 def reload_config(backend):
@@ -632,8 +709,11 @@ class Tray:
         self.menu = Gtk.Menu()
         self.build_menu()
         self.indicator.set_menu(self.menu)
+        self.apply_follow_theme()
         self.refresh()
         GLib.timeout_add_seconds(1, self.refresh)
+        # 每 5 秒查一次系统深浅色；portal 无响应时最多阻塞 300ms。
+        GLib.timeout_add_seconds(5, self.poll_follow_theme)
         # 锁屏后 StatusNotifierWatcher 重新出现；重设状态触发注册
         Gio.bus_watch_name(Gio.BusType.SESSION, WATCHER_NAME,
                            Gio.BusNameWatcherFlags.NONE, self.on_watcher, None)
@@ -737,6 +817,14 @@ class Tray:
             first_radio = first_radio or radio
             skin_menu.append(radio)
             self.skin_items.append((radio, skin_id))
+        skin_menu.append(Gtk.SeparatorMenuItem())
+        self.follow_item = Gtk.CheckMenuItem(label='深浅色跟随系统')
+        self.follow_item.connect('toggled', self.on_follow_system)
+        skin_menu.append(self.follow_item)
+        self.light_skin_items = self.build_theme_choice(
+            skin_menu, '浅色时使用', 'theme_light')
+        self.dark_skin_items = self.build_theme_choice(
+            skin_menu, '深色时使用', 'theme_dark')
         self.append_submenu('皮肤', skin_menu)
 
         self.menu.append(Gtk.SeparatorMenuItem())
@@ -752,6 +840,44 @@ class Tray:
         root = Gtk.MenuItem(label=label)
         root.set_submenu(submenu)
         self.menu.append(root)
+
+    def build_theme_choice(self, parent, label, key):
+        """「浅色时使用 / 深色时使用」皮肤单选子菜单。"""
+        submenu = Gtk.Menu()
+        first_radio = None
+        items = []
+        for skin_id in self.backend.available_skins():
+            radio = Gtk.RadioMenuItem(label=self.backend.skin_label(skin_id),
+                                      group=first_radio)
+            radio.connect('toggled', self.on_theme_choice, key, skin_id)
+            first_radio = first_radio or radio
+            submenu.append(radio)
+            items.append((radio, skin_id))
+        root = Gtk.MenuItem(label=label)
+        root.set_submenu(submenu)
+        parent.append(root)
+        return items
+
+    def apply_follow_theme(self):
+        """按系统偏好切换皮肤；未知偏好或目标缺失时保持现状。"""
+        config = load_config()
+        target = follow_theme(config, system_prefers_dark())
+        if target is None:
+            return
+        if target not in self.backend.available_skins():
+            log.warning('follow theme missing skin=%s', target)
+            return
+        if self.backend.current_skin() == target:
+            return
+        log.info('system theme applied skin=%s', target)
+        self.backend.set_skin(target)
+
+    def poll_follow_theme(self):
+        try:
+            self.apply_follow_theme()
+        except Exception as error:
+            log.warning('follow theme poll failed error=%s', error)
+        return True
 
     def refresh(self):
         state = self.backend.current_state()
@@ -802,6 +928,11 @@ class Tray:
         skin = self.backend.current_skin()
         for item, skin_id in self.skin_items:
             item.set_active(skin_id == skin)
+        self.follow_item.set_active(bool(config['theme_follow_system']))
+        for item, skin_id in self.light_skin_items:
+            item.set_active(skin_id == config['theme_light'])
+        for item, skin_id in self.dark_skin_items:
+            item.set_active(skin_id == config['theme_dark'])
         self.syncing = False
 
     def on_radio(self, item, key, value):
@@ -925,7 +1056,27 @@ class Tray:
     def on_skin(self, item, skin_id):
         if self.syncing or not item.get_active():
             return
+        # 手动挑皮肤视为放弃跟随，避免下一次轮询又把它换回去。
+        if load_config().get('theme_follow_system'):
+            set_config('theme_follow_system', False, reload=False)
+            self.syncing = True
+            self.follow_item.set_active(False)
+            self.syncing = False
         self.backend.set_skin(skin_id)
+
+    def on_theme_choice(self, item, key, skin_id):
+        if self.syncing or not item.get_active():
+            return
+        set_config(key, skin_id, reload=False)
+        self.apply_follow_theme()
+
+    def on_follow_system(self, item):
+        if self.syncing:
+            return
+        enabled = bool(item.get_active())
+        set_config('theme_follow_system', enabled, reload=False)
+        if enabled:
+            self.apply_follow_theme()
 
     def on_toggle(self, _item):
         self.backend.toggle()
@@ -977,6 +1128,11 @@ def main():
         print('config=%s' % json.dumps(config, ensure_ascii=False, sort_keys=True))
         print('skin=%s skins=%s' % (backend.current_skin(),
                                     ','.join(backend.available_skins())))
+        dark = system_prefers_dark()
+        print('follow_system=%s theme_light=%s theme_dark=%s system_dark=%s' %
+              (config['theme_follow_system'], config['theme_light'],
+               config['theme_dark'],
+               'unknown' if dark is None else dark))
         print('icons=%s' % ('%s,%s' % (icon_path(ICON_CN), icon_path(ICON_EN))))
         print('gtk=%s appindicator=%s dbus_module=%s' %
               (bool(Gtk), bool(AppIndicator3), dbus is not None))

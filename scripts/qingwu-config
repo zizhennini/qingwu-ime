@@ -37,6 +37,9 @@ DEFAULTS = {
     "fuzzy": 0,
     "shuangpin": "",
     "layout": "vertical",
+    "theme_follow_system": False,
+    "theme_light": "qingwu-zhuying",
+    "theme_dark": "qingwu",
 }
 
 FUZZY_BITS = {
@@ -204,6 +207,9 @@ HELP = """可选配置项：
   enable_sentence      组句 0/1
   enable_phrases       自定义短语 0/1
   default_english      默认英文 0/1
+  theme_follow_system  深浅色跟随系统 0/1（托盘皮肤菜单可勾选）
+  theme_light          系统浅色时使用的皮肤 id（默认 qingwu-zhuying）
+  theme_dark           系统深色时使用的皮肤 id（默认 qingwu）
 
 自定义短语（独立于 config.json，保存在 %s）：
   qingwu-config --add-phrase 编码 文字     编码只能是 1..16 个字母
@@ -310,6 +316,11 @@ def coerce(key, value):
         if value not in LAYOUTS:
             raise SystemExit("布局只能是 vertical 或 horizontal")
         return value
+    if key in ("theme_light", "theme_dark"):
+        value = value.strip()
+        if not value or len(value) > 64 or any(ch.isspace() for ch in value):
+            raise SystemExit("%s 必须是皮肤 id（不含空白）" % key)
+        return value
     if isinstance(DEFAULTS[key], bool):
         return value.lower() in ("1", "true", "yes", "on")
     return value
@@ -342,6 +353,11 @@ def coerce_json(key, value):
     if key == "layout":
         if value not in LAYOUTS:
             raise ValueError("layout 只能是 vertical 或 horizontal")
+        return value
+    if key in ("theme_light", "theme_dark"):
+        if not isinstance(value, str) or not value or len(value) > 64 or \
+                any(ch.isspace() for ch in value):
+            raise ValueError("需要皮肤 id（不含空白）")
         return value
     if isinstance(value, bool):
         return value

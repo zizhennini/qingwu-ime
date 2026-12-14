@@ -67,6 +67,12 @@ def main():
         ok(run(config, env, "--set", "page_size", "7"), "set page_size")
         ok(run(config, env, "--set", "layout", "horizontal"), "set layout")
         ok(run(config, env, "--set", "shuangpin", "xiaohe"), "set shuangpin")
+        ok(run(config, env, "--set", "theme_follow_system", "1"),
+           "set theme_follow_system")
+        ok(run(config, env, "--set", "theme_light", "qingwu-qingjian-light"),
+           "set theme_light")
+        ok(run(config, env, "--set", "theme_dark", "qingwu-qingjian-dark"),
+           "set theme_dark")
         ok(run(config, env, "--add-phrase", "zg", "中国"), "add phrase zg")
         ok(run(config, env, "--add-phrase", "rq", "今天是{date}"),
            "add phrase rq")
@@ -82,6 +88,12 @@ def main():
         check(data["config"]["page_size"] == 7, "exported page_size")
         check(data["config"]["layout"] == "horizontal", "exported layout")
         check(data["config"]["shuangpin"] == "xiaohe", "exported shuangpin")
+        check(data["config"]["theme_follow_system"] is True,
+              "exported theme_follow_system")
+        check(data["config"]["theme_light"] == "qingwu-qingjian-light",
+              "exported theme_light")
+        check(data["config"]["theme_dark"] == "qingwu-qingjian-dark",
+              "exported theme_dark")
         check(["zg", "中国"] in data["phrases"], "exported phrase")
         check(data["user_dict"] == [["你好", 42], ["这个", 7]],
               "exported user dictionary")
@@ -119,6 +131,10 @@ def main():
         check(merged["page_size"] == 5, "merge applies new keys")
         check(merged["layout"] == "horizontal", "merge keeps local keys")
         check(merged["shuangpin"] == "xiaohe", "merge keeps local shuangpin")
+        check(merged["theme_follow_system"] is True,
+              "merge keeps local theme_follow_system")
+        check(merged["theme_light"] == "qingwu-qingjian-light",
+              "merge keeps local theme_light")
         merged_phrases = phrases_file()
         check("zg\t中国" in merged_phrases and "new\t新" in merged_phrases,
               "merge keeps and appends phrases")
@@ -136,6 +152,10 @@ def main():
         check(replaced["page_size"] == 5, "replace page_size")
         check(replaced["layout"] == "vertical", "replace resets unknown keys")
         check(replaced["shuangpin"] == "", "replace resets shuangpin")
+        check(replaced["theme_follow_system"] is False,
+              "replace resets theme_follow_system")
+        check(replaced["theme_light"] == "qingwu-zhuying",
+              "replace resets theme_light")
         replaced_phrases = phrases_file()
         check("new\t新" in replaced_phrases and
               "rq\t今天是{date}" not in replaced_phrases,

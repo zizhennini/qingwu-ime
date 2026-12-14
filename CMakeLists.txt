@@ -11,6 +11,12 @@ endif()
 include(GNUInstallDirs)
 include(CTest)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+# The tray test imports Gtk/AppIndicator; a conda python earlier on PATH often
+# lacks gi, so prefer the distro interpreter and fall back when absent.
+find_program(QINGWU_GTK_PYTHON NAMES python3 PATHS /usr/bin NO_DEFAULT_PATH)
+if(NOT QINGWU_GTK_PYTHON)
+    set(QINGWU_GTK_PYTHON "${Python3_EXECUTABLE}")
+endif()
 
 # The Fcitx 4 SDK is unpacked into .deps/sysroot by scripts/fetch-sdk.sh so a
 # build needs no root privileges. On a machine with libfcitx-dev installed
@@ -293,6 +299,12 @@ if(BUILD_TESTING)
     add_test(NAME config_backup
         COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/backup_test.py"
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-config")
+    # Tray light/dark following: pure selection logic, no display server.
+    # Skipped (77) where Gtk/AppIndicator typelibs are unavailable.
+    add_test(NAME theme_follow
+        COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/theme_follow_test.py"
+                "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray")
+    set_tests_properties(theme_follow PROPERTIES SKIP_RETURN_CODE 77)
 
     if(QINGWU_ENABLE_FCITX5 AND TARGET Fcitx5::Module::TestFrontend)
         # End-to-end test of the real fcitx5 addon .so inside an in-process
