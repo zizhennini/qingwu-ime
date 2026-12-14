@@ -37,6 +37,11 @@ void write_config(const std::string& config_home, const std::string& json) {
     out << json << "\n";
 }
 
+void write_phrases(const std::string& config_home, const std::string& text) {
+    std::ofstream out(config_home + "/qingwu/phrases.tsv", std::ios::trunc);
+    out << text;
+}
+
 qingwu::Key ch(char c) {
     qingwu::Key key;
     key.kind = qingwu::KeyKind::kChar;
@@ -337,6 +342,74 @@ int main(int argc, char** argv) {
         const auto result = engine.process(toggle);
         CHECK_MSG(result.commit == "nihao", "toggle commits pending raw input");
         CHECK_MSG(engine.preedit().empty(), "composition cleared after toggle");
+    }
+
+    // ---- custom phrases: exact code wins, templates expand on commit ------
+    {
+        write_config(config_home, "{}");
+        write_phrases(config_home,
+                      "# comment\n"
+                      "zg\t中华民国\n"
+                      "rq\t今天是{cn_date}\n"
+                      "dz\t第一\n"
+                      "dz\t第二\n"
+                      "bad1\t无效编码\n");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize phrases");
+        type(engine, "zg");
+        const auto page0 = engine.visible_candidates();
+        CHECK_MSG(!page0.empty() && page0.front().text == "中华民国",
+                  "phrase outranks the dictionary");
+        CHECK_MSG(type_space(engine) == "中华民国", "phrase commits");
+
+        qingwu::Engine template_engine;
+        CHECK_MSG(template_engine.initialize(data_dir, user_dir),
+                  "initialize template");
+        type(template_engine, "rq");
+        const std::string preview = template_engine.visible_candidates().front().text;
+        CHECK_MSG(preview == "今天是{cn_date}", "template shown as-is");
+        const std::string expanded = type_digit(template_engine, '1');
+        CHECK_MSG(expanded.rfind("今天是", 0) == 0, "cn_date prefix");
+        const std::string suffix = "日";
+        CHECK_MSG(expanded.size() > suffix.size() &&
+                      expanded.compare(expanded.size() - suffix.size(),
+                                       suffix.size(), suffix) == 0,
+                  "cn_date suffix");
+        CHECK_MSG(expanded.find('{') == std::string::npos, "template expanded");
+
+        qingwu::Engine order_engine;
+        CHECK_MSG(order_engine.initialize(data_dir, user_dir),
+                  "initialize phrase order");
+        type(order_engine, "dz");
+        const auto order = order_engine.visible_candidates();
+        CHECK_MSG(order.size() >= 2 && order[0].text == "第一" &&
+                      order[1].text == "第二",
+                  "same-code phrases keep file order");
+    }
+
+    // ---- custom phrases honour the enable flag and reload -----------------
+    {
+        write_phrases(config_home, "zg\t中华民国\n");
+        write_config(config_home, "{\"enable_phrases\": false}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize phrases off");
+        type(engine, "zg");
+        CHECK_MSG(!contains(engine.visible_candidates(), "中华民国"),
+                  "disabled phrases are ignored");
+
+        write_config(config_home, "{}");
+        engine.reload_config();
+        engine.reset();
+        type(engine, "zg");
+        CHECK_MSG(!engine.visible_candidates().empty() &&
+                      engine.visible_candidates().front().text == "中华民国",
+                  "reload picks the phrase up");
+        write_phrases(config_home, "");
+        engine.reload_config();
+        engine.reset();
+        type(engine, "zg");
+        CHECK_MSG(!contains(engine.visible_candidates(), "中华民国"),
+                  "reload drops a removed phrase");
     }
 
     if (failures) {

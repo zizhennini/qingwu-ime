@@ -30,6 +30,10 @@ except ImportError:
 
 HOME = Path.home()
 CONFIG = HOME / '.config/qingwu/config.json'
+PHRASES = HOME / '.config/qingwu/phrases.tsv'
+PHRASES_HEADER = ('# 青梧自定义短语：编码<TAB>文字，例如 zg<TAB>中国\n'
+                  '# 编码为 1..16 个字母；文字支持 {date} {time} {weekday} 等模板\n'
+                  '# 改完保存即可，fcitx5 会自动热加载\n')
 ICON_DIRS = (Path('/usr/share/qingwu/icons'),
              Path(__file__).resolve().parent.parent / 'data' / 'icons')
 WATCHER_NAME = 'org.kde.StatusNotifierWatcher'
@@ -45,6 +49,7 @@ DEFAULTS = {
     'full_shape': False,
     'enable_initials': True,
     'enable_sentence': True,
+    'enable_phrases': True,
     'default_english': False,
     'fuzzy': 0,
     'shuangpin': '',
@@ -67,6 +72,7 @@ BOOLEAN_KEYS = (
     ('full_shape', '全角'),
     ('enable_initials', '简拼'),
     ('enable_sentence', '组句'),
+    ('enable_phrases', '自定义短语'),
     ('default_english', '默认英文'),
 )
 
@@ -705,6 +711,10 @@ class Tray:
             self.menu.append(check)
             self.boolean_items.append((check, key))
 
+        phrases = Gtk.MenuItem(label='编辑自定义短语…')
+        phrases.connect('activate', self.on_edit_phrases)
+        self.menu.append(phrases)
+
         # 皮肤：扫描已安装的 classic-ui 皮肤 / classicui 主题
         skin_menu = Gtk.Menu()
         first_radio = None
@@ -798,6 +808,17 @@ class Tray:
         if self.syncing:
             return
         set_config(key, bool(item.get_active()))
+
+    def on_edit_phrases(self, _item):
+        """首次点开时建好带注释的模板文件；fcitx5 的 inotify 会热加载保存。"""
+        try:
+            PHRASES.parent.mkdir(parents=True, exist_ok=True)
+            if not PHRASES.exists():
+                PHRASES.write_text(PHRASES_HEADER, encoding='utf-8')
+        except OSError as error:
+            log.warning('phrase file setup failed error=%s', error)
+            return
+        run('xdg-open', str(PHRASES))
 
     def on_skin(self, item, skin_id):
         if self.syncing or not item.get_active():

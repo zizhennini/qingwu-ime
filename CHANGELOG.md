@@ -6,6 +6,18 @@
 
 ## [未发布]
 
+### 新增
+
+- **自定义短语**：`qingwu-config --add-phrase zg 中国` 新增编码→文字映射，
+  输入完整编码后短语排在候选第一位；同一编码可有多条（按文件顺序），
+  支持 `{date}`、`{cn_date}`、`{time}`、`{datetime}`、`{year}`、`{month}`、
+  `{day}`、`{weekday}` 模板，提交时展开。短语保存在
+  `~/.config/qingwu/phrases.tsv`，`--list-phrases` / `--remove-phrase` /
+  `--clear-phrases` 管理，托盘菜单也可直接打开文件；新增
+  `enable_phrases` 开关（默认开启）。
+- 托盘与 `qingwu-config` 新增「编辑自定义短语…」入口，保存后 Fcitx 5
+  通过既有 inotify 监视自动热加载。
+
 ### 修复
 
 - **简拼索引按汉字重新切分**：上游 `syllable_ids` 偶尔把 `gong` 拆成

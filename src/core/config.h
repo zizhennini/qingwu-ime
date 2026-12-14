@@ -25,6 +25,7 @@ struct Config {
     bool full_shape = false;
     bool enable_initials = true;
     bool enable_sentence = true;
+    bool enable_phrases = true;
     bool default_english = false;
     std::uint32_t fuzzy = 0;
     // "", "xiaohe", "ziranma", "microsoft", "sogou", "abc"

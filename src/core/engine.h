@@ -106,6 +106,8 @@ private:
     std::string select(std::size_t index);
     void load_user_dict();
     void load_config();
+    void load_phrases();
+    std::string expand_phrase(const std::string& text) const;
     // Config page_size clamped to a sane value: page_count() divides by it.
     std::size_t page_size() const;
     // Number of raw keys that make up the first `input_bytes` pinyin bytes.
@@ -130,6 +132,8 @@ private:
     bool single_quote_open_ = true;
     bool double_quote_open_ = true;
     std::unordered_map<std::string, std::int32_t> user_freq_;
+    // code -> texts, in file order. See scripts/qingwu-config --add-phrase.
+    std::unordered_map<std::string, std::vector<std::string>> phrases_;
     static constexpr std::size_t kMaxInput = 64;
 };
 

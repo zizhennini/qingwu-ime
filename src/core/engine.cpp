@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -44,13 +45,24 @@ std::string user_data_dir() {
     return std::string(home ? home : ".") + "/.local/share/qingwu";
 }
 
-std::string config_file_path() {
+std::string config_dir() {
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
     std::string dir = (xdg && *xdg) ? std::string(xdg)
                                     : std::string(std::getenv("HOME")
                                                       ? std::getenv("HOME")
                                                       : ".") + "/.config";
-    return dir + "/qingwu/config.json";
+    return dir + "/qingwu";
+}
+
+std::string config_file_path() { return config_dir() + "/config.json"; }
+
+std::string phrases_file_path() { return config_dir() + "/phrases.tsv"; }
+
+std::string trimmed(std::string value) {
+    auto space = [](unsigned char ch) { return ch == ' ' || ch == '\t'; };
+    while (!value.empty() && space(value.front())) value.erase(0, 1);
+    while (!value.empty() && space(value.back())) value.pop_back();
+    return value;
 }
 
 std::string utf8_to_fullwidth(char ch) {
@@ -88,6 +100,81 @@ void Engine::load_config() {
     shuangpin_.clear();
 }
 
+void Engine::load_phrases() {
+    phrases_.clear();
+    if (!config_.enable_phrases) return;
+    std::ifstream in(phrases_file_path());
+    if (!in) return;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::string stripped = trimmed(line);
+        if (stripped.empty() || stripped.front() == '#') continue;
+        // "<code><TAB><text>": the code is letters only because digits are
+        // candidate selection keys inside the composition.
+        const std::size_t tab = stripped.find('\t');
+        if (tab == std::string::npos) continue;
+        std::string code = trimmed(stripped.substr(0, tab));
+        const std::string text = trimmed(stripped.substr(tab + 1));
+        if (code.empty() || text.empty() || code.size() > 16 ||
+            text.size() > 4096) {
+            continue;
+        }
+        bool valid = true;
+        for (char& ch : code) {
+            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+            if (ch < 'a' || ch > 'z') {
+                valid = false;
+                break;
+            }
+        }
+        if (!valid) continue;
+        auto& list = phrases_[code];
+        if (list.size() >= 10) continue;
+        if (std::find(list.begin(), list.end(), text) != list.end()) continue;
+        list.push_back(text);
+    }
+}
+
+std::string Engine::expand_phrase(const std::string& text) const {
+    std::string out = text;
+    if (out.find('{') == std::string::npos) return out;
+    std::time_t now = std::time(nullptr);
+    std::tm tm {};
+    if (localtime_r(&now, &tm) == nullptr) return out;
+    auto format = [&tm](const char* pattern) {
+        char buffer[64];
+        if (std::strftime(buffer, sizeof(buffer), pattern, &tm) == 0) {
+            return std::string{};
+        }
+        return std::string(buffer);
+    };
+    auto replace_all = [](std::string& target, const std::string& token,
+                          const std::string& value) {
+        if (token.empty() || value.empty()) return;
+        std::size_t pos = 0;
+        while ((pos = target.find(token, pos)) != std::string::npos) {
+            target.replace(pos, token.size(), value);
+            pos += value.size();
+        }
+    };
+    // Build the Chinese date from ASCII pieces: the C locale may reject
+    // multibyte characters inside a strftime() format string.
+    const std::string cn_date = format("%Y") + "年" + format("%m") + "月" +
+                                format("%d") + "日";
+    replace_all(out, "{cn_date}", cn_date);
+    replace_all(out, "{date}", format("%Y-%m-%d"));
+    replace_all(out, "{time}", format("%H:%M"));
+    replace_all(out, "{datetime}", format("%Y-%m-%d %H:%M"));
+    replace_all(out, "{year}", format("%Y"));
+    replace_all(out, "{month}", format("%m"));
+    replace_all(out, "{day}", format("%d"));
+    static const char* const kWeekdays[] = {"周日", "周一", "周二", "周三",
+                                            "周四", "周五", "周六"};
+    replace_all(out, "{weekday}", kWeekdays[tm.tm_wday % 7]);
+    return out;
+}
+
 void Engine::load_user_dict() {
     user_freq_.clear();
     std::ifstream in(join_path(user_dir_, "user.tsv"));
@@ -112,6 +199,7 @@ bool Engine::initialize(const std::string& data_dir, const std::string& user_dir
     // yank the user out of English (or Chinese) mid-session.
     english_ = config_.default_english;
     load_user_dict();
+    load_phrases();
     pinyin_.load(join_path(data_dir_, "qingwu.syllables"));
     if (!dict_.open(join_path(data_dir_, "qingwu.dict.bin"))) return false;
     initials_.open(join_path(data_dir_, "qingwu.initials.bin"));
@@ -120,6 +208,10 @@ bool Engine::initialize(const std::string& data_dir, const std::string& user_dir
 
 void Engine::reload_config() {
     load_config();
+    // qingwu-config can add or remove phrases between reloads; picking up the
+    // file here makes "qingwu-config --add-phrase ... && fcitx5 -r" work like
+    // every other option.
+    load_phrases();
     refresh_candidates();
 }
 
@@ -274,7 +366,27 @@ void Engine::refresh_candidates() {
     constexpr std::size_t kMaxCandidates = 120;
     const auto variants = PinyinTable::fuzzy_variants(input_, config_.fuzzy);
 
-    // 0. A full sentence built from the whole input is the most likely intent.
+    // 0. User phrases ("qingwu-config --add-phrase zg 中国") win over the
+    //    dictionary: an explicit mapping is the user's own preference, exactly
+    //    like a learned word but without waiting for learning to kick in.
+    if (config_.enable_phrases) {
+        const auto found = phrases_.find(input_);
+        if (found != phrases_.end()) {
+            for (const std::string& text : found->second) {
+                Candidate c;
+                c.text = text;
+                c.comment = "自";
+                c.consumed = input_.size();
+                c.raw_consumed = raw_input_.size();
+                c.kind = 0;
+                // Above both the sentence tier and the separator sentence.
+                c.score = 10LL * 1000000000LL + 2;
+                candidates_.push_back(std::move(c));
+            }
+        }
+    }
+
+    // 0a. A full sentence built from the whole input is the most likely intent.
     if (config_.enable_sentence) {
         std::vector<Candidate> sentence;
         std::set<std::string> seen_sentence;
@@ -428,7 +540,10 @@ std::string Engine::select(std::size_t index) {
         cursor_ = raw_input_.size();
         refresh_candidates();
     }
-    return chosen.text;
+    // The window previews the template ("今天是{date}"); the committed text is
+    // expanded once, at selection time, so a long-lived composition cannot
+    // store a stale timestamp.
+    return expand_phrase(chosen.text);
 }
 
 std::string Engine::commit_raw() {

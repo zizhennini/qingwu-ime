@@ -11,7 +11,7 @@
 > 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.1.0**](https://github.com/zizhennini/qingwu-ime/releases/latest) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
-- ⌨️ **大词库 + 真组句**：146 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择
+- ⌨️ **大词库 + 真组句**：146 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语
 - 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、8 套主题（含 3 套青梧专属），鼠标点选与翻页
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
 
@@ -29,6 +29,7 @@
 | **双拼** | 内置小鹤、自然码、微软、搜狗、ABC 五种方案，随时切换 |
 | **模糊音** | 7 组可选：`z/zh`、`c/ch`、`s/sh`、`n/l`、`an/ang`、`en/eng`、`in/ing` |
 | **逐音节组句** | 一次输入整句拼音，按语言模型给出整句候选；也可先选单字继续输入 |
+| **自定义短语** | 编码直出长文本，支持 `{date}` / `{time}` / `{weekday}` 等模板，选词时展开；托盘或 `qingwu-config` 均可管理 |
 | **编码内编辑** | `←` / `→` 移动光标，`Home` / `End` 跳到首尾，`Delete` 删除光标后字符 |
 | **大写锁定** | 中文模式下 Caps Lock 直接输出大写英文，`Shift+Caps Lock` 输出小写，已输入的拼音先上屏 |
 | **标点与全角** | 中文标点、全角字符可独立开关；`nihao，` 会把拼音原样上屏再跟标点 |
@@ -45,7 +46,7 @@
 ### 🖥️ 托盘与配置
 
 - 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示「青」图标（英文子模式为灰色 `EN`）
-- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、默认英文与皮肤
+- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文与皮肤
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
 > ℹ️ **未移植**（Windows 版特有或依赖未公开组件）：Laya 上文推荐模型、离线翻译、语音输入、任务栏菜单、自动更新、备份迁移 GUI、IMM 兼容层。
@@ -177,6 +178,9 @@ qingwu-config --set fuzzy 5             # 位掩码: z_zh=1 c_ch=2 s_sh=4 ...
 qingwu-config --set shuangpin xiaohe    # 空字符串 = 全拼
 qingwu-config --set layout horizontal   # 候选横排显示（默认 vertical 竖排）
 qingwu-config --set chinese_punctuation 1
+qingwu-config --add-phrase zg 中国
+qingwu-config --add-phrase rq "今天是{date}"
+qingwu-config --list-phrases
 ```
 
 | 键 | 取值 | 默认 | 说明 |
@@ -189,9 +193,26 @@ qingwu-config --set chinese_punctuation 1
 | `full_shape` | 0 / 1 | `0` | 全角字符 |
 | `enable_initials` | 0 / 1 | `1` | 首字母简拼 |
 | `enable_sentence` | 0 / 1 | `1` | 逐音节组句 |
+| `enable_phrases` | 0 / 1 | `1` | 自定义短语 |
 | `default_english` | 0 / 1 | `0` | 仅 Fcitx 4 生效 |
 
 配置文件只由 `qingwu-config` 或手工编辑修改，引擎不会回写（框架退出时只保存用户词频 `user.tsv`）。`qingwu-config` 写完会自动探测运行中的框架并通知热加载：Fcitx 5 走 `Controller1.ReloadAddonConfig("qingwu")`（插件另有 inotify 监视 `~/.config/qingwu/` 兜底），Fcitx 4 走 `ReloadConfig`；均立即生效，无需重启框架。
+
+### ✍️ 自定义短语
+
+短语保存在 `~/.config/qingwu/phrases.tsv`，每行「编码<TAB>文字」，编码只能是 1–16 个字母；同一编码可有多行，按文件顺序显示。输入完整编码后短语固定排在候选第一位，多余的空格、重复项和非法行会被忽略。
+
+```bash
+qingwu-config --add-phrase zg 中国          # 输入 zg 首选「中国」
+qingwu-config --add-phrase rq "今天是{date}" # 日期在选词时展开，不会过期
+qingwu-config --add-phrase dz 第一
+qingwu-config --add-phrase dz 第二          # 同一编码：第一、第二 按序并排
+qingwu-config --remove-phrase dz            # 删除该编码的全部短语
+qingwu-config --list-phrases
+```
+
+文字支持模板：`{date}`（2026-12-14）、`{cn_date}`（2026年12月14日）、`{time}`（20:53）、`{datetime}`、`{year}`、`{month}`、`{day}`、`{weekday}`（周日…周六）。候选窗预览模板原文，提交时才展开。短语是**精确编码**匹配，不参与前缀补全；编码用拼音全拼或简拼都行，但不要与常用全拼前缀重名（例如 `zg` 会顶掉「中国」的词典候选）。托盘菜单也有「编辑自定义短语…」直接打开该文件。
+
 
 ---
 
@@ -206,7 +227,8 @@ qingwu-config --set chinese_punctuation 1
 候选窗布局 ▸  竖排 / 横排 单选
 双拼       ▸  全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
 模糊音     ▸  7 组复选
-中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  默认英文 ✓
+中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  自定义短语 ✓  默认英文 ✓
+编辑自定义短语…
 皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 8 套）
 重新启动 Fcitx4 / Fcitx5 / 退出托盘
 ```
@@ -265,7 +287,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 
 | 测试 | 内容 |
 | --- | --- |
-| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点与中英切换 |
+| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、自定义短语与中英切换 |
 | `dictionary_*` / `shuangpin_*` | 词典索引、组句、简拼、小鹤方案加载与部分选词 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
 | `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、Caps Lock、配置热加载（inotify 与 `reloadConfig` 两路径）、`Ctrl+Space` 去激活 / 再激活 |

@@ -6,6 +6,10 @@ Examples:
     qingwu-config --set fuzzy 1
     qingwu-config --set shuangpin xiaohe
     qingwu-config --reset
+    qingwu-config --add-phrase zg 中国
+    qingwu-config --add-phrase rq "今天是{date}"
+    qingwu-config --list-phrases
+    qingwu-config --remove-phrase zg
 """
 import argparse
 import json
@@ -19,6 +23,7 @@ DEFAULTS = {
     "full_shape": False,
     "enable_initials": True,
     "enable_sentence": True,
+    "enable_phrases": True,
     "default_english": False,
     "fuzzy": 0,
     "shuangpin": "",
@@ -31,6 +36,53 @@ FUZZY_BITS = {
 }
 SHUANGPIN = {"", "xiaohe", "ziranma", "microsoft", "sogou", "abc"}
 LAYOUTS = ("vertical", "horizontal")
+PHRASE_TEMPLATES = "{date} {cn_date} {time} {datetime} {year} {month} {day} {weekday}"
+
+
+def config_path():
+    base = os.environ.get("XDG_CONFIG_HOME")
+    if not base:
+        base = os.path.join(os.environ.get("HOME", "."), ".config")
+    return os.path.join(base, "qingwu", "config.json")
+
+
+def phrases_path():
+    return os.path.join(os.path.dirname(config_path()), "phrases.tsv")
+
+
+def read_phrases():
+    """Return [(code, text)] in file order; malformed lines are skipped."""
+    try:
+        with open(phrases_path(), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    phrases = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        code, tab, text = line.partition("\t")
+        code, text = code.strip(), text.strip()
+        if tab and valid_code(code) and text:
+            phrases.append((code, text))
+    return phrases
+
+
+def write_phrases(phrases):
+    path = phrases_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("# 青梧自定义短语：编码<TAB>文字（qingwu-config 管理）\n")
+        for code, text in phrases:
+            f.write("%s\t%s\n" % (code, text))
+    os.replace(tmp, path)
+
+
+def valid_code(code):
+    return 1 <= len(code) <= 16 and code.isalpha() and code.isascii()
+
 
 HELP = """可选配置项：
   page_size            候选个数 1..10（默认 9）
@@ -41,15 +93,18 @@ HELP = """可选配置项：
   full_shape           全角 0/1
   enable_initials      简拼 0/1
   enable_sentence      组句 0/1
+  enable_phrases       自定义短语 0/1
   default_english      默认英文 0/1
-""" % (", ".join(FUZZY_BITS), ", ".join(sorted(x for x in SHUANGPIN if x)), "/".join(LAYOUTS))
 
-
-def config_path():
-    base = os.environ.get("XDG_CONFIG_HOME")
-    if not base:
-        base = os.path.join(os.environ.get("HOME", "."), ".config")
-    return os.path.join(base, "qingwu", "config.json")
+自定义短语（独立于 config.json，保存在 %s）：
+  qingwu-config --add-phrase 编码 文字     编码只能是 1..16 个字母
+  qingwu-config --list-phrases             按文件顺序列出
+  qingwu-config --remove-phrase 编码       删除该编码的全部短语
+  qingwu-config --clear-phrases            清空
+  文字里可用模板：%s
+""" % (", ".join(FUZZY_BITS),
+       ", ".join(sorted(x for x in SHUANGPIN if x)),
+       "/".join(LAYOUTS), phrases_path(), PHRASE_TEMPLATES)
 
 
 def detect_framework():
@@ -154,12 +209,65 @@ def main():
     group.add_argument("--set", nargs=2, metavar=("KEY", "VALUE"),
                        help="修改一个配置项")
     group.add_argument("--reset", action="store_true", help="恢复默认配置")
+    group.add_argument("--list-phrases", action="store_true",
+                       help="列出自定义短语")
+    group.add_argument("--add-phrase", nargs=2, metavar=("CODE", "TEXT"),
+                       help="新增自定义短语")
+    group.add_argument("--remove-phrase", metavar="CODE",
+                       help="删除某个编码的全部短语")
+    group.add_argument("--clear-phrases", action="store_true",
+                       help="清空自定义短语")
     args = parser.parse_args()
+
+    if args.list_phrases:
+        print("短语文件: %s" % phrases_path())
+        phrases = read_phrases()
+        if not phrases:
+            print("（还没有自定义短语）")
+        for index, (code, text) in enumerate(phrases, 1):
+            print("  %2d. %-16s %s" % (index, code, text))
+        return 0
+
+    if args.add_phrase or args.remove_phrase or args.clear_phrases:
+        phrases = read_phrases()
+        if args.clear_phrases:
+            phrases = []
+            message = "已清空自定义短语。"
+        elif args.remove_phrase:
+            code = args.remove_phrase.strip().lower()
+            kept = [item for item in phrases if item[0] != code]
+            if len(kept) == len(phrases):
+                raise SystemExit("没有编码为 %s 的短语" % code)
+            message = "已删除 %d 条短语（%s）。" % (len(phrases) - len(kept), code)
+            phrases = kept
+        else:
+            code = args.add_phrase[0].strip().lower()
+            text = args.add_phrase[1].strip()
+            if not valid_code(code):
+                raise SystemExit("短语编码只能是 1..16 个英文字母")
+            if not text or "\t" in text or "\n" in text or "\r" in text:
+                raise SystemExit("短语文字不能为空，也不能含制表符或换行")
+            if len(text) > 4096:
+                raise SystemExit("短语文字过长")
+            kept = [item for item in phrases if item != (code, text)]
+            if len(kept) != len(phrases):
+                message = "短语已存在：%s → %s" % (code, text)
+            else:
+                # Same-code phrases keep their order: the first one wins.
+                kept.append((code, text))
+                message = "已添加短语：%s → %s" % (code, text)
+            phrases = kept
+        write_phrases(phrases)
+        print(message)
+        print("短语文件: %s" % phrases_path())
+        reload_framework(detect_framework())
+        return 0
 
     if args.show:
         print("配置文件: %s" % config_path())
         for key, value in load().items():
             print("  %-22s %s" % (key, value))
+        print("自定义短语: %d 条（%s）" % (len(read_phrases()), phrases_path()))
         return 0
 
     if args.reset:

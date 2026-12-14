@@ -40,6 +40,7 @@ bool Config::load(const std::string& path) {
         get_if(j, "full_shape", next.full_shape);
         get_if(j, "enable_initials", next.enable_initials);
         get_if(j, "enable_sentence", next.enable_sentence);
+        get_if(j, "enable_phrases", next.enable_phrases);
         get_if(j, "default_english", next.default_english);
         get_if(j, "fuzzy", next.fuzzy);
         get_if(j, "shuangpin", next.shuangpin);
@@ -60,6 +61,7 @@ bool Config::save(const std::string& path) const {
         {"full_shape", full_shape},
         {"enable_initials", enable_initials},
         {"enable_sentence", enable_sentence},
+        {"enable_phrases", enable_phrases},
         {"default_english", default_english},
         {"fuzzy", fuzzy},
         {"shuangpin", shuangpin},
