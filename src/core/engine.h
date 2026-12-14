@@ -75,7 +75,7 @@ public:
     // candidate callback and by the CLI tool).
     std::string select_visible(std::size_t index) { return select(index); }
     void reset();
-    void save();
+    bool save();
 
     bool ready() const { return dict_.is_open(); }
     std::string preedit() const { return raw_input_; }

@@ -287,6 +287,12 @@ if(BUILD_TESTING)
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys "\\T,\\T," --expect-commit ",，")
+    # qingwu-config --export/--import: JSON backup of config, phrases and the
+    # user dictionary (staged for the next engine start). Runs against a
+    # throwaway profile with hot reload disabled.
+    add_test(NAME config_backup
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/backup_test.py"
+                "${CMAKE_SOURCE_DIR}/scripts/qingwu-config")
 
     if(QINGWU_ENABLE_FCITX5 AND TARGET Fcitx5::Module::TestFrontend)
         # End-to-end test of the real fcitx5 addon .so inside an in-process

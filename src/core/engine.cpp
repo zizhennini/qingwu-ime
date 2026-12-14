@@ -177,16 +177,47 @@ std::string Engine::expand_phrase(const std::string& text) const {
 
 void Engine::load_user_dict() {
     user_freq_.clear();
-    std::ifstream in(join_path(user_dir_, "user.tsv"));
-    std::string line;
-    while (std::getline(in, line)) {
-        const std::size_t tab = line.find('\t');
-        if (tab == std::string::npos) continue;
-        try {
-            user_freq_[line.substr(0, tab)] = std::stoi(line.substr(tab + 1));
-        } catch (const std::exception&) {
-            // Ignore a malformed line; the rest of the dictionary is usable.
+    // Both user.tsv and a staged import use "<text><TAB><count>"; a
+    // "#replace" comment makes the file an authoritative snapshot instead of
+    // an overlay. Read through a lambda so the two files cannot drift apart.
+    auto read_into = [this](const std::string& path) {
+        std::ifstream in(path);
+        if (!in) return false;
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const std::size_t first = line.find_first_not_of(" \t");
+            if (first == std::string::npos) continue;
+            if (line[first] == '#') {
+                const std::string marker = trimmed(line.substr(first));
+                if (marker == "#replace" || marker == "#替换") {
+                    user_freq_.clear();
+                }
+                continue;
+            }
+            const std::size_t tab = line.find('\t');
+            if (tab == std::string::npos || tab == 0) continue;
+            try {
+                const long value = std::stol(line.substr(tab + 1));
+                if (value > 0 && value <= 2147483647L) {
+                    user_freq_[line.substr(0, tab)] =
+                        static_cast<std::int32_t>(value);
+                }
+            } catch (const std::exception&) {
+                // Ignore a malformed line; the rest of the dictionary is usable.
+            }
         }
+        return true;
+    };
+    read_into(join_path(user_dir_, "user.tsv"));
+    // qingwu-config --import stages an overlay here because the running
+    // addon's save() on exit would otherwise overwrite an imported user.tsv.
+    // Apply it once, then persist and delete it: persisting immediately means
+    // a crash before the next normal save cannot lose the imported counts.
+    const std::string pending = join_path(user_dir_, "user.import.tsv");
+    if (read_into(pending) && save()) {
+        // Only drop the overlay once the merged counts are safely on disk.
+        std::remove(pending.c_str());
     }
 }
 
@@ -225,9 +256,9 @@ void Engine::reset_composition() {
 
 void Engine::reset() { reset_composition(); }
 
-void Engine::save() {
-    if (user_dir_.empty()) return;
-    ensure_dir(user_dir_);
+bool Engine::save() {
+    if (user_dir_.empty()) return false;
+    if (!ensure_dir(user_dir_)) return false;
     // Only user learning data is persisted here. config.json is owned by
     // qingwu-config / manual edits: the engine never mutates the in-memory
     // config, so writing it back would clobber changes made between fcitx
@@ -238,7 +269,7 @@ void Engine::save() {
     const std::string path = join_path(user_dir_, "user.tsv");
     const std::string tmp = path + ".tmp";
     std::ofstream out(tmp, std::ios::trunc);
-    if (!out) return;
+    if (!out) return false;
     for (const auto& item : user_freq_) {
         if (item.second > 0 && item.first.find('\n') == std::string::npos &&
             item.first.find('\t') == std::string::npos) {
@@ -249,10 +280,14 @@ void Engine::save() {
     if (!out) {
         out.close();
         std::remove(tmp.c_str());
-        return;
+        return false;
     }
     out.close();
-    if (std::rename(tmp.c_str(), path.c_str()) != 0) std::remove(tmp.c_str());
+    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
+        std::remove(tmp.c_str());
+        return false;
+    }
+    return true;
 }
 
 std::size_t Engine::page_size() const {

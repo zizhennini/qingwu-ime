@@ -13,8 +13,10 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import gi
@@ -715,6 +717,15 @@ class Tray:
         phrases.connect('activate', self.on_edit_phrases)
         self.menu.append(phrases)
 
+        backup_menu = Gtk.Menu()
+        export_item = Gtk.MenuItem(label='导出配置与词库…')
+        export_item.connect('activate', self.on_export_backup)
+        backup_menu.append(export_item)
+        import_item = Gtk.MenuItem(label='导入配置与词库…')
+        import_item.connect('activate', self.on_import_backup)
+        backup_menu.append(import_item)
+        self.append_submenu('备份与恢复', backup_menu)
+
         # 皮肤：扫描已安装的 classic-ui 皮肤 / classicui 主题
         skin_menu = Gtk.Menu()
         first_radio = None
@@ -819,6 +830,97 @@ class Tray:
             log.warning('phrase file setup failed error=%s', error)
             return
         run('xdg-open', str(PHRASES))
+
+    def run_qingwu_config(self, *args):
+        executable = shutil.which('qingwu-config')
+        if executable:
+            command = [executable]
+        else:
+            # Running from a source tree (not installed): use this interpreter
+            # so the script's dependencies match what the tray already has.
+            command = [sys.executable, str(Path(__file__).with_name('qingwu-config'))]
+        try:
+            return subprocess.run(command + list(args), capture_output=True,
+                                  text=True, timeout=120, check=False)
+        except (OSError, subprocess.SubprocessError) as error:
+            log.warning('qingwu-config failed args=%s error=%s', args, error)
+            return None
+
+    def show_message(self, kind, text, detail=''):
+        dialog = Gtk.MessageDialog(None, 0, kind, Gtk.ButtonsType.OK, text)
+        if detail:
+            dialog.format_secondary_text(detail)
+        dialog.run()
+        dialog.destroy()
+
+    def on_export_backup(self, _item):
+        dialog = Gtk.FileChooserDialog(title='导出配置与词库',
+                                       action=Gtk.FileChooserAction.SAVE)
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                           Gtk.STOCK_SAVE, Gtk.ResponseType.OK)
+        dialog.set_do_overwrite_confirmation(True)
+        dialog.set_current_name('qingwu-backup-%s.json' %
+                                datetime.now().strftime('%Y%m%d'))
+        try:
+            response = dialog.run()
+            path = dialog.get_filename()
+        finally:
+            dialog.destroy()
+        if response != Gtk.ResponseType.OK or not path:
+            return
+        result = self.run_qingwu_config('--export', path)
+        if result is None:
+            self.show_message(Gtk.MessageType.ERROR, '导出失败',
+                              '找不到 qingwu-config')
+        elif result.returncode != 0:
+            self.show_message(Gtk.MessageType.ERROR, '导出失败',
+                              result.stderr.strip())
+        else:
+            self.show_message(Gtk.MessageType.INFO, '导出完成',
+                              result.stdout.strip())
+
+    def on_import_backup(self, _item):
+        dialog = Gtk.FileChooserDialog(title='导入配置与词库',
+                                       action=Gtk.FileChooserAction.OPEN)
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                           Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        filters = Gtk.FileFilter()
+        filters.set_name('青梧备份 (*.json)')
+        filters.add_pattern('*.json')
+        dialog.add_filter(filters)
+        try:
+            response = dialog.run()
+            path = dialog.get_filename()
+        finally:
+            dialog.destroy()
+        if response != Gtk.ResponseType.OK or not path:
+            return
+        confirm = Gtk.MessageDialog(
+            None, 0, Gtk.MessageType.QUESTION, Gtk.ButtonsType.OK_CANCEL,
+            '导入配置与词库？')
+        confirm.format_secondary_text(
+            '默认合并当前配置与短语，用户词频在下次启动输入法时生效。\n%s'
+            % path)
+        try:
+            response = confirm.run()
+        finally:
+            confirm.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        result = self.run_qingwu_config('--import', path)
+        if result is None:
+            self.show_message(Gtk.MessageType.ERROR, '导入失败',
+                              '找不到 qingwu-config')
+        elif result.returncode != 0:
+            self.show_message(Gtk.MessageType.ERROR, '导入失败',
+                              result.stderr.strip())
+        else:
+            # qingwu-config may run under an interpreter without dbus; the
+            # tray is already attached to the live framework, so reload here
+            # as the reliable path for config and phrases.
+            self.backend.reload_config()
+            self.show_message(Gtk.MessageType.INFO, '导入完成',
+                              result.stdout.strip())
 
     def on_skin(self, item, skin_id):
         if self.syncing or not item.get_active():

@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Regression test for qingwu-config --export / --import.
+
+Runs the real script against throwaway XDG directories, with hot reload
+disabled so a developer's live fcitx session is never touched.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+FAILURES = []
+
+
+def check(condition, message):
+    if not condition:
+        FAILURES.append(message)
+        print("FAIL: %s" % message, file=sys.stderr)
+
+
+def run(config, env, *args, stdin=None):
+    return subprocess.run(
+        [sys.executable, config, *args], env=env, input=stdin, text=True,
+        capture_output=True, timeout=30)
+
+
+def main():
+    if len(sys.argv) != 2:
+        print("usage: %s QINGWU_CONFIG" % sys.argv[0], file=sys.stderr)
+        return 2
+    config = str(Path(sys.argv[1]).resolve())
+    with tempfile.TemporaryDirectory(prefix="qingwu-backup-") as tmp:
+        root = Path(tmp)
+        home = root / "home"
+        config_home = root / "config"
+        data_home = root / "data"
+        out = root / "out"
+        for path in (home, config_home, data_home, out):
+            path.mkdir(parents=True)
+        env = os.environ.copy()
+        env.update({
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(config_home),
+            "XDG_DATA_HOME": str(data_home),
+            "QINGWU_CONFIG_NO_RELOAD": "1",
+        })
+
+        def ok(result, label):
+            check(result.returncode == 0,
+                  "%s failed: %s" % (label, result.stderr.strip()))
+            return result
+
+        def read_json(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+
+        def phrases_file():
+            return (config_home / "qingwu" / "phrases.tsv").read_text(
+                encoding="utf-8")
+
+        def config_file():
+            return read_json(config_home / "qingwu" / "config.json")
+
+        ok(run(config, env, "--set", "page_size", "7"), "set page_size")
+        ok(run(config, env, "--set", "layout", "horizontal"), "set layout")
+        ok(run(config, env, "--set", "shuangpin", "xiaohe"), "set shuangpin")
+        ok(run(config, env, "--add-phrase", "zg", "中国"), "add phrase zg")
+        ok(run(config, env, "--add-phrase", "rq", "今天是{date}"),
+           "add phrase rq")
+        user_tsv = data_home / "qingwu" / "user.tsv"
+        user_tsv.parent.mkdir(parents=True)
+        user_tsv.write_text("你好\t42\n这个\t7\n", encoding="utf-8")
+
+        backup = out / "first.json"
+        ok(run(config, env, "--export", str(backup)), "export file")
+        data = read_json(backup)
+        check(data.get("format") == "qingwu-backup", "backup format")
+        check(data.get("format_version") == 1, "backup version")
+        check(data["config"]["page_size"] == 7, "exported page_size")
+        check(data["config"]["layout"] == "horizontal", "exported layout")
+        check(data["config"]["shuangpin"] == "xiaohe", "exported shuangpin")
+        check(["zg", "中国"] in data["phrases"], "exported phrase")
+        check(data["user_dict"] == [["你好", 42], ["这个", 7]],
+              "exported user dictionary")
+
+        # Restore into a clean profile: config and phrases apply now, the
+        # dictionary waits for the next engine start.
+        shutil.rmtree(config_home / "qingwu", ignore_errors=True)
+        shutil.rmtree(data_home / "qingwu", ignore_errors=True)
+        ok(run(config, env, "--import", str(backup)), "import file")
+        check(config_file()["page_size"] == 7, "imported page_size")
+        check(config_file()["layout"] == "horizontal", "imported layout")
+        check("zg\t中国" in phrases_file(), "imported phrase")
+        pending = data_home / "qingwu" / "user.import.tsv"
+        check(pending.is_file(), "pending dictionary created")
+        if pending.is_file():
+            lines = pending.read_text(encoding="utf-8").splitlines()
+            check("你好\t42" in lines and "这个\t7" in lines,
+                  "pending dictionary counts")
+            check(not lines or not lines[0].startswith("#replace"),
+                  "merge import has no replace marker")
+        shown = ok(run(config, env, "--show"), "show").stdout
+        check("待导入词频: 2 条" in shown, "show reports pending words")
+
+        # A second backup: merge keeps local-only keys and appends phrases.
+        second = out / "second.json"
+        second.write_text(json.dumps({
+            "format": "qingwu-backup",
+            "format_version": 1,
+            "config": {"page_size": 5, "full_shape": True},
+            "phrases": [["new", "新"], ["zg", "中国"]],
+            "user_dict": [["你好", 100], ["北京", 3]],
+        }, ensure_ascii=False), encoding="utf-8")
+        ok(run(config, env, "--import", str(second)), "merge import")
+        merged = config_file()
+        check(merged["page_size"] == 5, "merge applies new keys")
+        check(merged["layout"] == "horizontal", "merge keeps local keys")
+        check(merged["shuangpin"] == "xiaohe", "merge keeps local shuangpin")
+        merged_phrases = phrases_file()
+        check("zg\t中国" in merged_phrases and "new\t新" in merged_phrases,
+              "merge keeps and appends phrases")
+        check(merged_phrases.count("zg\t中国") == 1, "merge dedupes phrases")
+        merged_pending = pending.read_text(encoding="utf-8").splitlines()
+        check("这个\t7" in merged_pending,
+              "merge keeps words staged by an earlier import")
+        check("你好\t100" in merged_pending,
+              "merge overrides an earlier staged count")
+
+        # --replace restores the backup exactly.
+        ok(run(config, env, "--import", str(second), "--replace"),
+           "replace import")
+        replaced = config_file()
+        check(replaced["page_size"] == 5, "replace page_size")
+        check(replaced["layout"] == "vertical", "replace resets unknown keys")
+        check(replaced["shuangpin"] == "", "replace resets shuangpin")
+        replaced_phrases = phrases_file()
+        check("new\t新" in replaced_phrases and
+              "rq\t今天是{date}" not in replaced_phrases,
+              "replace drops local phrases")
+        lines = pending.read_text(encoding="utf-8").splitlines()
+        check(lines and lines[0] == "#replace", "replace marker staged")
+        check("你好\t100" in lines and "北京\t3" in lines,
+              "replace words staged")
+
+        # stdout/stdin round trip.
+        exported = ok(run(config, env, "--export", "-"), "export stdout")
+        check(read_json_text(exported.stdout)["format"] == "qingwu-backup",
+              "stdout is a backup")
+        ok(run(config, env, "--import", "-", "--replace", stdin=exported.stdout),
+           "import stdin")
+
+        # Invalid input must fail without touching the profile.
+        bad = run(config, env, "--import", "-", stdin='{"format":"nope"}')
+        check(bad.returncode != 0, "invalid backup rejected")
+        bad = run(config, env, "--replace", "--show")
+        check(bad.returncode != 0, "--replace requires --import")
+
+        # Auto-named export lands in the working directory.
+        auto = subprocess.run(
+            [sys.executable, config, "--export"], env=env, cwd=str(out),
+            text=True, capture_output=True, timeout=30)
+        ok(auto, "auto export")
+        check(any(out.glob("qingwu-backup-*.json")), "auto export file name")
+
+    if FAILURES:
+        print("%d backup assertion(s) failed" % len(FAILURES), file=sys.stderr)
+        return 1
+    print("backup tests passed")
+    return 0
+
+
+def read_json_text(text):
+    return json.loads(text)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -213,6 +213,19 @@ qingwu-config --list-phrases
 
 文字支持模板：`{date}`（2026-12-14）、`{cn_date}`（2026年12月14日）、`{time}`（20:53）、`{datetime}`、`{year}`、`{month}`、`{day}`、`{weekday}`（周日…周六）。候选窗预览模板原文，提交时才展开。短语是**精确编码**匹配，不参与前缀补全；编码用拼音全拼或简拼都行，但不要与常用全拼前缀重名（例如 `zg` 会顶掉「中国」的词典候选）。托盘菜单也有「编辑自定义短语…」直接打开该文件。
 
+### 💾 备份与迁移
+
+`--export` 把配置、短语与用户词频打包成一个 JSON；`--import` 在另一台机器上恢复，默认**合并**（同名配置项以备份为准、短语去重追加、词频覆盖同词计数），`--replace` 则整体替换。词频会先暂存为 `~/.local/share/qingwu/user.import.tsv`，在下次启动输入法时合并并立即落盘，避免运行中的旧进程退出时把导入结果覆盖掉。导出读取的是已落盘的 `user.tsv`；本次会话尚未保存的学习记录会在输入法退出时写入，想要完整备份可先退出输入法。
+
+```bash
+qingwu-config --export                       # 当前目录生成 qingwu-backup-<时间>.json
+qingwu-config --export ~/qingwu-backup.json
+qingwu-config --import ~/qingwu-backup.json  # 合并
+qingwu-config --import ~/qingwu-backup.json --replace
+qingwu-config --export - | ssh other 'qingwu-config --import -'
+```
+
+托盘菜单的「备份与恢复 ▸ 导出配置与词库… / 导入配置与词库…」提供文件选择框，导入前会二次确认。
 
 ---
 
@@ -229,6 +242,7 @@ qingwu-config --list-phrases
 模糊音     ▸  7 组复选
 中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  自定义短语 ✓  默认英文 ✓
 编辑自定义短语…
+备份与恢复 ▸  导出配置与词库… / 导入配置与词库…
 皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 8 套）
 重新启动 Fcitx4 / Fcitx5 / 退出托盘
 ```
@@ -289,6 +303,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | --- | --- |
 | `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、自定义短语与中英切换 |
 | `dictionary_*` / `shuangpin_*` | 词典索引、组句、简拼、小鹤方案加载与部分选词 |
+| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
 | `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、Caps Lock、配置热加载（inotify 与 `reloadConfig` 两路径）、`Ctrl+Space` 去激活 / 再激活 |
 

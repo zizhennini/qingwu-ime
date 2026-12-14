@@ -17,6 +17,11 @@
   `enable_phrases` 开关（默认开启）。
 - 托盘与 `qingwu-config` 新增「编辑自定义短语…」入口，保存后 Fcitx 5
   通过既有 inotify 监视自动热加载。
+- **配置与词库导出导入**：`qingwu-config --export [文件]` 把配置、短语与
+  用户词频打包成 JSON；`--import 文件 [--replace]` 默认合并、`--replace`
+  整体替换，支持 `-` 走标准输入输出。词频先写入
+  `~/.local/share/qingwu/user.import.tsv`，引擎下次启动时合并并立即持久化，
+  避免运行中的实例退出时覆盖导入结果。托盘新增「备份与恢复」子菜单。
 
 ### 修复
 

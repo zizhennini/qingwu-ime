@@ -412,6 +412,29 @@ int main(int argc, char** argv) {
                   "reload drops a removed phrase");
     }
 
+    // ---- a staged dictionary import is merged once, then removed ----------
+    {
+        write_config(config_home, "{}");
+        const std::string import_dir = user_dir + "-import";
+        ::mkdir(import_dir.c_str(), 0755);
+        const std::string pending = import_dir + "/user.import.tsv";
+        {
+            std::ofstream out(pending, std::ios::trunc);
+            out << "#replace\n这个\t1000000\n";
+        }
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, import_dir), "initialize import");
+        std::ifstream leftover(pending);
+        CHECK_MSG(!leftover.good(), "staged dictionary consumed");
+        type(engine, "zg");
+        const auto page = engine.visible_candidates();
+        CHECK_MSG(!page.empty() && page.front().text == "这个",
+                  "imported frequency wins");
+        // The merged snapshot is persisted at startup, not only on exit.
+        std::ifstream saved(import_dir + "/user.tsv");
+        CHECK_MSG(saved.good(), "import persisted to user.tsv");
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d engine assertion(s) failed\n", failures);
         return 1;
