@@ -26,6 +26,9 @@
   的 `color-scheme`（无 portal 时退回 gsettings / GTK）读取桌面深浅色偏好，
   分别使用 `theme_light` / `theme_dark` 指定的皮肤，变化后 5 秒内自动换肤；
   手动点选皮肤会退出跟随。偏好无法判断时保持当前皮肤。
+- README 增加输入候选窗、8 套主题与托盘热加载截图（WebP，由
+  `scripts/capture-screenshots.sh` 定格演示页生成），并新增完整英文版
+  `README.en.md`。
 
 ### 修复
 

@@ -1,5 +1,7 @@
 # 🪶 青梧输入法
 
+[简体中文](README.md) · [English](README.en.md)
+
 **面向 Linux 桌面的中文拼音输入法** —— 146 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 8 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-双框架)
@@ -59,11 +61,19 @@
 
 演示页是独立的静态 HTML（打字动画 + 候选窗 + 主题轮播 + 托盘菜单），无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
 
+### ⌨️ 输入与候选窗
+
+[![全拼输入、简拼与候选窗](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
+
+> 截图由 `bash scripts/capture-screenshots.sh` 定格演示页生成；实际候选窗由 Fcitx 的 classic-ui 绘制，字体与缩放会随桌面环境略有差异。
+
 ---
 
 ## 🎨 主题一览（8 套）
 
 8 套皮肤同时提供 Fcitx 4 与 Fcitx 5 两种格式。5 套移植自青简（配色、字号、边距与青简 `crates/qingjian-render/themes/qingjian/theme.json` 默认主题逐字段一致），3 套为青梧专属设计（渐变卡片 + 主题色顶边）。
+
+[![8 套候选窗主题与横竖排](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 | 主题 id | 外观 | 来源 |
 | --- | --- | --- |
@@ -259,6 +269,8 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 
 点击菜单项即写 `~/.config/qingwu/config.json` 并触发热加载，**立即生效**；皮肤在 Fcitx 4 下写 `SkinType=`、Fcitx 5 下写 `Theme=`，即时换肤。勾选「深浅色跟随系统」时按上面的浅色 / 深色映射自动选择皮肤；手动点选皮肤会取消跟随。
 
+[![托盘菜单与命令行热加载](docs/images/tray.webp)](https://zizhennini.github.io/qingwu-ime/)
+
 ```bash
 qingwu-tray --check        # 无界面检查：框架 / 当前 IM / 状态 / 配置 / 皮肤 / 依赖
 qingwu-tray --setup        # 禁用框架自带托盘（Fcitx 4 另含搜狗 dbusmenu 插件）
@@ -395,10 +407,10 @@ qingwu-ime/
 ├── data/
 │   ├── skins/             # 8 套 Fcitx 4 皮肤（已提交的生成产物）
 │   └── fcitx5-themes/     # 对应的 Fcitx 5 主题（由脚本转换）
-├── scripts/               # 构建、打包、词典生成、皮肤生成、qingwu-config / qingwu-tray
+├── scripts/               # 构建、打包、词典 / 皮肤生成、截图、qingwu-config / qingwu-tray
 ├── tools/                 # qingwu-query、引擎回归与 fcitx5 端到端测试
 ├── packaging/             # deb 的 control / postinst / postrm
-├── docs/                  # GitHub Pages 演示页
+├── docs/                  # GitHub Pages 演示页与 README 截图
 ├── vendor/                # 上游词库与第三方许可证声明
 └── CMakeLists.txt
 ```

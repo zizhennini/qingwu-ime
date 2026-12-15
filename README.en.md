@@ -1,0 +1,442 @@
+# 🪶 Qingwu IME
+
+[简体中文](README.md) · [English](README.en.md)
+
+**A Chinese pinyin input method for the Linux desktop** — 1.46M-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 8 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
+
+[![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-dual-framework)
+[![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases/latest)
+[![license](https://img.shields.io/github/license/zizhennini/qingwu-ime?style=flat-square&color=34d399)](LICENSE)
+[![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
+[![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
+
+> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.0**](https://github.com/zizhennini/qingwu-ime/releases/latest) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+
+- 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
+- ⌨️ **Large dictionary + real sentence composition**: 1.46M pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
+- 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 8 themes (3 exclusive to Qingwu), mouse selection and paging
+- ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
+
+> Qingwu continues the [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux). Its dictionary and product behavior follow the Windows [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime). See [Acknowledgements](#-acknowledgements) for the full upstream and reference list.
+
+---
+
+## ✨ Features
+
+### ⌨️ Typing
+
+| Capability | Details |
+| --- | --- |
+| **Full pinyin / initials** | Complete pinyin and first-letter initials, with prefix completion while typing |
+| **Double pinyin** | Xiaohe, Ziranma, Microsoft, Sogou and ABC schemes, switchable at any time |
+| **Fuzzy pinyin** | 7 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `an/ang`, `en/eng`, `in/ing` |
+| **Sentence composition** | Type a whole sentence's pinyin at once and get sentence candidates from the language model; select one syllable to keep typing |
+| **Custom phrases** | Emit long text from a code, with `{date}` / `{time}` / `{weekday}` templates expanded on commit; manage from the tray or `qingwu-config` |
+| **Cursor editing** | `←` / `→` move the cursor, `Home` / `End` jump to either end, `Delete` removes the character after it |
+| **Caps Lock** | In Chinese mode Caps Lock commits uppercase English; `Shift+Caps Lock` commits lowercase, flushing any pending pinyin first |
+| **Punctuation / full shape** | Chinese punctuation and full-width characters toggle independently; `nihao，` commits the raw pinyin and then the punctuation |
+| **Chinese / English** | Fcitx 4 uses the engine's built-in English submode; Fcitx 5 follows the framework-global `Shift` / `Ctrl+Space` |
+| **Frequency learning** | Selection adjusts word frequencies, stored in the XDG data directory and kept across reinstalls |
+
+### 🎨 Candidate window
+
+- **Horizontal / vertical**: `qingwu-config --set layout horizontal`, or one click in the tray
+- **1–10 candidates per page**: number keys, Space and mouse clicks select; `-` / `=` and `PageUp` / `PageDown` page through results
+- **Raw commit on Enter**: Enter commits the current raw code, useful for rare pinyin or English
+- **Highlighting**: the first candidate, user words and the code each have their own color; 8 themes cover light and dark setups
+
+### 🖥️ Tray and configuration
+
+- `qingwu-tray` starts at login and shows the 「青」 icon **only while Qingwu is active** (a gray `EN` icon in English submode)
+- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English and themes
+- It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
+
+> ℹ️ **Not ported** (Windows-only or dependent on closed components): the Laya context recommendation model, offline translation, voice input, taskbar menu, auto-update, backup/migration GUI and IMM compatibility layer.
+
+---
+
+## 🖼️ Demo
+
+[View the live demo](https://zizhennini.github.io/qingwu-ime/) · [Demo source](docs/qingwu-ime-linux.html)
+
+The demo is a standalone static HTML page (typing animation, candidate window, theme carousel and tray menu) with no build step. Pushing to `main` publishes `docs/` to GitHub Pages through GitHub Actions.
+
+### ⌨️ Typing and candidates
+
+[![Full pinyin, initials and the candidate window](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
+
+> Screenshots are frozen frames from the demo, generated by `bash scripts/capture-screenshots.sh`. The real candidate window is drawn by Fcitx classic-ui, so fonts and scaling may vary slightly by desktop.
+
+---
+
+## 🎨 Themes (8)
+
+All 8 skins ship in both Fcitx 4 and Fcitx 5 formats. Five are ported from Qingjian (colors, font sizes and margins match the default Qingjian theme in `crates/qingjian-render/themes/qingjian/theme.json` field by field); three are Qingwu originals (gradient cards with a themed top edge).
+
+[![The 8 candidate-window themes and both layouts](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
+
+| Theme id | Appearance | Origin |
+| --- | --- | --- |
+| `qingwu` | **Qingwu Ink Jade**: ink-teal gradient, jade first candidate (recommended dark theme) | Qingwu |
+| `qingwu-liuguang` | **Qingwu Flowing Light**: pale cyan-to-blue gradient, teal-green accent | Qingwu |
+| `qingwu-zhuying` | **Qingwu Bamboo Shade**: warm white-to-bamboo gradient, bamboo-green accent | Qingwu |
+| `qingwu-qingjian` | Qingwu Qingjian Green: pale green background, dark green text | Qingjian |
+| `qingwu-qingjian-light` | Qingwu Qingjian Light: white background, black text | Qingjian |
+| `qingwu-qingjian-dark` | Qingwu Qingjian Dark: black background, white text | Qingjian |
+| `qingwu-qingjian-orange` | Qingwu Qingjian Orange: warm orange background, dark brown text | Qingjian |
+| `qingwu-qingjian-blue` | Qingwu Qingjian Blue: clear blue background, dark blue text | Qingjian |
+
+- **Fcitx 5**: switch directly from the tray's Theme menu (it sends `ReloadAddonConfig("classicui")` for an immediate repaint), or set `Theme=qingwu` in `~/.config/fcitx5/conf/classicui.conf` and restart fcitx5
+- **Fcitx 4**: choose it under “Appearance → Skin” in `fcitx-config-gtk3`, or set `[Appearance] SkinName=qingwu` in `~/.config/fcitx/config` and run `fcitx -r`
+- **Follow the desktop light/dark preference**: enable “Follow system light/dark” in the tray's Theme menu, then choose the skins used for “When light” and “When dark” (defaults: `qingwu-zhuying` / `qingwu`). Every 5 seconds the tray reads `org.freedesktop.appearance/color-scheme` from the XDG portal (GNOME and KDE support it; without a portal it falls back to gsettings / GTK settings) and repaints when the desktop switches. If the preference cannot be determined, the current skin is kept. Picking a skin manually turns following off. Following only works while `qingwu-tray` is running; the config keys are `theme_follow_system`, `theme_light` and `theme_dark`.
+
+Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/` (the skin's `input.png` becomes a 9-patch background; `Background/Margin` is the corner inset). Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. To rebuild only the three Qingwu originals:
+
+```bash
+python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying
+```
+
+---
+
+## 🚀 Quick start
+
+### Installation
+
+Download the `.deb` for your distribution from [Releases](https://github.com/zizhennini/qingwu-ime/releases/latest) (Ubuntu 20.04 gets the Fcitx 4 build; 22.04 and later get the Fcitx 5 build):
+
+```bash
+# The file name includes the distribution; replace it with the one you downloaded
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.0_amd64.deb   # resolves dependencies
+fcitx5 -r                                                        # use fcitx -r on Fcitx 4
+```
+
+> 💡 If your system's default framework is not Fcitx, run `im-config -n fcitx` and log in again. The tray autostart entry also needs a **fresh login**; for the current session, run `qingwu-tray &` manually.
+
+### First use
+
+1. Press `Ctrl+Space` to activate the input method
+2. Press `Ctrl+Shift` to switch to “Qingwu IME”
+3. Type `nihao` and press Space or a number to select; `Shift` toggles Chinese/English
+
+### What gets installed
+
+| Path | Contents |
+| --- | --- |
+| `/usr/lib/<triplet>/fcitx/fcitx-qingwu.so` | Fcitx 4 input method addon |
+| `/usr/lib/<triplet>/fcitx5/libqingwu.so` | Fcitx 5 input method addon |
+| `/usr/share/fcitx/addon/fcitx-qingwu.conf` | Fcitx 4 addon description |
+| `/usr/share/fcitx/inputmethod/qingwu.conf` | Fcitx 4 input method registration |
+| `/usr/share/fcitx5/addon/qingwu.conf` | Fcitx 5 addon description (OnDemand) |
+| `/usr/share/fcitx5/inputmethod/qingwu.conf` | Fcitx 5 input method registration (Label=青) |
+| `/usr/share/fcitx5/themes/qingwu*` | Fcitx 5 classic-ui themes ×8 |
+| `/usr/share/fcitx/skin/qingwu*/` | Fcitx 4 classic skins ×8 |
+| `/usr/share/qingwu/data/` | Dictionary, syllable table, double-pinyin schemas, factory config |
+| `/usr/bin/qingwu-config` / `qingwu-tray` | Configuration and tray tools |
+
+User data follows XDG: configuration lives in `~/.config/qingwu/config.json` (shared by both frameworks), learned words in `~/.local/share/qingwu/user.tsv`. Removing the deb does not delete user data.
+
+---
+
+## 🧩 Dual framework
+
+One source tree and one engine (`src/core/`), with a thin adapter for each framework:
+
+| Frontend | Source | Artifact | Install path |
+| --- | --- | --- | --- |
+| Fcitx 4 | `src/fcitx/qingwu_addon.cpp` | `fcitx-qingwu.so` | `/usr/lib/<triplet>/fcitx/` |
+| Fcitx 5 | `src/fcitx5/qingwu_addon.cpp` | `libqingwu.so` | `/usr/lib/<triplet>/fcitx5/` |
+
+```text
+key (Fcitx KeySym)
+   │  src/fcitx/qingwu_addon.cpp     —— Fcitx 4 adapter
+   │  src/fcitx5/qingwu_addon.cpp    —— Fcitx 5 adapter (keyEvent → engine → commit/preedit)
+   ▼
+src/core/engine.cpp     —— session state, candidates, composition, learning, punctuation
+   ├── dictionary.cpp   —— mmap read-only indexes (full pinyin / initials)
+   ├── pinyin.cpp       —— syllable splitting, fuzzy variants, double-pinyin conversion
+   └── config.cpp       —— XDG configuration (nlohmann/json)
+   ▲
+data/                   —— binary dictionaries generated at build time from upstream data
+```
+
+The build detects the framework SDKs available on the host (`QINGWU_ENABLE_FCITX4` / `QINGWU_ENABLE_FCITX5`, `AUTO` by default): an Fcitx 5 machine builds only the Fcitx 5 addon, an Fcitx 4 machine only the Fcitx 4 addon; with both installed, both are built and the deb's `Depends` picks `fcitx-bin | fcitx5` based on the actual artifacts. CI overrides auto-detection with `QINGWU_FRONTEND` so each distribution ships only its target framework.
+
+`src/core/` does not depend on Fcitx, X11 or GLib, so `tools/query.cpp` (`qingwu-query`) can replay key sequences without a graphical session; that is what lets `ctest` exercise the core logic as regression tests.
+
+> 🕰️ **Why Fcitx 4 first**: the target machine (Ubuntu 20.04) ran `fcitx 4.2.9.7` by default, and the fcitx5 package was still a 2020 snapshot; supporting Fcitx 4 meant “install, `fcitx -r`, done”. Once the engine was fully decoupled from the framework, the Fcitx 5 adapter followed, and the same code works on both.
+
+### Reused from the Windows version
+
+| Asset | How it is used |
+| --- | --- |
+| 1.46M-entry pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` turns it into Linux binary indexes at build time |
+| Pinyin / double-pinyin schemas `schemas/*.schema.json` | Installed as-is and parsed at runtime for double-pinyin mapping |
+| Legal syllable set (`spellings` table) | Generates `qingwu.syllables` for syllable splitting |
+| `default.json` / `themes.json` / `punctuation.json` / English word list | Installed as-is |
+| Binary dictionary design (fixed-width POD + mmap + prefix / initials indexes) | Reimplemented as a self-describing format following `docs/dictionary.md` |
+| Product behavior for composition, initials, fuzzy pinyin, learning, Chinese punctuation and double pinyin | Implemented from upstream documentation and schemas |
+
+The Windows TSF/IMM frontend, named pipes + IOCP, Direct2D candidate window, Win32 settings UI, NSIS installer, WinHTTP/BCrypt updater and DirectML inference are **not reused**: they are replaced by the Fcitx addon, the framework's candidate window, `qingwu-config` and the deb package.
+
+---
+
+## ⚙️ Configuration
+
+```bash
+qingwu-config --show
+qingwu-config --set page_size 9
+qingwu-config --set fuzzy 5             # bitmask: z_zh=1 c_ch=2 s_sh=4 ...
+qingwu-config --set shuangpin xiaohe    # empty string = full pinyin
+qingwu-config --set layout horizontal   # horizontal candidates (default vertical)
+qingwu-config --set theme_follow_system 1
+qingwu-config --set theme_light qingwu-zhuying
+qingwu-config --set theme_dark qingwu
+qingwu-config --set chinese_punctuation 1
+qingwu-config --add-phrase zg 中国
+qingwu-config --add-phrase rq "今天是{date}"
+qingwu-config --list-phrases
+```
+
+| Key | Values | Default | Description |
+| --- | --- | --- | --- |
+| `page_size` | 1–10 | `9` | Candidates per page |
+| `layout` | `vertical` / `horizontal` | `vertical` | Candidate window orientation |
+| `fuzzy` | bitmask 0–127 | `0` | Any combination of the 7 fuzzy groups |
+| `shuangpin` | empty / `xiaohe` / `ziranma` / `microsoft` / `sogou` / `abc` | empty | Empty string means full pinyin |
+| `chinese_punctuation` | 0 / 1 | `1` | Chinese punctuation |
+| `full_shape` | 0 / 1 | `0` | Full-width characters |
+| `enable_initials` | 0 / 1 | `1` | First-letter initials |
+| `enable_sentence` | 0 / 1 | `1` | Syllable-by-syllable sentence composition |
+| `enable_phrases` | 0 / 1 | `1` | Custom phrases |
+| `default_english` | 0 / 1 | `0` | Fcitx 4 only |
+| `theme_follow_system` | 0 / 1 | `0` | Follow the desktop light/dark preference (handled by the tray) |
+| `theme_light` | skin id | `qingwu-zhuying` | Skin used when the desktop prefers light |
+| `theme_dark` | skin id | `qingwu` | Skin used when the desktop prefers dark |
+
+Only `qingwu-config` or manual editing writes the config; the engine never writes it back (on framework exit it saves only learned words to `user.tsv`). After writing, `qingwu-config` detects the running framework and requests a hot reload: Fcitx 5 via `Controller1.ReloadAddonConfig("qingwu")` (the addon also watches `~/.config/qingwu/` with inotify as a fallback), Fcitx 4 via `ReloadConfig`. Both take effect immediately without restarting the framework.
+
+### ✍️ Custom phrases
+
+Phrases live in `~/.config/qingwu/phrases.tsv`, one “code<TAB>text” per line; the code may contain 1–16 letters. The same code may appear on several lines and is shown in file order. Once the full code is typed, phrases are pinned to the first candidates; extra spaces, duplicate entries and invalid lines are ignored.
+
+```bash
+qingwu-config --add-phrase zg 中国          # typing zg makes 中国 the first candidate
+qingwu-config --add-phrase rq "今天是{date}" # the date is expanded at commit time, never stale
+qingwu-config --add-phrase dz 第一
+qingwu-config --add-phrase dz 第二          # same code: 第一, 第二 side by side in order
+qingwu-config --remove-phrase dz            # remove every phrase with this code
+qingwu-config --list-phrases
+```
+
+Supported templates: `{date}` (2026-12-14), `{cn_date}` (2026年12月14日), `{time}` (20:53), `{datetime}`, `{year}`, `{month}`, `{day}`, `{weekday}` (周日…周六). The candidate window previews the template literally and expands it only on commit. Phrases match the **exact code** and do not participate in prefix completion; the code may be full pinyin or initials, but avoid clashing with a common full-pinyin prefix (for example `zg` shadows the dictionary candidate 中国). The tray's “Edit custom phrases…” item opens the file directly.
+
+### 💾 Backup and migration
+
+`--export` packs the configuration, phrases and learned word counts into one JSON file; `--import` restores it on another machine. The default is **merge** (backup values win for known keys, phrases are appended with duplicates removed, matching word counts are overwritten); `--replace` restores the backup exactly. Word counts are first staged in `~/.local/share/qingwu/user.import.tsv` and merged on the next input-method start, then persisted immediately, so a running old instance cannot overwrite the import when it exits. Export reads the `user.tsv` already on disk; learning from the current session is written when the input method exits, so quit it first for a complete backup.
+
+```bash
+qingwu-config --export                       # writes qingwu-backup-<time>.json in the current directory
+qingwu-config --export ~/qingwu-backup.json
+qingwu-config --import ~/qingwu-backup.json  # merge
+qingwu-config --import ~/qingwu-backup.json --replace
+qingwu-config --export - | ssh other 'qingwu-config --import -'
+```
+
+The tray's “Backup & restore ▸ Export config and dictionary… / Import config and dictionary…” items provide native file choosers and ask for confirmation before importing.
+
+---
+
+## 🧰 Tray settings
+
+`qingwu-tray` is an AppIndicator tray applet (started at login via `/etc/xdg/autostart/qingwu-tray.desktop`). It detects the running framework by DBus service name (`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`). **When the input method switches to Qingwu**, the system tray shows the 「青」 icon (a gray `EN` icon in English submode); the menu covers every setting. The tray UI is currently in Chinese; the labels below are translations:
+
+```text
+Chinese / English toggle
+Input method     ▸  Qingwu / Qingjian / Sogou
+Candidates/page  ▸  1..10 radio
+Layout           ▸  vertical / horizontal radio
+Double pinyin    ▸  full pinyin / Xiaohe / Ziranma / Microsoft / Sogou / ABC
+Fuzzy pinyin     ▸  7 checkboxes
+Chinese punctuation ✓  Full shape ✓  Initials ✓  Sentence ✓  Phrases ✓  Default English ✓
+Edit custom phrases…
+Backup & restore ▸  Export… / Import…
+Themes           ▸  installed skins / themes (Fcitx built-ins + 8 Qingwu skins)
+                    ├ Follow system light/dark ☐
+                    ├ Use when light ▸
+                    └ Use when dark ▸
+Restart Fcitx4 / Fcitx5 / Quit tray
+```
+
+Clicking an item writes `~/.config/qingwu/config.json` and requests a hot reload, so it applies **immediately**; themes write `SkinType=` on Fcitx 4 and `Theme=` on Fcitx 5 and repaint at once. With “Follow system light/dark” enabled, the tray picks a skin from the light/dark mappings above; picking a skin manually turns following off.
+
+[![Tray menu and command-line hot reload](docs/images/tray.webp)](https://zizhennini.github.io/qingwu-ime/)
+
+```bash
+qingwu-tray --check        # headless check: framework / current IM / state / config / skins / dependencies
+qingwu-tray --setup        # disable the framework's built-in tray (plus Sogou dbusmenu on Fcitx 4)
+qingwu-tray --undo-setup   # restore
+```
+
+`--setup` follows the same approach as Qingjian's `qingjian-tray --setup`: Fcitx 4's notificationitem draws the wrong icon while inactive, and Sogou's dbusmenu addon steals menu clicks, so qingwu-tray registers its own tray; on Fcitx 5 it disables the `notificationitem` addon with a user-level override file (`--check` reports whether it is active).
+
+> 🧪 **Implementation note**: if `~/.local/share/dbus-1/services/` lacks `org.kde.StatusNotifierWatcher.service`, the tray creates it at startup. In long-running sessions dbus-daemon answers activation of that name with `ServiceUnknown`, which makes libappindicator silently give up and the icon never appears (a libappindicator dbus-glib bug; worked around on Ubuntu 20.04 on 2026-11-13). The file is harmless in healthy environments.
+
+---
+
+## 🛠️ Build and test
+
+Requirements: CMake ≥ 3.15, a C++17 compiler, Python 3, `dpkg-deb`, and either Fcitx 4 or Fcitx 5. Development headers can be downloaded and unpacked into `.deps/sysroot` without root; an installed Fcitx 5 development package is used directly. Fcitx 5.1.19 and later use `std::span` in their headers, so those targets switch to C++20 automatically; Fcitx 4 and older Fcitx 5 remain on C++17.
+
+```bash
+bash scripts/fetch-sdk.sh     # only needed for the first build when no SDK is installed
+bash scripts/build-deb.sh     # configure -> build -> ctest -> staging -> dpkg-deb
+```
+
+Force a single frontend for CI or a one-framework package:
+
+```bash
+QINGWU_FRONTEND=fcitx4 bash scripts/build-deb.sh
+QINGWU_FRONTEND=fcitx5 bash scripts/build-deb.sh
+```
+
+Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the 46 MiB binary dictionary, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
+
+Build and test directly:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j$(nproc)
+(cd build && ctest --output-on-failure)
+./build/qingwu-query --data build/data --keys nihao
+```
+
+`qingwu-query` key escapes: `\B` Backspace, `\D` Delete, `\<` / `\>` move left/right, `\H` line start, `\]` line end, `\R` Enter, `\E` Esc, `\S` Space, `\N` / `\P` page, `\T` toggle Chinese/English; `--expect` / `--expect-commit` assert results.
+
+Force a single frontend (simulating a one-framework machine):
+
+```bash
+cmake -S . -B build-fc4 -DQINGWU_ENABLE_FCITX5=OFF   # Fcitx 4 machine
+cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
+```
+
+### Test coverage
+
+| Test | Coverage |
+| --- | --- |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, custom phrases, Chinese/English switching |
+| `dictionary_*` / `shuangpin_*` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection |
+| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system keys |
+| `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
+| `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
+| `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, Caps Lock, config hot reload (inotify and `reloadConfig` paths), `Ctrl+Space` deactivation/reactivation |
+
+Optional full-stack manual verification (needs Xvfb and xdotool; does not touch the user session):
+
+```bash
+apt-get download xdotool && dpkg-deb -x xdotool*.deb /tmp/xdotool-bin
+xvfb-run -a bash scripts/test-fcitx5-session.sh   # real fcitx5 daemon +
+                                                  # GTK input module + XTEST typing,
+                                                  # screenshots to verify theme rendering
+```
+
+---
+
+## 📦 Releases and CI
+
+`.github/workflows/build-deb.yml` builds four distributions with a container matrix on an Ubuntu 24.04 runner:
+
+| Distribution | Frontend | Notes |
+| --- | --- | --- |
+| Ubuntu 20.04 | Fcitx 4 | builds only `fcitx-qingwu.so` |
+| Ubuntu 22.04 | Fcitx 5 | builds only `libqingwu.so` |
+| Ubuntu 24.04 | Fcitx 5 | builds only `libqingwu.so` |
+| Ubuntu 26.04 | Fcitx 5 | builds only `libqingwu.so` |
+
+Pushes to `main`, pull requests and manual runs execute configure → build → ctest → dpkg-deb, uploading the four `.deb` files as Actions artifacts. Pushing a `v*` tag also creates a GitHub Release with all four distribution packages attached.
+
+To publish a new version, create and push a tag (the version is the tag without its leading `v`; non-tag builds use `project(qingwu-ime VERSION ...)` in `CMakeLists.txt`):
+
+```bash
+# First add the matching ## [x.y.z] section to CHANGELOG.md
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The Release “What's changed” text comes from the `CHANGELOG.md` section matching the tag version, written for users. If that section is missing, the workflow falls back to listing commits between the two tags.
+
+Downloads: <https://github.com/zizhennini/qingwu-ime/releases>
+
+---
+
+## 🐛 Known limitations and troubleshooting
+
+### 🔤 Why does a light tap on Shift deactivate the whole input method in Fcitx 5?
+
+That is not a Qingwu bug. Fcitx 5 follows the framework-global convention: a light tap on Shift (the global `AltTriggerKeys`, `Shift_L` by default) or `Ctrl+Space` toggles the entire input method at the core level, exactly like other Fcitx 5 input methods. The Qingwu addon does not implement an English submode on Fcitx 5; `default_english` only applies to Fcitx 4.
+
+### 🧩 Which wins when initials and full pinyin conflict?
+
+Initial keys are generated from **the first letter of every Chinese character**: `办公室` → `bgs`, `中华人民共和国` → `zhrmghg`, `一年` → `yn`. When the same input can be read both as a full-pinyin prefix and as initials (for example `sh` is both a prefix of 「是」… and the initials of 「说话」), Qingwu shows full-pinyin results first, matching mainstream IMEs; pure-initial inputs that are not valid pinyin prefixes, such as `nh` and `bgs`, land directly on page one.
+
+The build script also re-segments upstream `syllable_ids` by character count: it occasionally split `gong` as `g:o:n:g` (办公室 once produced `bongs`) or merged two syllables into one (图案's `tuan`); those initial keys are now fixed. Full pinyin and sentence composition are unaffected.
+
+### 🖥️ The tray icon does not appear?
+
+1. After installing the deb, autostart needs a **fresh login**; for the current session run `qingwu-tray &` manually
+2. The tray icon only appears while Qingwu is active; without qingwu-tray the tray shows only Fcitx's own icon, whose right-click menu naturally has no Qingwu theme entry
+3. `qingwu-tray --check` shows the current framework, input method state, config and skin list
+
+### 📦 Why is the package about 20 MB?
+
+Mostly the 46 MiB binary dictionary (about 720k main index entries + 720k initials index entries), compressed to about 20 MB. The dictionary is mmap'ed read-only and does not consume resident memory.
+
+### 🐞 Reporting issues
+
+Please open an [issue](https://github.com/zizhennini/qingwu-ime/issues) with the output of `qingwu-tray --check`, your distribution and your Fcitx version; that makes diagnosis much easier.
+
+---
+
+## 🗂️ Project layout
+
+```text
+qingwu-ime/
+├── src/
+│   ├── core/              # engine: dictionary / composition / double pinyin / punctuation / config (no Fcitx dependency)
+│   ├── fcitx/             # Fcitx 4 adapter
+│   └── fcitx5/            # Fcitx 5 adapter
+├── data/
+│   ├── skins/             # 8 Fcitx 4 skins (committed generated artifacts)
+│   └── fcitx5-themes/     # matching Fcitx 5 themes (converted by script)
+├── scripts/               # build, packaging, dictionary/skin generation, screenshots, qingwu-config / qingwu-tray
+├── tools/                 # qingwu-query, engine regressions and fcitx5 end-to-end tests
+├── packaging/             # deb control / postinst / postrm
+├── docs/                  # GitHub Pages demo and README screenshots
+├── vendor/                # upstream dictionary and third-party license notices
+└── CMakeLists.txt
+```
+
+---
+
+## 🙏 Acknowledgements
+
+Qingwu stands on these open-source projects; thanks to their authors and communities:
+
+| Project | Role in Qingwu |
+| --- | --- |
+| [Zhiyi IME (Windows)](https://github.com/dd1000001000/zhiyi_ime) | 1.46M-entry pinyin dictionary, double-pinyin schemas, reference for composition / initials / punctuation behavior |
+| [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux) | Direct upstream and branch base of this project |
+| [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | Input method framework, classic-ui theme format, testfrontend end-to-end test infrastructure |
+| [Qingjian IME](https://github.com/qingjian-team/qingjian) | Source of the five ported Qingjian color skins; its rounded-card style also inspired the Qingwu originals |
+| [rime-ice](https://github.com/iDvel/rime-ice) | Dictionary data source (GPL-3.0-only) |
+| [nlohmann/json](https://github.com/nlohmann/json) | JSON parsing in `src/core/config.cpp` (MIT) |
+| [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | Design reference for spacing, corners and highlight hierarchy in the Qingwu originals (MIT, no assets reused) |
+| [Catppuccin](https://github.com/catppuccin/catppuccin) / [Nord](https://github.com/nordtheme/nord) | Color-reference inspiration for dark themes such as “Qingwu Ink Jade” (MIT, no assets reused) |
+| [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | Font used to generate skins / tray icons (SIL OFL-1.1, build time only) |
+
+---
+
+## 📄 License
+
+This port keeps the upstream **GPL-3.0-only** license; dictionary data comes from rime-ice (GPL-3.0-only). See `vendor/licenses/`, the upstream `NOTICE` and `THIRD_PARTY_NOTICES.txt` for full notices. Fcitx 4 / Fcitx 5 headers and link stubs come from system packages and are used for building only; they are not distributed in the deb.
+
+Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingjian) (GPL-3.0-or-later; see the headers of `scripts/generate_skin.py` and `scripts/generate_fcitx5_themes.py` and the third-party notices).

@@ -403,6 +403,7 @@ install(FILES "${CMAKE_SOURCE_DIR}/data/icons/qingwu-tray-cn.png"
               "${CMAKE_SOURCE_DIR}/data/icons/qingwu-tray-en.png"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/icons")
 install(FILES "${CMAKE_SOURCE_DIR}/README.md"
+              "${CMAKE_SOURCE_DIR}/README.en.md"
         DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 # GPL-3.0 project: ship the license, notices and the upstream dictionary
 # licenses (rime-ice GPL-3.0, Apache-2.0, LGPL, ...) with the binary package.

@@ -991,7 +991,9 @@
             <div class="tray-item" id="tmShuangpin"><span>双拼方案 · 小鹤 / 自然码 / 微软</span><span class="tray-arrow">▸</span></div>
             <div class="tray-item"><span>模糊音 (7 组复选)</span><span class="tray-arrow">▸</span></div>
             <div class="tray-item"><span>中文标点 / 简拼 / 组句</span><span class="tray-check">✓</span></div>
-            <div class="tray-item" id="tmSkin"><span>皮肤切换 · 8 套主题</span><span class="tray-arrow">▸</span></div>
+            <div class="tray-item"><span>编辑自定义短语…</span></div>
+            <div class="tray-item"><span>备份与恢复 · 导出 / 导入…</span><span class="tray-arrow">▸</span></div>
+            <div class="tray-item" id="tmSkin"><span>皮肤 · 8 套主题 / 跟随系统</span><span class="tray-arrow">▸</span></div>
           </div>
         </div>
 
@@ -1085,7 +1087,11 @@
 <script>
 (function () {
   const DURATION = 34.0;
-  const isCapture = new URLSearchParams(window.location.search).get('capture') === '1';
+  const params = new URLSearchParams(window.location.search);
+  const isCapture = params.get('capture') === '1';
+  // 截图脚本用 ?capture=1&t=12.5 定格到指定秒数；缺省或非法值从 0 开始。
+  const requestedT = parseFloat(params.get('t') || '0');
+  const captureT = Number.isFinite(requestedT) ? requestedT : 0;
   if (isCapture) document.body.classList.add('capture-mode');
 
   const stage = document.getElementById('stage');
@@ -1387,7 +1393,7 @@
     updateUI();
     requestAnimationFrame(tick);
   } else {
-    renderAt(0);
+    renderAt(captureT);
   }
 })();
 </script>

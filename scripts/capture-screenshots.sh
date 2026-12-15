@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# 用无头 Firefox 定格 docs/qingwu-ime-linux.html，生成 README 截图。
+# 页面支持 ?capture=1&t=秒数，不依赖真实输入法会话或录屏工具。
+# 输出 1920x1080 WebP（三张合计约 270 KB），需要 Firefox 与 Pillow。
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+firefox="${FIREFOX:-firefox}"
+command -v "$firefox" >/dev/null 2>&1 || {
+    echo "需要 Firefox（可用 FIREFOX=/path/to/firefox 指定）" >&2
+    exit 1
+}
+python="${PYTHON:-python3}"
+"$python" -c 'import PIL' 2>/dev/null || {
+    echo "需要 Pillow（可用 PYTHON=/path/to/python3 指向已安装 Pillow 的解释器）" >&2
+    exit 1
+}
+
+page="$("$python" -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).as_uri())' \
+    "$root/docs/qingwu-ime-linux.html")"
+out="$root/docs/images"
+mkdir -p "$out"
+
+capture() {
+    local name="$1"
+    local at="$2"
+    local tmp="$out/$name.png"
+    timeout 90 "$firefox" --headless --window-size=1920,1080 \
+        --screenshot="$tmp" "$page?capture=1&t=$at" >/dev/null 2>&1
+    # 截图是纯色渐变界面，WebP q88 与 PNG 视觉一致，体积却只有约五分之一。
+    "$python" - "$tmp" "$out/$name.webp" <<'PY'
+import sys
+from PIL import Image
+with Image.open(sys.argv[1]) as im:
+    im.convert("RGB").save(sys.argv[2], "WEBP", quality=88, method=6)
+PY
+    rm -f "$tmp"
+    printf '%-16s %s\n' "$name.webp" "$(du -h "$out/$name.webp" | cut -f1)"
+}
+
+# 9.5–15.5s 实机打字：全拼弹窗；15.5–21s 主题墙；21–25.5s 托盘菜单。
+capture input 11.4
+capture themes 18.5
+capture tray 22.6
