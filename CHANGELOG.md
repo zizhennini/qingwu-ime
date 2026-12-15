@@ -12,18 +12,18 @@
 ### 新增
 
 - **桌面桌宠「梧小喵」**（`qingwu-pet`）：登录后在桌面右下角显示一只小猫，
-  只在青梧输入法里打字时反应——待机呼吸眨眼、打字左右爪交替敲击、上屏甩尾、
-  长空闲趴下睡觉。支持拖动换位置、单击摸头、右键调大小（75% / 100% / 125%）
-  与切换形象、暂停动画或退出；托盘新增「桌宠」开关。窗口经 XWayland
-  override-redirect 定位，透明、置顶，在 GNOME Wayland 与 X11 会话下均可用；
-  位置与大小保存在 `~/.config/qingwu/pet.json`。
-- 内置两个形象：默认「黑猫」的动画帧由 MIT 授权的
-  [KuroCat](https://github.com/chanke17/KuroCat) Cairo 渲染器离线生成
-  （未使用其按键监听或第三方皮肤，署名见 `data/pet/kurocat/NOTICE.txt` 与
-  `vendor/licenses/THIRD_PARTY_NOTICES.txt`），另保留脚本自绘的「叶耳猫」。
-- 插件新增桌宠事件通道：每个被处理的按键与每次上屏通过 Unix 数据报发往
-  `$XDG_RUNTIME_DIR/qingwu/pet.sock`，桌宠未运行时只多一次失败即忽略的
-  `sendto`，不影响输入延迟。
+  只在青梧输入法里打字时反应——待机呼吸眨眼、眼睛跟着鼠标、每按一颗键就把
+  对应的爪子落到那颗键帽上、上屏甩尾、长空闲趴下睡觉。支持拖动换位置、
+  单击摸头、右键调大小（75% / 100% / 125%）、暂停动画或退出；托盘新增
+  「桌宠」开关。窗口经 XWayland override-redirect 定位，透明、置顶，在
+  GNOME Wayland 与 X11 会话下均可用；位置与大小保存在
+  `~/.config/qingwu/pet.json`。
+- 黑猫由 MIT 授权的 [KuroCat](https://github.com/chanke17/KuroCat) Cairo
+  渲染器与 CatPhysics 实时绘制（未使用其按键监听或第三方皮肤，署名见
+  `third_party/kurocat/NOTICE.txt` 与 `vendor/licenses/THIRD_PARTY_NOTICES.txt`）。
+- 插件新增桌宠事件通道：每个被处理的按键（含 X11 keysym）与每次上屏通过
+  Unix 数据报发往 `$XDG_RUNTIME_DIR/qingwu/pet.sock`，桌宠未运行时只多一次
+  失败即忽略的 `sendto`，不影响输入延迟。
 - **青梧键猫**（`qingwu-keycat`）：奶油暖底、键帽顶栏、猫爪印与猫头 logo，
   向 BongoCat 的「猫在打字」概念致意；图形全部由 Pillow 原创绘制。
 - **青梧星港**（`qingwu-starport`）：深蓝夜空、霓虹星点与城市天际线，
@@ -32,6 +32,9 @@
 - **青梧樱雾**（`qingwu-sakura`）：浅粉晨雾、樱花花瓣与玫红强调。
 - 四套主题同时提供 Fcitx 4 皮肤与 Fcitx 5 9-patch 主题；演示页主题墙、
   README / README.en 主题表与截图同步更新。
+- 五套青简配色皮肤的图片（候选窗、菜单、翻页箭头、托盘图标）改由
+  `scripts/generate_skin.py` 重绘，不再沿用上游知意/青简的 PNG；调色板与
+  `fcitx_skin.conf` 模板仍按青简，署名保留在第三方声明中。
 - 主题图形元素（键帽、猫爪、星点、天际线、蕨叶、花瓣）绘制在 800px 宽的
   背景源图顶边/底边；Fcitx 4 的 Resize 与 Fcitx 5 的 9-patch 只做横向缩放，
   图案不会像 200px 源图那样被拉成难以辨认的长条。图形主题的输入栏上下

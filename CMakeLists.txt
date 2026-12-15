@@ -13,6 +13,11 @@ include(CTest)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 # The tray test imports Gtk/AppIndicator; a conda python earlier on PATH often
 # lacks gi, so prefer the distro interpreter and fall back when absent.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    # Desktop-pet renderer only; everything else is dependency-free.
+    pkg_check_modules(PET_CAT QUIET IMPORTED_TARGET cairo pango pangocairo x11 xi)
+endif()
 find_program(QINGWU_GTK_PYTHON NAMES python3 PATHS /usr/bin NO_DEFAULT_PATH)
 if(NOT QINGWU_GTK_PYTHON)
     set(QINGWU_GTK_PYTHON "${Python3_EXECUTABLE}")
@@ -147,6 +152,21 @@ add_dependencies(qingwu-engine-test qingwu-dictionaries qingwu-schemas)
 # Desktop-pet event channel: datagram delivery and graceful no-op behavior.
 add_executable(qingwu-pet-notify-test tools/pet_notify_test.cpp)
 target_link_libraries(qingwu-pet-notify-test PRIVATE qingwu-core)
+
+# ---- Desktop pet renderer ----
+# KuroCat's MIT-licensed Cairo cat renderer and physics, wrapped in a tiny C
+# ABI. The Python pet owns the window, socket, drag and menu; this library only
+# turns key events and the pointer into frames.
+if(PET_CAT_FOUND)
+    add_library(qingwu-pet-cat SHARED src/pet/pet_cat.cpp)
+    target_include_directories(qingwu-pet-cat PRIVATE
+        "${CMAKE_SOURCE_DIR}/third_party/kurocat")
+    target_link_libraries(qingwu-pet-cat PRIVATE PkgConfig::PET_CAT pthread)
+    set_target_properties(qingwu-pet-cat PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+    target_compile_options(qingwu-pet-cat PRIVATE
+        -Wall -Wextra -Wno-unused-parameter)
+endif()
 
 # ---- Fcitx 4 input method addon ----
 if(QINGWU_ENABLE_FCITX4)
@@ -312,10 +332,11 @@ if(BUILD_TESTING)
         COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/theme_follow_test.py"
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray")
     set_tests_properties(theme_follow PROPERTIES SKIP_RETURN_CODE 77)
-    # Desktop pet: state machine, animation clock, config, frame assets.
+    # Desktop pet: renderer binding, key/pointer events, config and socket.
     add_test(NAME pet_ui
         COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/pet_test.py"
-                "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet")
+                "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet"
+                "$<TARGET_FILE:qingwu-pet-cat>")
     set_tests_properties(pet_ui PROPERTIES SKIP_RETURN_CODE 77)
 
     if(QINGWU_ENABLE_FCITX5 AND TARGET Fcitx5::Module::TestFrontend)
@@ -412,8 +433,14 @@ install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray"
 # tray). Events come from the fcitx5 addon over a Unix datagram socket.
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet"
         DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/data/pet/"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/pet")
+install(FILES "${CMAKE_SOURCE_DIR}/third_party/kurocat/NOTICE.txt"
+        DESTINATION "${CMAKE_INSTALL_DOCDIR}" RENAME KUROCAT-NOTICE.txt)
+install(FILES "${CMAKE_SOURCE_DIR}/third_party/kurocat/LICENSE"
+        DESTINATION "${CMAKE_INSTALL_DOCDIR}" RENAME KUROCAT-LICENSE.txt)
+if(PET_CAT_FOUND)
+    install(TARGETS qingwu-pet-cat
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/qingwu")
+endif()
 install(FILES "${CMAKE_SOURCE_DIR}/data/qingwu-pet.desktop"
         DESTINATION "/etc/xdg/autostart")
 install(FILES "${CMAKE_SOURCE_DIR}/data/qingwu-tray.desktop"

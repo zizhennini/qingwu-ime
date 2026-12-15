@@ -395,15 +395,14 @@ License: GNU General Public License v3.0 or later (GPL-3.0-or-later)
 Copyright (c) 2026 青简 (Qingjian) contributors
 
 The 5 Fcitx 4 classic-ui skins distributed in data/skins/ (installed to
-/usr/share/fcitx/skin/zhiyi-qingjian*/) are ported from the Qingjian IME
-project. The palette, fcitx_skin.conf template and candidate-window artwork
-follow the upstream files field by field; the only intentional changes are
-that the tray/main-bar icons are redrawn as a "知" text glyph instead of
-Qingjian's own artwork, and the skin ids carry a "zhiyi-" prefix so they can
-coexist with the skins installed by the upstream qingjian-fcitx4 package
-(which owns /usr/share/fcitx/skin/qingjian*). The generator is adapted into
-scripts/generate_skin.py, which keeps the upstream GPL-3.0-or-later license
-for that file (see its header); 知意输入法 as a whole is distributed under
+/usr/share/fcitx/skin/qingwu-qingjian*/) follow the Qingjian IME palettes and
+the upstream fcitx_skin.conf template. All PNG artwork is redrawn locally by
+scripts/generate_skin.py: the candidate/menu surfaces, page arrows and the
+tray/main-bar "青" glyphs are original Qingwu drawings, not Qingjian or Zhiyi
+files. The script is adapted from the Qingjian generator and keeps the
+upstream GPL-3.0-or-later license (see its header). The matching Fcitx 5
+themes in data/fcitx5-themes/ are converted from these local skins by
+scripts/generate_fcitx5_themes.py. Qingwu as a whole is distributed under
 GPL-3.0-only (LICENSE).
 
 
@@ -415,13 +414,15 @@ License: MIT
 
 Copyright (c) 2026 chanke17
 
-The desktop pet's optional "梧小喵·黑猫" skin (data/pet/kurocat/) is rendered
-offline from KuroCat's programmatic Cairo cat renderer and CatPhysics pose
-code. No KuroCat third-party/trademarked skins are included, and none of its
-evdev/XInput2 input capture is used: Qingwu feeds the pet through its own
-fcitx5 addon and Unix datagram socket. The generated PNG frames are derivative
-artwork of that MIT-licensed renderer; the license text is reproduced in
-data/pet/kurocat/NOTICE.txt.
+The desktop pet's "梧小喵·黑猫" is drawn live by KuroCat's programmatic Cairo
+cat renderer and CatPhysics pose code, compiled into libqingwu-pet-cat.so
+(src/pet/pet_cat.cpp, vendored headers under third_party/kurocat/). No KuroCat
+third-party/trademarked skins are included, and none of its evdev/XInput2
+input capture is used: Qingwu feeds the pet through its own fcitx5 addon and
+Unix datagram socket. The remaining headers in third_party/kurocat/ are part
+of the upstream source distribution but are not compiled into the pet. The
+MIT license text is installed as KUROCAT-LICENSE.txt; the attribution notice
+is third_party/kurocat/NOTICE.txt.
 
 MIT License
 

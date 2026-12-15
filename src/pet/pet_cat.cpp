@@ -1,0 +1,216 @@
+// Copyright (c) 2026 Qingwu IME contributors.
+// GPL-3.0-only.
+//
+// Thin C ABI around KuroCat's MIT-licensed Cairo cat renderer and physics.
+// The desktop pet (scripts/qingwu-pet) owns the window, input socket, drag and
+// menu; this library only turns Qingwu key events + the pointer into frames.
+#include <cairo.h>
+#include <X11/keysym.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+#include "linux/src/CatRenderer.hpp"
+
+namespace {
+
+// The renderer's 360x320 canvas has a lot of transparent margin. The pet uses
+// this fixed 240x240 viewport so its window hugs the cat and the keyboard.
+constexpr double ViewX = 56.0;
+constexpr double ViewY = 64.0;
+constexpr double ViewW = 240.0;
+constexpr double ViewH = 240.0;
+
+CatSettings g_settings;
+CatPhysics g_physics;
+InputEngine g_engine;
+bool g_ready = false;
+bool g_havePointer = false;
+double g_pointerX = 180.0;
+double g_pointerY = 110.0;
+double g_releaseAt = 0.0;
+PhysicalKey g_activeKey = PhysicalKey::None;
+bool g_nextTapLeft = true;
+
+PhysicalKey mapKeysym(unsigned int sym) {
+    if (sym >= XK_a && sym <= XK_z) {
+        static const PhysicalKey letters[26] = {
+            PhysicalKey::A, PhysicalKey::B, PhysicalKey::C, PhysicalKey::D,
+            PhysicalKey::E, PhysicalKey::F, PhysicalKey::G, PhysicalKey::H,
+            PhysicalKey::I, PhysicalKey::J, PhysicalKey::K, PhysicalKey::L,
+            PhysicalKey::M, PhysicalKey::N, PhysicalKey::O, PhysicalKey::P,
+            PhysicalKey::Q, PhysicalKey::R, PhysicalKey::S, PhysicalKey::T,
+            PhysicalKey::U, PhysicalKey::V, PhysicalKey::W, PhysicalKey::X,
+            PhysicalKey::Y, PhysicalKey::Z};
+        return letters[sym - XK_a];
+    }
+    if (sym >= XK_A && sym <= XK_Z) return mapKeysym(sym - XK_A + XK_a);
+    if (sym >= XK_1 && sym <= XK_9) {
+        return static_cast<PhysicalKey>(static_cast<int>(PhysicalKey::K1) +
+                                        (int)(sym - XK_1));
+    }
+    if (sym == XK_0) return PhysicalKey::K0;
+    switch (sym) {
+        case XK_space: return PhysicalKey::Space;
+        case XK_Return: case XK_KP_Enter: return PhysicalKey::Enter;
+        case XK_BackSpace: return PhysicalKey::Backspace;
+        case XK_Tab: return PhysicalKey::Tab;
+        case XK_Escape: return PhysicalKey::Escape;
+        case XK_Shift_L: return PhysicalKey::LeftShift;
+        case XK_Shift_R: return PhysicalKey::RightShift;
+        case XK_Control_L: return PhysicalKey::LeftControl;
+        case XK_Control_R: return PhysicalKey::RightControl;
+        case XK_Alt_L: return PhysicalKey::LeftOption;
+        case XK_Alt_R: return PhysicalKey::RightOption;
+        case XK_Super_L: return PhysicalKey::LeftCommand;
+        case XK_Super_R: return PhysicalKey::RightCommand;
+        case XK_Caps_Lock: return PhysicalKey::CapsLock;
+        case XK_minus: return PhysicalKey::Minus;
+        case XK_equal: return PhysicalKey::Equal;
+        case XK_bracketleft: return PhysicalKey::LeftBracket;
+        case XK_bracketright: return PhysicalKey::RightBracket;
+        case XK_backslash: return PhysicalKey::Backslash;
+        case XK_semicolon: return PhysicalKey::Semicolon;
+        case XK_apostrophe: return PhysicalKey::Quote;
+        case XK_comma: return PhysicalKey::Comma;
+        case XK_period: return PhysicalKey::Period;
+        case XK_slash: return PhysicalKey::Slash;
+        case XK_grave: return PhysicalKey::Grave;
+        case XK_Left: return PhysicalKey::ArrowLeft;
+        case XK_Right: return PhysicalKey::ArrowRight;
+        case XK_Up: return PhysicalKey::ArrowUp;
+        case XK_Down: return PhysicalKey::ArrowDown;
+        default: return PhysicalKey::None;
+    }
+}
+
+void initOnce() {
+    if (g_ready) return;
+    g_ready = true;
+    g_settings.showKeyBadges = true;
+    g_settings.showMouseBadges = true;
+    g_settings.showKeyLegends = true;
+    g_settings.keyboardMarquee = true;
+    g_settings.highFrameRate = true;
+    g_settings.whiteOutline = true;
+    g_settings.petInteraction = true;
+
+    const double now = nowSeconds();
+    g_engine.lastKeyActivityTime = now;
+    g_engine.lastMouseMoveTime = now;
+    g_engine.lastCursorPos = {180.0f, 110.0f};
+    g_engine.mouseVelocity = {0.0f, 0.0f};
+}
+
+void releaseKey() {
+    if (g_activeKey == PhysicalKey::None) return;
+    g_engine.activeKeys.erase(g_activeKey);
+    g_engine.pressedOrder.erase(
+        std::remove(g_engine.pressedOrder.begin(), g_engine.pressedOrder.end(),
+                    g_activeKey),
+        g_engine.pressedOrder.end());
+    g_activeKey = PhysicalKey::None;
+}
+
+}  // namespace
+
+extern "C" {
+
+int qingwu_cat_view_width() { return (int)ViewW; }
+int qingwu_cat_view_height() { return (int)ViewH; }
+
+void qingwu_cat_init() { initOnce(); }
+
+void qingwu_cat_tick(double dt) {
+    initOnce();
+    const double now = nowSeconds();
+    if (g_activeKey != PhysicalKey::None && now >= g_releaseAt) releaseKey();
+    g_physics.step((float)std::clamp(dt, 0.0, 1.0 / 15.0), 0.0f, 0.0f,
+                   (float)ViewW, g_engine, g_settings);
+}
+
+void qingwu_cat_key(unsigned int keysym) {
+    initOnce();
+    PhysicalKey key = mapKeysym(keysym);
+    if (key == PhysicalKey::None) {
+        // Punctuation outside the drawn keyboard still gets a paw tap.
+        key = g_nextTapLeft ? PhysicalKey::F : PhysicalKey::J;
+        g_nextTapLeft = !g_nextTapLeft;
+    }
+    releaseKey();
+    const double now = nowSeconds();
+    g_activeKey = key;
+    g_engine.activeKeys.insert(key);
+    g_engine.pressedOrder.erase(
+        std::remove(g_engine.pressedOrder.begin(), g_engine.pressedOrder.end(),
+                    key),
+        g_engine.pressedOrder.end());
+    g_engine.pressedOrder.push_back(key);
+    g_engine.lastKeyActivityTime = now;
+    g_physics.triggerKeyDown(key, g_settings);
+    g_releaseAt = now + 0.10;
+}
+
+void qingwu_cat_commit() {
+    initOnce();
+    g_physics.triggerPluginBounce();
+}
+
+void qingwu_cat_pet() {
+    initOnce();
+    g_physics.registerPetStroke({184.0f, 118.0f}, 24.0f, true, g_settings);
+}
+
+void qingwu_cat_pointer(double x, double y, double dt) {
+    initOnce();
+    const double now = nowSeconds();
+    // The physics engine projects canvas positions through its own
+    // window-width scale (winW / CanvasWidth). Feed it window pixels, not
+    // canvas pixels: the fixed viewport crop is already accounted for by that
+    // projection, so adding ViewX/ViewY here would make the cat look below and
+    // to the right of the real cursor.
+    const double cx = x;
+    const double cy = y;
+    if (!g_havePointer) {
+        g_havePointer = true;
+        g_pointerX = cx;
+        g_pointerY = cy;
+        g_engine.lastCursorPos = {(float)cx, (float)cy};
+        return;
+    }
+    const double dx = cx - g_pointerX;
+    const double dy = cy - g_pointerY;
+    g_pointerX = cx;
+    g_pointerY = cy;
+    if (std::hypot(dx, dy) < 0.5) {
+        g_engine.mouseVelocity = {0.0f, 0.0f};
+        return;
+    }
+    g_engine.lastCursorPos = {(float)cx, (float)cy};
+    g_engine.mouseVelocity = {
+        (float)(dx / std::max(dt, 0.016)),
+        (float)(dy / std::max(dt, 0.016))};
+    g_engine.lastMouseMoveTime = now;
+}
+
+void qingwu_cat_render(unsigned char* data, int width, int height, int stride) {
+    initOnce();
+    cairo_surface_t* surface = cairo_image_surface_create_for_data(
+        data, CAIRO_FORMAT_ARGB32, width, height, stride);
+    cairo_t* cr = cairo_create(surface);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0);
+    cairo_paint(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+    cairo_scale(cr, (double)width / ViewW, (double)height / ViewH);
+    cairo_translate(cr, -ViewX, -ViewY);
+    CatRenderer::draw(cr, g_physics, g_settings);
+    cairo_destroy(cr);
+    cairo_surface_mark_dirty(surface);
+    cairo_surface_destroy(surface);
+}
+
+}  // extern "C"

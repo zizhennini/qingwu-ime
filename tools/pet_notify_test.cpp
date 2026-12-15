@@ -2,7 +2,7 @@
 // GPL-3.0-only.
 //
 // Regression test for the desktop-pet datagram channel: the notifier must send
-// exactly one "key" / "commit" message per event and stay harmless when no pet
+// exactly one "key <keysym>" / "commit" message per event and stay harmless when no pet
 // is listening or when no runtime directory exists.
 
 #include <sys/socket.h>
@@ -63,10 +63,10 @@ int main() {
     {
         qingwu::PetNotifier pet;
         check(pet.enabled(), "notifier enabled when a path is configured");
-        pet.key();
+        pet.key(0x68);
         std::string message;
-        check(receive(fd, &message) && message == "key",
-              "one key datagram reaches the pet");
+        check(receive(fd, &message) && message == "key 68",
+              "the key datagram carries the keysym");
         pet.commit();
         check(receive(fd, &message) && message == "commit",
               "one commit datagram reaches the pet");
@@ -76,7 +76,7 @@ int main() {
     ::unlink(path.c_str());
     {
         qingwu::PetNotifier pet;
-        pet.key();
+        pet.key(0x68);
         pet.commit();
         std::string message;
         check(!receive(fd, &message), "no datagram arrives after the pet stops");
@@ -90,7 +90,7 @@ int main() {
     {
         qingwu::PetNotifier pet;
         check(!pet.enabled(), "notifier disabled without a runtime directory");
-        pet.key();
+        pet.key(0x68);
         pet.commit();
     }
 

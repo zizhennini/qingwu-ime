@@ -7,6 +7,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -34,7 +35,11 @@ PetNotifier::~PetNotifier() {
     if (fd_ >= 0) ::close(fd_);
 }
 
-void PetNotifier::key() { send("key"); }
+void PetNotifier::key(unsigned int keysym) {
+    char message[32];
+    std::snprintf(message, sizeof(message), "key %x", keysym);
+    send(message);
+}
 
 void PetNotifier::commit() { send("commit"); }
 

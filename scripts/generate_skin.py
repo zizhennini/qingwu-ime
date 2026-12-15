@@ -4,12 +4,11 @@
 """生成青梧输入法的 Fcitx4 classic-ui 皮肤：fcitx_skin.conf 与背景/图标图片。
 
 Fcitx4 的候选窗由 classic-ui 绘制，皮肤从 /usr/share/fcitx/skin/<id>/fcitx_skin.conf 读。
-候选窗的配色、字号、边距取自青简（qingjian）输入法的 theme.json 默认主题：本脚本
-移植自 qingjian-team/qingjian 仓库的 apps/linux/fcitx4/skin/generate.py，5 套调色板
-与模板与其逐字段一致；唯一的刻意差异是托盘/主栏图标改画「青」字（原脚本引用
-qingjian 仓库的美术资源 assets/icon/fcitx4.png）。皮肤 id 统一加 qingwu- 前缀：
-若系统里装有青简官方的 qingjian-fcitx4 包，/usr/share/fcitx/skin/qingjian*
-已归它所有，同名会在 dpkg 安装时报文件冲突。
+本脚本改编自 qingjian-team/qingjian 仓库的 apps/linux/fcitx4/skin/generate.py。
+早期五套皮肤沿用青简（qingjian）的调色板、字号与边距，但候选窗、菜单、翻页
+箭头和托盘/主栏图标全部由本脚本重绘（柔和竖向渐变、主题色细线与折角箭头），
+不再引用青简、知意或其它上游的任何 PNG。皮肤 id 统一加 qingwu- 前缀，避免与
+青简官方 qingjian-fcitx4 包的文件冲突。
 
 生成产物直接提交在 data/skins/，构建期不需要运行本脚本。再生成需要
 Python Pillow >= 8.2（rounded_rectangle）：
@@ -17,7 +16,6 @@ Python Pillow >= 8.2（rounded_rectangle）：
     python3 scripts/generate_skin.py
 
 早期五套皮肤：简白（白底黑字）、深黑（黑底白字）、青简绿、青简橙、青简蓝。
-前两套与青简渲染器的浅色/深色一致；后三套把 accent 铺成背景，绿/橙/蓝能一眼分辨。
 2026-12 加入三套青梧专属主题：墨玉（暗色渐变的旗舰主题）、流光、竹影。
 2026-12 又加入四套带图形元素的青梧专属主题：键猫（键帽/猫爪，向 BongoCat
 致意）、星港（夜空星点与天际线）、苔原（苔绿与蕨叶）、樱雾（浅粉与花瓣）。
@@ -304,6 +302,30 @@ def luminance(color):
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
+def shade(color, amount):
+    """Lighten (amount > 0) or darken a colour without leaving 0..255."""
+    return tuple(max(0, min(255, round(c + 255 * amount))) for c in color[:3])
+
+
+def qingjian_style(palette):
+    """Artwork for the five Qingjian-palette skins.
+
+    The palettes and the fcitx_skin.conf template follow Qingjian, but every
+    image is drawn here: a soft vertical shade, an accent hairline and chevron
+    page arrows. That keeps the Qingjian colour identity while no PNG is a copy
+    of the upstream (or Zhiyi) artwork.
+    """
+    return {
+        "gradient": (shade(palette["surface"], 0.025),
+                     shade(palette["surface"], -0.025)),
+        "arrow": palette["faint"],
+        "accent_line": (palette["accent"] if luminance(palette["surface"]) > 0.5
+                        else palette["faint"]),
+        "arrow_chevron": True,
+        "author": "青梧输入法",
+    }
+
+
 def border_for(palette):
     # 浅底用淡黑边，深底用淡白边
     return (0, 0, 0, 26) if luminance(palette["surface"]) > 0.5 else (255, 255, 255, 34)
@@ -542,15 +564,24 @@ def text_icon(size, text, color, font_size=None, stroke_width=0, stroke_fill=Non
     return image
 
 
-def arrow(size, direction, color):
+def arrow(size, direction, color, chevron=False):
     image = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     w, h = size
-    if direction == "left":
-        points = [(w - 1, 0), (0, h // 2), (w - 1, h - 1)]
+    if chevron:
+        # A thin chevron instead of Qingjian's filled triangle, so the page
+        # buttons are visibly Qingwu's own drawing.
+        if direction == "left":
+            points = [(w - 2, 1), (1, h // 2), (w - 2, h - 2)]
+        else:
+            points = [(1, 1), (w - 2, h // 2), (1, h - 2)]
+        draw.line(points, fill=color, width=2, joint="curve")
     else:
-        points = [(0, 0), (w - 1, h // 2), (0, h - 1)]
-    draw.polygon(points, fill=color)
+        if direction == "left":
+            points = [(w - 1, 0), (0, h // 2), (w - 1, h - 1)]
+        else:
+            points = [(0, 0), (w - 1, h // 2), (0, h - 1)]
+        draw.polygon(points, fill=color)
     return image
 
 
@@ -573,8 +604,9 @@ def build(skin_id, name, desc, palette, style=None, font_size=16):
     text_icon((24, 24), "中", palette["text"]).save(out / "cn.png")
     text_icon((24, 24), "EN", palette["faint"], 11).save(out / "en.png")
     arrow_color = (style or {}).get("arrow", palette["faint"])
-    arrow((6, 12), "left", arrow_color).save(out / "prev.png")
-    arrow((6, 12), "right", arrow_color).save(out / "next.png")
+    chevron = bool((style or {}).get("arrow_chevron"))
+    arrow((6, 12), "left", arrow_color, chevron).save(out / "prev.png")
+    arrow((6, 12), "right", arrow_color, chevron).save(out / "next.png")
 
     values = {key: rgb(value) for key, value in palette.items()}
     # 菜单高亮：深色底用白字，浅色底用深字
@@ -620,6 +652,8 @@ def main():
         style = item[4] if len(item) > 4 else None
         if wanted and skin_id not in wanted:
             continue
+        if style is None:
+            style = qingjian_style(palette)
         build(skin_id, name, desc, palette, style)
         print(skin_id, name, "->", len(list((OUT / skin_id).iterdir())), "个文件")
     icons = OUT.parent / "icons"

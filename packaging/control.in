@@ -5,7 +5,8 @@ Priority: optional
 Architecture: @QINGWU_DEB_ARCH@
 Installed-Size: @QINGWU_INSTALLED_SIZE@
 Depends: @QINGWU_FRAMEWORK_DEPS@, libc6 (>= 2.14), libstdc++6 (>= 5.2),
- python3, python3-gi, python3-dbus, gir1.2-appindicator3-0.1
+ python3, python3-gi, python3-cairo, python3-dbus, gir1.2-appindicator3-0.1,
+ libcairo2, libpango-1.0-0, libpangocairo-1.0-0, libx11-6, libxi6
 Maintainer: Qingwu IME contributors <qingwu-ime@localhost>
 Homepage: https://github.com/zizhennini/qingwu-ime
 Description: Qingwu Pinyin input method for Fcitx (Linux)

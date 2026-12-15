@@ -409,7 +409,7 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
     // The desktop pet reacts to keys Qingwu actually consumes, so it stays
     // quiet for other input methods and for unhandled shortcuts.
     if (result.consumed || !result.commit.empty()) {
-        pet_.key();
+        pet_.key(event.key().sym());
     }
     if (!result.commit.empty()) {
         pet_.commit();

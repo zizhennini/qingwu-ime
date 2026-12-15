@@ -1,0 +1,23 @@
+青梧桌宠「梧小喵」与 KuroCat
+================================
+
+Upstream: https://github.com/chanke17/KuroCat
+License:  MIT (see LICENSE in this directory)
+Copyright (c) 2026 chanke17
+
+`src/pet/pet_cat.cpp` compiles the upstream Cairo cat renderer and CatPhysics
+pose code into `libqingwu-pet-cat.so`, so the desktop pet can draw the black
+cat live and land a paw on the key that was actually pressed. Only the
+renderer and physics are reused.
+
+Not reused:
+  - KuroCat's evdev / XInput2 / Win32 input capture. Qingwu feeds the pet
+    through its own fcitx5 addon and a Unix datagram socket, so the cat reacts
+    only to keys consumed by Qingwu, never to global keyboard input.
+  - KuroCat's third-party or trademarked skins, keyboard skins, plugins and
+    accessories. The black cat is drawn from KuroCat's built-in procedural
+    coat and rig.
+
+The pet window, tray toggle, drag/scale/position handling and event channel
+are Qingwu's own implementation. MIT license text is installed alongside the
+binary as KUROCAT-NOTICE.txt.

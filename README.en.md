@@ -53,9 +53,9 @@
 
 ### 🐱 Desktop pet
 
-- `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, alternating paw taps while typing, a tail flick on commit, and a nap after a long pause
-- Two built-in looks: the default black cat (frames rendered offline with [KuroCat](https://github.com/chanke17/KuroCat)'s MIT renderer, attribution in `data/pet/kurocat/NOTICE.txt`) and a leaf-eared cat; switch them from the right-click「形象」menu
-- Drag to move, click to pet it; the right-click menu also offers 75% / 100% / 125% sizes, skin switching, pause and quit
+- `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, eyes following the pointer, the matching paw landing on the key that was actually pressed, a tail flick on commit, and a nap after a long pause
+- The black cat is drawn live by [KuroCat](https://github.com/chanke17/KuroCat)'s MIT Cairo renderer and CatPhysics (attribution in `third_party/kurocat/NOTICE.txt`); the window, dragging, menu and input plumbing are Qingwu's own
+- Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
 - The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
 - On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; X11 sessions are fully native
 
@@ -79,7 +79,7 @@ The demo is a standalone static HTML page (typing animation, candidate window, t
 
 ## 🎨 Themes (12)
 
-All 12 skins ship in both Fcitx 4 and Fcitx 5 formats. Five are ported from Qingjian (colors, font sizes and margins match the default Qingjian theme in `crates/qingjian-render/themes/qingjian/theme.json` field by field); seven are Qingwu originals (gradient cards with a themed top edge; four of them add original keycap/claw, star/skyline, fern and petal artwork).
+All 12 skins ship in both Fcitx 4 and Fcitx 5 formats. Five follow Qingjian's palettes (font sizes and margins match the default Qingjian theme in `crates/qingjian-render/themes/qingjian/theme.json`; every image is redrawn by Qingwu's script); seven are Qingwu originals (gradient cards with a themed top edge; four of them add original keycap/claw, star/skyline, fern and petal artwork).
 
 [![The 12 candidate-window themes and both layouts](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
 
@@ -92,17 +92,17 @@ All 12 skins ship in both Fcitx 4 and Fcitx 5 formats. Five are ported from Qing
 | `qingwu-starport` | **Qingwu Starport**: deep night blue, neon stars and a city skyline | Qingwu |
 | `qingwu-moss` | **Qingwu Moss**: moss-green dark palette, amber accent and ferns | Qingwu |
 | `qingwu-sakura` | **Qingwu Sakura Mist**: pale pink mist, cherry petals and a rose accent | Qingwu |
-| `qingwu-qingjian` | Qingwu Qingjian Green: pale green background, dark green text | Qingjian |
-| `qingwu-qingjian-light` | Qingwu Qingjian Light: white background, black text | Qingjian |
-| `qingwu-qingjian-dark` | Qingwu Qingjian Dark: black background, white text | Qingjian |
-| `qingwu-qingjian-orange` | Qingwu Qingjian Orange: warm orange background, dark brown text | Qingjian |
-| `qingwu-qingjian-blue` | Qingwu Qingjian Blue: clear blue background, dark blue text | Qingjian |
+| `qingwu-qingjian` | Qingwu Qingjian Green: pale green background, dark green text | Qingjian palette, Qingwu artwork |
+| `qingwu-qingjian-light` | Qingwu Qingjian Light: white background, black text | Qingjian palette, Qingwu artwork |
+| `qingwu-qingjian-dark` | Qingwu Qingjian Dark: black background, white text | Qingjian palette, Qingwu artwork |
+| `qingwu-qingjian-orange` | Qingwu Qingjian Orange: warm orange background, dark brown text | Qingjian palette, Qingwu artwork |
+| `qingwu-qingjian-blue` | Qingwu Qingjian Blue: clear blue background, dark blue text | Qingjian palette, Qingwu artwork |
 
 - **Fcitx 5**: switch directly from the tray's Theme menu (it sends `ReloadAddonConfig("classicui")` for an immediate repaint), or set `Theme=qingwu` in `~/.config/fcitx5/conf/classicui.conf` and restart fcitx5
 - **Fcitx 4**: choose it under “Appearance → Skin” in `fcitx-config-gtk3`, or set `[Appearance] SkinName=qingwu` in `~/.config/fcitx/config` and run `fcitx -r`
 - **Follow the desktop light/dark preference**: enable “Follow system light/dark” in the tray's Theme menu, then choose the skins used for “When light” and “When dark” (defaults: `qingwu-zhuying` / `qingwu`). Every 5 seconds the tray reads `org.freedesktop.appearance/color-scheme` from the XDG portal (GNOME and KDE support it; without a portal it falls back to gsettings / GTK settings) and repaints when the desktop switches. If the preference cannot be determined, the current skin is kept. Picking a skin manually turns following off. Following only works while `qingwu-tray` is running; the config keys are `theme_follow_system`, `theme_light` and `theme_dark`.
 
-Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/` (the skin's `input.png` becomes a 9-patch background; `Background/Margin` is the corner inset). Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. To rebuild only the seven Qingwu originals:
+Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/` (the skin's `input.png` becomes a 9-patch background; `Background/Margin` is the corner inset). Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. The five Qingjian-palette skins keep Qingjian's palette and fcitx_skin.conf template, but every image is redrawn by the script. To rebuild only the seven Qingwu originals:
 
 ```bash
 python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
@@ -350,6 +350,8 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 | `dictionary_*` / `shuangpin_*` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection |
 | `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system keys |
 | `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
+| `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
+| `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, socket and shutdown; skipped without Gtk |
 | `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
 | `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, Caps Lock, config hot reload (inotify and `reloadConfig` paths), `Ctrl+Space` deactivation/reactivation |
 
