@@ -5,7 +5,7 @@
 **面向 Linux 桌面的中文拼音输入法** —— 146 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 12 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-双框架)
-[![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases/latest)
+[![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?include_prereleases&style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases)
 [![license](https://img.shields.io/github/license/zizhennini/qingwu-ime?style=flat-square&color=34d399)](LICENSE)
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
@@ -115,7 +115,7 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
 
 ### 安装
 
-从 [Releases](https://github.com/zizhennini/qingwu-ime/releases/latest) 下载对应发行版的 `.deb`（Ubuntu 20.04 为 Fcitx 4 版，22.04 及以上为 Fcitx 5 版）：
+从 [Releases](https://github.com/zizhennini/qingwu-ime/releases) 下载对应发行版的 `.deb`（Ubuntu 20.04 为 Fcitx 4 版，22.04 及以上为 Fcitx 5 版）：
 
 ```bash
 # 文件名带发行版前缀，按实际下载的包替换

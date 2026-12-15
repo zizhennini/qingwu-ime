@@ -5,7 +5,7 @@
 **A Chinese pinyin input method for the Linux desktop** — 1.46M-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 12 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-dual-framework)
-[![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases/latest)
+[![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?include_prereleases&style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases)
 [![license](https://img.shields.io/github/license/zizhennini/qingwu-ime?style=flat-square&color=34d399)](LICENSE)
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
@@ -115,7 +115,7 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
 
 ### Installation
 
-Download the `.deb` for your distribution from [Releases](https://github.com/zizhennini/qingwu-ime/releases/latest) (Ubuntu 20.04 gets the Fcitx 4 build; 22.04 and later get the Fcitx 5 build):
+Download the `.deb` for your distribution from [Releases](https://github.com/zizhennini/qingwu-ime/releases) (Ubuntu 20.04 gets the Fcitx 4 build; 22.04 and later get the Fcitx 5 build):
 
 ```bash
 # The file name includes the distribution; replace it with the one you downloaded
