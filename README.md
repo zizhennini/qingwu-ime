@@ -304,6 +304,16 @@ QINGWU_FRONTEND=fcitx4 bash scripts/build-deb.sh
 QINGWU_FRONTEND=fcitx5 bash scripts/build-deb.sh
 ```
 
+日常开发想直接在系统里试用最新改动：
+
+```bash
+bash scripts/install-local.sh               # 构建 -> 安装 -> 重启 fcitx 与托盘
+bash scripts/install-local.sh --build-only  # 只构建，不安装
+bash scripts/install-local.sh --no-restart  # 安装后不重启输入法
+```
+
+本地包版本形如 `0.1.1+local.20261215.1123.ac10697`，高于最近的正式版，后续正式包仍能正常覆盖升级；工作区有未提交改动时会追加 `.dirty` 后缀。安装优先使用无密码 `sudo`，否则弹出桌面授权框；随后自动重启 fcitx 与 `qingwu-tray`，并打印当前状态摘要。
+
 打包用 `cmake --install` 到 staging 目录再 `dpkg-deb -b -Zgzip -z1`：CPack 默认的 xz 压缩在 46 MiB 二进制词典上会耗时过久，快速 gzip 只需几秒。产物在 `dist/qingwu-ime_<版本>_<架构>.deb`。
 
 单独编译 / 测试：

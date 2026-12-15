@@ -22,6 +22,14 @@
   背景源图顶边/底边；Fcitx 4 的 Resize 与 Fcitx 5 的 9-patch 只做横向缩放，
   图案不会像 200px 源图那样被拉成难以辨认的长条。图形主题的输入栏上下
   内边距同步增至 16px，文字不会压住顶栏与爪印。
+- 新增 `scripts/install-local.sh`：一条命令完成本地构建、安装与 fcitx /
+  托盘重启，包版本带 `+local.<日期>.<提交>` 后缀，方便日常使用中验证改动。
+
+### 修复
+
+- 在 conda 等缺少 `gi` 的 Python 环境下直接运行 `qingwu-tray` 会报
+  `ModuleNotFoundError`；现在作为脚本启动时自动换用 `/usr/bin/python3`
+  重新执行，终端里 `qingwu-tray --check` 与桌面自启动行为一致。
 
 ## [0.1.1] - 2026-12-15
 

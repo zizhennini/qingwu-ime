@@ -19,7 +19,18 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-import gi
+SYSTEM_PYTHON = '/usr/bin/python3'
+
+try:
+    import gi
+except ImportError:
+    # 桌面自启动固定用系统 Python；在终端里 PATH 可能先命中 conda/venv，
+    # 那些解释器通常没有 gi。作为脚本运行时自动换系统解释器重跑一次。
+    if (__name__ == '__main__' and sys.executable != SYSTEM_PYTHON
+            and os.path.exists(SYSTEM_PYTHON)):
+        os.execv(SYSTEM_PYTHON,
+                 [SYSTEM_PYTHON, os.path.abspath(__file__), *sys.argv[1:]])
+    raise
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('AppIndicator3', '0.1')
