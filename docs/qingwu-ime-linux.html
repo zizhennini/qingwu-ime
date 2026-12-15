@@ -481,13 +481,13 @@
   }
   .themes-grid {
     display: grid;
-    grid-template-columns: repeat(4, 320px);
-    gap: 24px;
-    margin-bottom: 32px;
+    grid-template-columns: repeat(6, 260px);
+    gap: 18px;
+    margin-bottom: 28px;
   }
   .theme-card {
-    border-radius: 22px;
-    padding: 20px;
+    border-radius: 18px;
+    padding: 16px;
     border: 2.5px solid transparent;
     box-shadow: 0 20px 48px rgba(0, 0, 0, 0.4);
     position: relative;
@@ -496,13 +496,13 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
   }
-  .theme-title { font-size: 22px; font-weight: 800; }
-  .theme-dot { width: 14px; height: 14px; border-radius: 50%; }
-  .theme-py { font-family: var(--font-mono); font-size: 18px; font-weight: 700; margin-bottom: 10px; opacity: 0.85; }
-  .theme-list { display: flex; flex-direction: column; gap: 6px; }
-  .theme-row { padding: 6px 10px; border-radius: 8px; font-size: 20px; font-weight: 700; }
+  .theme-title { font-size: 19px; font-weight: 800; }
+  .theme-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .theme-py { font-family: var(--font-mono); font-size: 15px; font-weight: 700; margin-bottom: 8px; opacity: 0.85; }
+  .theme-list { display: flex; flex-direction: column; gap: 5px; }
+  .theme-row { padding: 5px 8px; border-radius: 7px; font-size: 16px; font-weight: 700; }
 
   .layout-demo-bar {
     display: flex;
@@ -877,11 +877,11 @@
       </div>
     </section>
 
-    <!-- SCENE 4: 8 THEMES & HORIZONTAL/VERTICAL (15.5 - 21.0s) -->
+    <!-- SCENE 4: 12 THEMES & HORIZONTAL/VERTICAL (15.5 - 21.0s) -->
     <section class="scene" id="scene4">
       <div class="s4-header">
-        <div class="section-eyebrow">8 THEMES · DUAL FRAMEWORK</div>
-        <h2 class="section-h2" style="margin-bottom:10px;">8 套高颜值主题 · 横竖排随心切</h2>
+        <div class="section-eyebrow">12 THEMES · DUAL FRAMEWORK</div>
+        <h2 class="section-h2" style="margin-bottom:10px;">12 套高颜值主题 · 横竖排随心切</h2>
       </div>
 
       <div class="themes-grid" id="themesGrid">
@@ -965,6 +965,46 @@
             <div class="theme-row">3. 护眼浅色</div>
           </div>
         </div>
+        <!-- 9. Keycat (Qingwu exclusive) -->
+        <div class="theme-card" id="tc8" style="background:#fff7ed; color:#3d2a1e; border-color:#ea580c;">
+          <div class="theme-name-row"><span class="theme-title">青梧键猫</span><span class="theme-dot" style="background:#ea580c"></span></div>
+          <div class="theme-py">jian'mao</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#ffe7ce; color:#aa3a10;">1. 键帽猫爪</div>
+            <div class="theme-row">2. 奶油暖调</div>
+            <div class="theme-row">3. 打字有猫</div>
+          </div>
+        </div>
+        <!-- 10. Starport (Qingwu exclusive) -->
+        <div class="theme-card" id="tc9" style="background:#171b2e; color:#e0e7ff; border-color:#7dcfff;">
+          <div class="theme-name-row"><span class="theme-title">青梧星港</span><span class="theme-dot" style="background:#7dcfff"></span></div>
+          <div class="theme-py">xing'gang</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#26314f; color:#7dcfff;">1. 深蓝夜空</div>
+            <div class="theme-row">2. 霓虹星点</div>
+            <div class="theme-row">3. 天际线</div>
+          </div>
+        </div>
+        <!-- 11. Moss (Qingwu exclusive) -->
+        <div class="theme-card" id="tc10" style="background:#2b332e; color:#ede8d5; border-color:#a7c078;">
+          <div class="theme-name-row"><span class="theme-title">青梧苔原</span><span class="theme-dot" style="background:#e0b060"></span></div>
+          <div class="theme-py">tai'yuan</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#3a463c; color:#e0b060;">1. 苔绿暗色</div>
+            <div class="theme-row">2. 琥珀强调</div>
+            <div class="theme-row">3. 蕨叶点缀</div>
+          </div>
+        </div>
+        <!-- 12. Sakura (Qingwu exclusive) -->
+        <div class="theme-card" id="tc11" style="background:#fff2f6; color:#4a2b3a; border-color:#c24e78;">
+          <div class="theme-name-row"><span class="theme-title">青梧樱雾</span><span class="theme-dot" style="background:#c24e78"></span></div>
+          <div class="theme-py">ying'wu</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#ffe0e9; color:#b03460;">1. 浅粉晨雾</div>
+            <div class="theme-row">2. 樱花花瓣</div>
+            <div class="theme-row">3. 柔和玫红</div>
+          </div>
+        </div>
       </div>
 
       <div class="layout-demo-bar" id="s4LayoutBar">
@@ -1001,7 +1041,7 @@
             <div class="tray-item"><span>中文标点 / 简拼 / 组句</span><span class="tray-check">✓</span></div>
             <div class="tray-item"><span>编辑自定义短语…</span></div>
             <div class="tray-item"><span>备份与恢复 · 导出 / 导入…</span><span class="tray-arrow">▸</span></div>
-            <div class="tray-item" id="tmSkin"><span>皮肤 · 8 套主题 / 跟随系统</span><span class="tray-arrow">▸</span></div>
+            <div class="tray-item" id="tmSkin"><span>皮肤 · 12 套主题 / 跟随系统</span><span class="tray-arrow">▸</span></div>
           </div>
         </div>
 
@@ -1147,7 +1187,7 @@
     { s: 0.0, e: 4.5, html: '在 Ubuntu 上写代码写文档，<span class="hl">终于不用再折腾输入法了</span>' },
     { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.1.1</span>：146万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
     { s: 9.5, e: 15.5, html: '原生 C++ 引擎 + mmap 索引：<span class="hl">全拼、简拼、5种双拼、模糊音与词频自学习</span>一应俱全' },
-    { s: 15.5, e: 21.0, html: '内置 <span class="hl">8 套高颜值主题</span>（3 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
+    { s: 15.5, e: 21.0, html: '内置 <span class="hl">12 套高颜值主题</span>（7 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
     { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span> 与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
     { s: 25.5, e: 29.5, html: 'GitHub 自动打包 <span class="hl">Ubuntu 20.04 ~ 26.04</span> 四个 .deb，两行命令装完即用' },
     { s: 29.5, e: 34.0, html: '完全开源免费！简介区获取 GitHub 下载地址，<span class="hl">一键三连支持开源项目</span>' },

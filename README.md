@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-**面向 Linux 桌面的中文拼音输入法** —— 146 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 8 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
+**面向 Linux 桌面的中文拼音输入法** —— 146 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 12 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-双框架)
 [![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases/latest)
@@ -14,7 +14,7 @@
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
 - ⌨️ **大词库 + 真组句**：146 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语
-- 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、8 套主题（含 3 套青梧专属），鼠标点选与翻页
+- 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、12 套主题（含 7 套青梧专属），鼠标点选与翻页
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
 
 > 青梧由 [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux) 继续开发而来，词库与产品行为参考 Windows 版 [知意输入法](https://github.com/dd1000001000/zhiyi_ime)。完整的上游与参考项目见文末 [「参考项目与致谢」](#-参考项目与致谢)。
@@ -43,7 +43,7 @@
 - **横排 / 竖排**：`qingwu-config --set layout horizontal`，或托盘菜单一键切换
 - **每页 1–10 个候选**：数字键、空格、鼠标点击都能选词；`-` / `=`、`PageUp` / `PageDown` 翻页
 - **回车原样上屏**：回车提交当前原始编码，适合输入生僻拼音或英文
-- **高亮与配色**：首候选、用户词、编码各自有独立颜色；8 套主题覆盖明暗场景
+- **高亮与配色**：首候选、用户词、编码各自有独立颜色；12 套主题覆盖明暗场景
 
 ### 🖥️ 托盘与配置
 
@@ -69,17 +69,21 @@
 
 ---
 
-## 🎨 主题一览（8 套）
+## 🎨 主题一览（12 套）
 
-8 套皮肤同时提供 Fcitx 4 与 Fcitx 5 两种格式。5 套移植自青简（配色、字号、边距与青简 `crates/qingjian-render/themes/qingjian/theme.json` 默认主题逐字段一致），3 套为青梧专属设计（渐变卡片 + 主题色顶边）。
+12 套皮肤同时提供 Fcitx 4 与 Fcitx 5 两种格式。5 套移植自青简（配色、字号、边距与青简 `crates/qingjian-render/themes/qingjian/theme.json` 默认主题逐字段一致），7 套为青梧专属设计（渐变卡片 + 主题色顶边；其中 4 套加入原创绘制的键帽/猫爪、星点/天际线、蕨叶与花瓣）。
 
-[![8 套候选窗主题与横竖排](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
+[![12 套候选窗主题与横竖排](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 | 主题 id | 外观 | 来源 |
 | --- | --- | --- |
 | `qingwu` | **青梧墨玉**：墨青渐变底、玉色首候选（推荐暗色） | 青梧专属 |
 | `qingwu-liuguang` | **青梧流光**：淡青到淡蓝渐变、青绿强调 | 青梧专属 |
 | `qingwu-zhuying` | **青梧竹影**：暖白到浅竹绿渐变、竹青强调 | 青梧专属 |
+| `qingwu-keycat` | **青梧键猫**：奶油暖底、键帽顶栏、猫爪与猫头 logo | 青梧专属 |
+| `qingwu-starport` | **青梧星港**：深蓝夜空、霓虹星点与城市天际线 | 青梧专属 |
+| `qingwu-moss` | **青梧苔原**：苔绿暗色、琥珀强调与蕨叶 | 青梧专属 |
+| `qingwu-sakura` | **青梧樱雾**：浅粉晨雾、樱花花瓣与玫红强调 | 青梧专属 |
 | `qingwu-qingjian` | 青梧青简绿：淡绿底、深绿字 | 青简 |
 | `qingwu-qingjian-light` | 青梧简白：白底黑字 | 青简 |
 | `qingwu-qingjian-dark` | 青梧深黑：黑底白字 | 青简 |
@@ -90,10 +94,11 @@
 - **Fcitx 4**：`fcitx-config-gtk3` 的「外观 → 皮肤」里选择，或写 `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu`，改完 `fcitx -r` 生效
 - **深浅色跟随系统**：托盘「皮肤」勾选「深浅色跟随系统」后，分别指定「浅色时使用 / 深色时使用」的皮肤（默认 `qingwu-zhuying` / `qingwu`）。托盘每 5 秒通过 XDG portal 的 `org.freedesktop.appearance/color-scheme` 读取桌面偏好（GNOME/KDE 均支持；无 portal 时退回 gsettings / GTK 设置），切换系统主题时即时换肤；偏好无法判断时保持当前皮肤。手动点选其它皮肤会退出跟随。跟随只在 `qingwu-tray` 运行时生效，对应配置键为 `theme_follow_system`、`theme_light`、`theme_dark`。
 
-Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`（背景图复用皮肤的 `input.png` 做 9-patch，`Background/Margin` 即圆角边距）。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。只想重建青梧专属的三套皮肤时可执行：
+Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`（背景图复用皮肤的 `input.png` 做 9-patch，`Background/Margin` 即圆角边距）。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。只想重建青梧专属的七套皮肤时可执行：
 
 ```bash
-python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying
+python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
+    qingwu-keycat qingwu-starport qingwu-moss qingwu-sakura
 ```
 
 ---
@@ -128,8 +133,8 @@ fcitx5 -r                                                        # Fcitx 4 机�
 | `/usr/share/fcitx/inputmethod/qingwu.conf` | Fcitx 4 输入法注册 |
 | `/usr/share/fcitx5/addon/qingwu.conf` | Fcitx 5 插件描述（OnDemand） |
 | `/usr/share/fcitx5/inputmethod/qingwu.conf` | Fcitx 5 输入法注册（Label=青） |
-| `/usr/share/fcitx5/themes/qingwu*` | Fcitx 5 classic-ui 主题 ×8 |
-| `/usr/share/fcitx/skin/qingwu*/` | Fcitx 4 经典皮肤 ×8 |
+| `/usr/share/fcitx5/themes/qingwu*` | Fcitx 5 classic-ui 主题 ×12 |
+| `/usr/share/fcitx/skin/qingwu*/` | Fcitx 4 经典皮肤 ×12 |
 | `/usr/share/qingwu/data/` | 词典、音节表、双拼方案、出厂配置 |
 | `/usr/bin/qingwu-config` / `qingwu-tray` | 配置与托盘工具 |
 
@@ -260,7 +265,7 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  自定义短语 ✓  默认英文 ✓
 编辑自定义短语…
 备份与恢复 ▸  导出配置与词库… / 导入配置与词库…
-皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 8 套）
+皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 12 套）
             ├ 深浅色跟随系统 ☐
             ├ 浅色时使用 ▸
             └ 深色时使用 ▸
@@ -405,7 +410,7 @@ qingwu-ime/
 │   ├── fcitx/             # Fcitx 4 适配层
 │   └── fcitx5/            # Fcitx 5 适配层
 ├── data/
-│   ├── skins/             # 8 套 Fcitx 4 皮肤（已提交的生成产物）
+│   ├── skins/             # 12 套 Fcitx 4 皮肤（已提交的生成产物）
 │   └── fcitx5-themes/     # 对应的 Fcitx 5 主题（由脚本转换）
 ├── scripts/               # 构建、打包、词典 / 皮肤生成、截图、qingwu-config / qingwu-tray
 ├── tools/                 # qingwu-query、引擎回归与 fcitx5 端到端测试
@@ -431,6 +436,8 @@ qingwu-ime/
 | [nlohmann/json](https://github.com/nlohmann/json) | `src/core/config.cpp` 的 JSON 解析（MIT） |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | 青梧专属主题在留白、圆角与高亮层次上的设计参考（MIT，未直接复用资源） |
 | [Catppuccin](https://github.com/catppuccin/catppuccin) / [Nord](https://github.com/nordtheme/nord) | 「青梧墨玉」等暗色主题的配色思路参考（MIT，未直接复用资源） |
+| [BongoCat](https://github.com/ayangweb/BongoCat) | 「青梧键猫」中猫爪与键帽意象的灵感来源（Apache-2.0，未复用其模型或美术资源） |
+| [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme) / [Everforest](https://github.com/sainnhe/everforest) / [Rosé Pine](https://github.com/rose-pine/rose-pine-theme) | 「青梧星港 / 苔原 / 樱雾」的配色思路参考（MIT，未直接复用资源） |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | 生成皮肤 / 托盘图标时使用的字体（SIL OFL-1.1，仅构建期使用） |
 
 ---

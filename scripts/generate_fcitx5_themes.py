@@ -41,6 +41,10 @@ HIGHLIGHT_BG = {
     "qingwu": "#2a4a43",
     "qingwu-liuguang": "#cdeeea",
     "qingwu-zhuying": "#deebc6",
+    "qingwu-keycat": "#ffe7ce",
+    "qingwu-starport": "#26314f",
+    "qingwu-moss": "#3a463c",
+    "qingwu-sakura": "#ffe0e9",
 }
 
 EN_NAMES = {
@@ -52,6 +56,10 @@ EN_NAMES = {
     "qingwu": "Qingwu Ink Jade",
     "qingwu-liuguang": "Qingwu Flowing Light",
     "qingwu-zhuying": "Qingwu Bamboo Shade",
+    "qingwu-keycat": "Qingwu Keycat",
+    "qingwu-starport": "Qingwu Starport",
+    "qingwu-moss": "Qingwu Moss",
+    "qingwu-sakura": "Qingwu Sakura",
 }
 
 

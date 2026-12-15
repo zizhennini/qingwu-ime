@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-**A Chinese pinyin input method for the Linux desktop** — 1.46M-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 8 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
+**A Chinese pinyin input method for the Linux desktop** — 1.46M-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 12 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-dual-framework)
 [![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases/latest)
@@ -14,7 +14,7 @@
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
 - ⌨️ **Large dictionary + real sentence composition**: 1.46M pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
-- 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 8 themes (3 exclusive to Qingwu), mouse selection and paging
+- 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
 
 > Qingwu continues the [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux). Its dictionary and product behavior follow the Windows [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime). See [Acknowledgements](#-acknowledgements) for the full upstream and reference list.
@@ -43,7 +43,7 @@
 - **Horizontal / vertical**: `qingwu-config --set layout horizontal`, or one click in the tray
 - **1–10 candidates per page**: number keys, Space and mouse clicks select; `-` / `=` and `PageUp` / `PageDown` page through results
 - **Raw commit on Enter**: Enter commits the current raw code, useful for rare pinyin or English
-- **Highlighting**: the first candidate, user words and the code each have their own color; 8 themes cover light and dark setups
+- **Highlighting**: the first candidate, user words and the code each have their own color; 12 themes cover light and dark setups
 
 ### 🖥️ Tray and configuration
 
@@ -69,17 +69,21 @@ The demo is a standalone static HTML page (typing animation, candidate window, t
 
 ---
 
-## 🎨 Themes (8)
+## 🎨 Themes (12)
 
-All 8 skins ship in both Fcitx 4 and Fcitx 5 formats. Five are ported from Qingjian (colors, font sizes and margins match the default Qingjian theme in `crates/qingjian-render/themes/qingjian/theme.json` field by field); three are Qingwu originals (gradient cards with a themed top edge).
+All 12 skins ship in both Fcitx 4 and Fcitx 5 formats. Five are ported from Qingjian (colors, font sizes and margins match the default Qingjian theme in `crates/qingjian-render/themes/qingjian/theme.json` field by field); seven are Qingwu originals (gradient cards with a themed top edge; four of them add original keycap/claw, star/skyline, fern and petal artwork).
 
-[![The 8 candidate-window themes and both layouts](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
+[![The 12 candidate-window themes and both layouts](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 | Theme id | Appearance | Origin |
 | --- | --- | --- |
 | `qingwu` | **Qingwu Ink Jade**: ink-teal gradient, jade first candidate (recommended dark theme) | Qingwu |
 | `qingwu-liuguang` | **Qingwu Flowing Light**: pale cyan-to-blue gradient, teal-green accent | Qingwu |
 | `qingwu-zhuying` | **Qingwu Bamboo Shade**: warm white-to-bamboo gradient, bamboo-green accent | Qingwu |
+| `qingwu-keycat` | **Qingwu Keycat**: warm cream, keycap top edge, paw prints and a cat-head logo | Qingwu |
+| `qingwu-starport` | **Qingwu Starport**: deep night blue, neon stars and a city skyline | Qingwu |
+| `qingwu-moss` | **Qingwu Moss**: moss-green dark palette, amber accent and ferns | Qingwu |
+| `qingwu-sakura` | **Qingwu Sakura Mist**: pale pink mist, cherry petals and a rose accent | Qingwu |
 | `qingwu-qingjian` | Qingwu Qingjian Green: pale green background, dark green text | Qingjian |
 | `qingwu-qingjian-light` | Qingwu Qingjian Light: white background, black text | Qingjian |
 | `qingwu-qingjian-dark` | Qingwu Qingjian Dark: black background, white text | Qingjian |
@@ -90,10 +94,11 @@ All 8 skins ship in both Fcitx 4 and Fcitx 5 formats. Five are ported from Qingj
 - **Fcitx 4**: choose it under “Appearance → Skin” in `fcitx-config-gtk3`, or set `[Appearance] SkinName=qingwu` in `~/.config/fcitx/config` and run `fcitx -r`
 - **Follow the desktop light/dark preference**: enable “Follow system light/dark” in the tray's Theme menu, then choose the skins used for “When light” and “When dark” (defaults: `qingwu-zhuying` / `qingwu`). Every 5 seconds the tray reads `org.freedesktop.appearance/color-scheme` from the XDG portal (GNOME and KDE support it; without a portal it falls back to gsettings / GTK settings) and repaints when the desktop switches. If the preference cannot be determined, the current skin is kept. Picking a skin manually turns following off. Following only works while `qingwu-tray` is running; the config keys are `theme_follow_system`, `theme_light` and `theme_dark`.
 
-Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/` (the skin's `input.png` becomes a 9-patch background; `Background/Margin` is the corner inset). Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. To rebuild only the three Qingwu originals:
+Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/` (the skin's `input.png` becomes a 9-patch background; `Background/Margin` is the corner inset). Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. To rebuild only the seven Qingwu originals:
 
 ```bash
-python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying
+python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
+    qingwu-keycat qingwu-starport qingwu-moss qingwu-sakura
 ```
 
 ---
@@ -128,8 +133,8 @@ fcitx5 -r                                                        # use fcitx -r 
 | `/usr/share/fcitx/inputmethod/qingwu.conf` | Fcitx 4 input method registration |
 | `/usr/share/fcitx5/addon/qingwu.conf` | Fcitx 5 addon description (OnDemand) |
 | `/usr/share/fcitx5/inputmethod/qingwu.conf` | Fcitx 5 input method registration (Label=青) |
-| `/usr/share/fcitx5/themes/qingwu*` | Fcitx 5 classic-ui themes ×8 |
-| `/usr/share/fcitx/skin/qingwu*/` | Fcitx 4 classic skins ×8 |
+| `/usr/share/fcitx5/themes/qingwu*` | Fcitx 5 classic-ui themes ×12 |
+| `/usr/share/fcitx/skin/qingwu*/` | Fcitx 4 classic skins ×12 |
 | `/usr/share/qingwu/data/` | Dictionary, syllable table, double-pinyin schemas, factory config |
 | `/usr/bin/qingwu-config` / `qingwu-tray` | Configuration and tray tools |
 
@@ -260,7 +265,7 @@ Fuzzy pinyin     ▸  7 checkboxes
 Chinese punctuation ✓  Full shape ✓  Initials ✓  Sentence ✓  Phrases ✓  Default English ✓
 Edit custom phrases…
 Backup & restore ▸  Export… / Import…
-Themes           ▸  installed skins / themes (Fcitx built-ins + 8 Qingwu skins)
+Themes           ▸  installed skins / themes (Fcitx built-ins + 12 Qingwu skins)
                     ├ Follow system light/dark ☐
                     ├ Use when light ▸
                     └ Use when dark ▸
@@ -431,6 +436,8 @@ Qingwu stands on these open-source projects; thanks to their authors and communi
 | [nlohmann/json](https://github.com/nlohmann/json) | JSON parsing in `src/core/config.cpp` (MIT) |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | Design reference for spacing, corners and highlight hierarchy in the Qingwu originals (MIT, no assets reused) |
 | [Catppuccin](https://github.com/catppuccin/catppuccin) / [Nord](https://github.com/nordtheme/nord) | Color-reference inspiration for dark themes such as “Qingwu Ink Jade” (MIT, no assets reused) |
+| [BongoCat](https://github.com/ayangweb/BongoCat) | Inspiration for the paw-print and keycap motifs in “Qingwu Keycat” (Apache-2.0, no models or artwork reused) |
+| [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme) / [Everforest](https://github.com/sainnhe/everforest) / [Rosé Pine](https://github.com/rose-pine/rose-pine-theme) | Color-reference inspiration for “Qingwu Starport / Moss / Sakura Mist” (MIT, no assets reused) |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | Font used to generate skins / tray icons (SIL OFL-1.1, build time only) |
 
 ---

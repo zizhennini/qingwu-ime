@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 用无头 Firefox 定格 docs/qingwu-ime-linux.html，生成 README 截图。
 # 页面支持 ?capture=1&t=秒数，不依赖真实输入法会话或录屏工具。
-# 输出 1920x1080 WebP（三张合计约 270 KB），需要 Firefox 与 Pillow。
+# 输出 1920x1080 WebP（三张合计约 350 KB），需要 Firefox 与 Pillow。
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
