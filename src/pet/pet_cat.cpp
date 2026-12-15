@@ -24,6 +24,17 @@ constexpr double ViewY = 64.0;
 constexpr double ViewW = 240.0;
 constexpr double ViewH = 240.0;
 
+// KuroCat's built-in look range is deliberately subtle for a desktop mascot.
+// Qingwu amplifies the pointer offset around the head so the eyes, head and
+// body lean follow the mouse in a much more readable way; the physics clamps
+// the final yaw/pitch, so a far-away cursor simply pegs the pose instead of
+// producing an out-of-range rotation.
+constexpr double PointerGain = 2.4;
+// Head/eye centre written back into the cropped viewport: the renderer draws
+// the 360x320 canvas 1:1 and translates it by (-ViewX, -ViewY).
+constexpr double HeadAnchorX = 184.0 - ViewX;
+constexpr double HeadAnchorY = 124.0 - ViewY;
+
 CatSettings g_settings;
 CatPhysics g_physics;
 InputEngine g_engine;
@@ -172,8 +183,8 @@ void qingwu_cat_pointer(double x, double y, double dt) {
     // canvas pixels: the fixed viewport crop is already accounted for by that
     // projection, so adding ViewX/ViewY here would make the cat look below and
     // to the right of the real cursor.
-    const double cx = x;
-    const double cy = y;
+    const double cx = HeadAnchorX + (x - HeadAnchorX) * PointerGain;
+    const double cy = HeadAnchorY + (y - HeadAnchorY) * PointerGain;
     if (!g_havePointer) {
         g_havePointer = true;
         g_pointerX = cx;

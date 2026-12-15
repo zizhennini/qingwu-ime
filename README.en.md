@@ -10,7 +10,7 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.1**](https://github.com/zizhennini/qingwu-ime/releases/latest) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
 - ⌨️ **Large dictionary + real sentence composition**: 1.46M pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
@@ -53,7 +53,7 @@
 
 ### 🐱 Desktop pet
 
-- `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, eyes following the pointer, the matching paw landing on the key that was actually pressed, a tail flick on commit, and a nap after a long pause
+- `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, eyes and head following the pointer with 2.4x amplified motion, the matching paw landing on the key that was actually pressed, a tail flick on commit, and a nap after a long pause
 - The black cat is drawn live by [KuroCat](https://github.com/chanke17/KuroCat)'s MIT Cairo renderer and CatPhysics (attribution in `third_party/kurocat/NOTICE.txt`); the window, dragging, menu and input plumbing are Qingwu's own
 - Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
 - The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
@@ -119,7 +119,7 @@ Download the `.deb` for your distribution from [Releases](https://github.com/ziz
 
 ```bash
 # The file name includes the distribution; replace it with the one you downloaded
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.1_amd64.deb   # resolves dependencies
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.2_amd64.deb   # resolves dependencies
 fcitx5 -r                                                        # use fcitx -r on Fcitx 4
 ```
 
@@ -320,7 +320,7 @@ bash scripts/install-local.sh --build-only  # build only, do not install
 bash scripts/install-local.sh --no-restart  # install without restarting the IME
 ```
 
-The local package version looks like `0.1.1+local.20261215.1123.ac10697`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
+The local package version looks like `0.1.2+local.20261215.1123.ac10697`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
 
 Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the 46 MiB binary dictionary, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
 
@@ -383,8 +383,8 @@ To publish a new version, create and push a tag (the version is the tag without 
 
 ```bash
 # First add the matching ## [x.y.z] section to CHANGELOG.md
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.2-beta
+git push origin v0.1.2-beta
 ```
 
 The Release “What's changed” text comes from the `CHANGELOG.md` section matching the tag version, written for users. If that section is missing, the workflow falls back to listing commits between the two tags.

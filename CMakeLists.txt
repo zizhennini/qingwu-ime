@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(qingwu-ime VERSION 0.1.1 LANGUAGES CXX)
+project(qingwu-ime VERSION 0.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -166,6 +166,10 @@ if(PET_CAT_FOUND)
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
     target_compile_options(qingwu-pet-cat PRIVATE
         -Wall -Wextra -Wno-unused-parameter)
+else()
+    message(WARNING
+        "Cairo/Pango/X11 development files not found; building without the "
+        "desktop-pet renderer (libqingwu-pet-cat.so).")
 endif()
 
 # ---- Fcitx 4 input method addon ----
@@ -333,11 +337,15 @@ if(BUILD_TESTING)
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray")
     set_tests_properties(theme_follow PROPERTIES SKIP_RETURN_CODE 77)
     # Desktop pet: renderer binding, key/pointer events, config and socket.
-    add_test(NAME pet_ui
-        COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/pet_test.py"
-                "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet"
-                "$<TARGET_FILE:qingwu-pet-cat>")
-    set_tests_properties(pet_ui PROPERTIES SKIP_RETURN_CODE 77)
+    # Without the Cairo dev packages there is no library to bind, so skip the
+    # test instead of referencing a missing target.
+    if(TARGET qingwu-pet-cat)
+        add_test(NAME pet_ui
+            COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/pet_test.py"
+                    "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet"
+                    "$<TARGET_FILE:qingwu-pet-cat>")
+        set_tests_properties(pet_ui PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
 
     if(QINGWU_ENABLE_FCITX5 AND TARGET Fcitx5::Module::TestFrontend)
         # End-to-end test of the real fcitx5 addon .so inside an in-process
@@ -429,8 +437,9 @@ install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-config"
 # Works with both fcitx4 and fcitx5 (auto-detected via dbus at startup).
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray"
         DESTINATION "${CMAKE_INSTALL_BINDIR}")
-# Desktop pet: one original cat skin, started at login (and toggleable from the
-# tray). Events come from the fcitx5 addon over a Unix datagram socket.
+# Desktop pet: the single black-cat skin, started at login (and toggleable
+# from the tray). Events come from the Fcitx 4/5 addons over a Unix datagram
+# socket.
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet"
         DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES "${CMAKE_SOURCE_DIR}/third_party/kurocat/NOTICE.txt"

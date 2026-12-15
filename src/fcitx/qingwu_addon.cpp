@@ -17,6 +17,7 @@
 #include <string>
 
 #include "core/engine.h"
+#include "core/pet_notify.h"
 #include "irv_contract.h"
 
 #ifndef QINGWU_DATA_DIR
@@ -28,6 +29,7 @@ namespace {
 struct QingwuAddon {
     FcitxInstance* instance = nullptr;
     qingwu::Engine engine;
+    qingwu::PetNotifier pet;
     bool shift_down = false;
     bool shift_used = false;
     std::string sub_mode;
@@ -106,6 +108,7 @@ qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english) {
 }
 
 INPUT_RETURN_VALUE write_commit(QingwuAddon* addon, const std::string& text) {
+    if (!text.empty()) addon->pet.commit();
     FcitxInputState* input = FcitxInstanceGetInputState(addon->instance);
     char* output = FcitxInputStateGetOutputString(input);
     std::strncpy(output, text.c_str(), MAX_USER_INPUT - 1);
@@ -120,6 +123,7 @@ INPUT_RETURN_VALUE write_commit(QingwuAddon* addon, const std::string& text) {
 
 // English-mode ASCII: commit the character but do not touch the input window.
 INPUT_RETURN_VALUE write_plain_commit(QingwuAddon* addon, const std::string& text) {
+    if (!text.empty()) addon->pet.commit();
     FcitxInputState* input = FcitxInstanceGetInputState(addon->instance);
     char* output = FcitxInputStateGetOutputString(input);
     std::strncpy(output, text.c_str(), MAX_USER_INPUT - 1);
@@ -181,6 +185,9 @@ static void* QingwuCreate(FcitxInstance* instance) {
         qingwu::Key key = make_key(sym, state, addon->engine.english());
         key.caps_lock = (state & FcitxKeyState_CapsLock) != 0;
         const auto result = addon->engine.process(key);
+        if (result.consumed || !result.commit.empty()) {
+            addon->pet.key(static_cast<unsigned int>(sym));
+        }
         if (!result.commit.empty()) {
             if (addon->engine.english()) {
                 return write_plain_commit(addon, result.commit);

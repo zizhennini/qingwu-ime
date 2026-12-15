@@ -62,7 +62,9 @@ jobs:
             -o Dpkg::Options::=--force-confdef \
             -o Dpkg::Options::=--force-confold \
             build-essential cmake dpkg-dev pkg-config python3 \
-            extra-cmake-modules
+            extra-cmake-modules \
+            libcairo2-dev libpango1.0-dev libx11-dev libxi-dev \
+            python3-cairo python3-gi gir1.2-gtk-3.0
 
           # Ubuntu 20.04 provides Fcitx 4 only. Newer releases provide Fcitx 5,
           # whose packages conflict with fcitx-bin from fcitx-libs-dev.
@@ -171,7 +173,11 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          extra=()
+          case "$REF_NAME" in
+            *-beta*|*-rc*) extra+=(--prerelease) ;;
+          esac
           gh release create "$REF_NAME" release-assets/*.deb \
             --title "青梧输入法 Linux v${VERSION}" \
             --notes-file release-notes.md \
-            --verify-tag
+            --verify-tag "${extra[@]}"
