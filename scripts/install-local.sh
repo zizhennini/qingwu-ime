@@ -96,8 +96,21 @@ if [ -x /usr/bin/qingwu-tray ] &&
         >/tmp/qingwu-tray.log 2>&1 < /dev/null &
 fi
 
+# Only restart the pet when it was already visible; installing an update must
+# not pop a cat onto the desktop for users who turned it off.
+if pgrep -f '^/usr/bin/python3 /usr/bin/qingwu-pet$' >/dev/null 2>&1; then
+    echo "==> 重启 qingwu-pet"
+    pkill -f '^/usr/bin/python3 /usr/bin/qingwu-pet$' 2>/dev/null || true
+    sleep 1
+    nohup setsid /usr/bin/python3 /usr/bin/qingwu-pet \
+        >/tmp/qingwu-pet.log 2>&1 < /dev/null &
+fi
+
 sleep 1
 if [ -x /usr/bin/qingwu-tray ]; then
     echo "==> 当前状态"
     /usr/bin/python3 /usr/bin/qingwu-tray --check 2>/dev/null | sed -n '1,6p' || true
+fi
+if [ -x /usr/bin/qingwu-pet ]; then
+    /usr/bin/python3 /usr/bin/qingwu-pet --check 2>/dev/null | sed -n '1,3p' || true
 fi

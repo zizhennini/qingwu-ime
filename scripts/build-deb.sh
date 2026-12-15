@@ -33,6 +33,7 @@ esac
 
 chmod +x "$ROOT/packaging/postinst" "$ROOT/packaging/postrm" \
          "$ROOT/scripts/qingwu-config" "$ROOT/scripts/qingwu-tray" \
+         "$ROOT/scripts/qingwu-pet" \
          "$ROOT/scripts/fetch-sdk.sh" "$ROOT/scripts/generate_fcitx5_themes.py"
 
 # CI installs the distro SDK packages system-wide, so nothing to download.

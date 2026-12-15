@@ -1,0 +1,684 @@
+#!/usr/bin/python3
+# 青梧桌宠「梧小喵」：随青梧输入法打字做出反应的小猫。
+#
+# 内置两个形象，右键「形象」可切换：
+#   kurocat     黑猫＋小键盘（帧由 KuroCat 的 Cairo 渲染器离线生成，MIT）
+#   wuxiaomiao  叶耳猫（脚本自绘）
+#
+# 窗口使用 XWayland 的 override-redirect 顶层（其余桌面为 Wayland 时，普通
+# 客户端无法自行定位；候选窗本身就是同一机制），因此透明、置顶、拖动在
+# GNOME Wayland 与 X11 会话下都可用。
+#
+# 输入联动：青梧 fcitx5 插件把每个被处理的按键与每次上屏写成 Unix 数据报，
+# 桌宠在 $XDG_RUNTIME_DIR/qingwu/pet.sock 接收。桌宠未运行时插件只多一次
+# 失败即忽略的 sendto。
+#
+# 用法：qingwu-pet [--check | --quit]
+import fcntl
+import json
+import logging
+import os
+import signal
+import socket
+import sys
+import time
+from collections import deque
+from pathlib import Path
+
+# The pet is an X11 client on purpose: GNOME Wayland gives no way for a normal
+# window to place itself, while XWayland override-redirect windows can. Set
+# before Gtk is imported; users can still override with GDK_BACKEND=wayland
+# (the pet then simply loses free positioning).
+os.environ.setdefault("GDK_BACKEND", "x11")
+
+import gi  # noqa: E402
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+
+HOME = Path.home()
+CONFIG = HOME / ".config/qingwu/pet.json"
+DEFAULT_SCALE = 1.0
+SCALES = (0.75, 1.0, 1.25)
+SKINS = (
+    ("kurocat", "黑猫"),
+    ("wuxiaomiao", "叶耳猫"),
+)
+DEFAULT_SKIN = SKINS[0][0]
+MARGIN_X = 28
+MARGIN_Y = 22
+
+TYPE_HOLD = 1.2
+COMMIT_HOLD = 0.7
+HAPPY_HOLD = 1.6
+SLEEP_AFTER = 180.0
+FAST_WINDOW = 1.0
+FAST_KEYS = 6
+
+LOG = logging.getLogger("qingwu-pet")
+
+
+def frames_dir(skin=None):
+    """Return the directory holding one skin's meta.json and PNG frames."""
+    override = os.environ.get("QINGWU_PET_DATA")
+    if override:
+        return Path(override)
+    skin = skin or DEFAULT_SKIN
+    roots = (
+        Path("/usr/share/qingwu/pet"),
+        Path(__file__).resolve().parent.parent / "data" / "pet",
+    )
+    for root in roots:
+        candidate = root / skin
+        if (candidate / "meta.json").is_file():
+            return candidate
+    # A config from a newer build may name a skin this install does not ship.
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for candidate in sorted(root.iterdir()):
+            if (candidate / "meta.json").is_file():
+                LOG.warning("形象 %s 不可用，改用 %s", skin, candidate.name)
+                return candidate
+    raise SystemExit("找不到桌宠素材：/usr/share/qingwu/pet")
+
+
+def socket_path():
+    override = os.environ.get("QINGWU_PET_SOCKET")
+    if override:
+        return Path(override)
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        return None
+    return Path(runtime) / "qingwu" / "pet.sock"
+
+
+def load_config(path=CONFIG):
+    data = {"x": None, "y": None, "scale": DEFAULT_SCALE,
+            "skin": DEFAULT_SKIN}
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return data
+    if isinstance(raw, dict):
+        if isinstance(raw.get("x"), int) and isinstance(raw.get("y"), int):
+            data["x"], data["y"] = raw["x"], raw["y"]
+        scale = raw.get("scale")
+        if isinstance(scale, (int, float)) and scale in SCALES:
+            data["scale"] = float(scale)
+        skin = raw.get("skin")
+        if isinstance(skin, str) and skin:
+            data["skin"] = skin
+    return data
+
+
+def save_config(data, path=CONFIG):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                   encoding="utf-8")
+    os.replace(tmp, path)
+
+
+class PetState:
+    """Pure state machine, no GTK: testable with an injected clock."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self.started = clock()
+        self.last_key = None
+        self.last_commit = None
+        self.happy_until = 0.0
+        self.key_times = deque(maxlen=16)
+
+    def _now(self, now):
+        return self._clock() if now is None else now
+
+    def on_key(self, now=None):
+        now = self._now(now)
+        self.last_key = now
+        self.key_times.append(now)
+
+    def on_commit(self, now=None):
+        self.last_commit = self._now(now)
+
+    def on_pet(self, now=None):
+        self.happy_until = self._now(now) + HAPPY_HOLD
+
+    def fast(self, now=None):
+        now = self._now(now)
+        recent = [t for t in self.key_times if now - t <= FAST_WINDOW]
+        return len(recent) >= FAST_KEYS
+
+    def update(self, now=None):
+        now = self._now(now)
+        if now < self.happy_until:
+            return "happy"
+        if (self.last_commit is not None
+                and now - self.last_commit < COMMIT_HOLD):
+            return "commit"
+        if (self.last_key is not None
+                and now - self.last_key < TYPE_HOLD):
+            return "type"
+        last_activity = max(self.started, self.last_key or 0.0,
+                            self.last_commit or 0.0)
+        if now - last_activity >= SLEEP_AFTER:
+            return "sleep"
+        return "idle"
+
+
+class Animator:
+    def __init__(self, state, meta):
+        self.state = state
+        self.meta = meta
+        self.name = None
+        self.since = 0.0
+
+    def current(self, now=None):
+        now = time.monotonic() if now is None else now
+        name = self.state.update(now)
+        if name != self.name:
+            self.name = name
+            self.since = now
+        durations = dict(self.meta["frame_ms"])
+        if name == "type" and self.state.fast(now):
+            durations["type"] = 65
+        frames = self.meta["frames"][name]
+        index = int((now - self.since) * 1000 / durations[name]) % frames
+        return name, index
+
+
+class PetSocket:
+    """Binds the datagram socket and dispatches key/commit lines."""
+
+    def __init__(self, on_key, on_commit, on_quit):
+        self.path = socket_path()
+        self.sock = None
+        self._lock = None
+        self._watch = None
+        self._dispatching = False
+        self.on_key = on_key
+        self.on_commit = on_commit
+        self.on_quit = on_quit
+
+    def start(self):
+        if self.path is None:
+            LOG.warning("未设置 XDG_RUNTIME_DIR，桌宠不会接收输入事件")
+            return False
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self.path.parent / "pet.lock"
+        self._lock = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            LOG.error("另一个 qingwu-pet 已在运行")
+            return False
+        try:
+            self.path.unlink()
+        except FileNotFoundError:
+            pass
+        self.sock = socket.socket(
+            socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC)
+        self.sock.bind(str(self.path))
+        os.chmod(self.path, 0o600)
+        self.sock.setblocking(False)
+        self._watch = GLib.io_add_watch(
+            self.sock.fileno(), GLib.IO_IN, self._readable)
+        return True
+
+    def _readable(self, fd, condition):
+        sock = self.sock
+        if sock is None:
+            return False
+        self._dispatching = True
+        try:
+            while self.sock is sock:
+                data = sock.recv(512)
+                if not data:
+                    break
+                for line in data.decode("utf-8", "replace").splitlines():
+                    if line == "key":
+                        self.on_key()
+                    elif line == "commit":
+                        self.on_commit()
+                    elif line == "quit":
+                        # on_quit() closes the socket and removes this watch.
+                        self.on_quit()
+                        return False
+        except BlockingIOError:
+            pass
+        except OSError as error:
+            if self.sock is not None:
+                LOG.warning("读取桌宠事件失败：%s", error)
+        finally:
+            self._dispatching = False
+        return self.sock is sock
+
+    def stop(self):
+        # Returning False from the watch callback already destroys it; only
+        # remove it here when stopping from somewhere else.
+        if self._watch is not None and not self._dispatching:
+            try:
+                GLib.source_remove(self._watch)
+            except Exception:  # pragma: no cover - already destroyed
+                pass
+        self._watch = None
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+        if self.path is not None:
+            try:
+                self.path.unlink()
+            except FileNotFoundError:
+                pass
+        if self._lock is not None:
+            os.close(self._lock)
+            self._lock = None
+
+
+class PetWindow(Gtk.Window):
+    def __init__(self, pet):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        self.pet = pet
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.set_accept_focus(False)
+        self.set_focus_on_map(False)
+        self.set_title("qingwu-pet")
+
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual is not None:
+            self.set_visual(visual)
+        self.set_app_paintable(True)
+
+        self.area = Gtk.DrawingArea()
+        self.area.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.BUTTON_RELEASE_MASK
+            | Gdk.EventMask.POINTER_MOTION_MASK
+            | Gdk.EventMask.ENTER_NOTIFY_MASK)
+        self.area.connect("draw", self.on_draw)
+        self.area.connect("button-press-event", self.on_press)
+        self.area.connect("button-release-event", self.on_release)
+        self.area.connect("motion-notify-event", self.on_motion)
+        self.add(self.area)
+
+        self.scale = pet.config["scale"]
+        self.surfaces = {}
+        self.regions = {}
+        self.frame = ("idle", 0)
+        self.drag_origin = None
+        self.drag_window = None
+        self.dragged = False
+        self.building_menu = True
+        self.menu = self.build_menu()
+        self.building_menu = False
+
+        self.apply_scale(save=False)
+        self.place()
+        self.show_all()
+        self.set_input_region(self.frame)
+
+    def frame_size(self):
+        canvas = self.pet.meta["canvas"]
+        return max(24, int(round(canvas * self.scale)))
+
+    def scaled_pixbuf(self, name, index):
+        key = (name, index)
+        if key not in self.surfaces:
+            path = self.pet.frames_dir / ("%s_%02d.png" % (name, index))
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(path))
+            size = self.frame_size()
+            self.surfaces[key] = pixbuf.scale_simple(
+                size, size, GdkPixbuf.InterpType.BILINEAR)
+        return self.surfaces[key]
+
+    def surface_region(self, pixbuf):
+        surface = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 0, None)
+        return Gdk.cairo_region_create_from_surface(surface)
+
+    def set_input_region(self, frame):
+        try:
+            region = self.regions.get(frame)
+            if region is None:
+                region = self.surface_region(
+                    self.scaled_pixbuf(frame[0], frame[1]))
+                self.regions[frame] = region
+            self.input_shape_combine_region(region)
+        except Exception as error:  # pragma: no cover - shape is cosmetic
+            LOG.debug("设置输入区域失败：%s", error)
+
+    def on_draw(self, widget, cr):
+        cr.set_operator(1)  # CAIRO_OPERATOR_SOURCE
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(2)  # CAIRO_OPERATOR_OVER
+        Gdk.cairo_set_source_pixbuf(cr, self.scaled_pixbuf(*self.frame), 0, 0)
+        cr.paint()
+        return False
+
+    def apply_scale(self, save=True):
+        size = self.frame_size()
+        self.set_default_size(size, size)
+        self.resize(size, size)
+        self.area.set_size_request(size, size)
+        self.surfaces.clear()
+        self.regions.clear()
+        if save:
+            self.pet.config["scale"] = self.scale
+            save_config(self.pet.config)
+        self.queue_draw()
+
+    def clamp_position(self, x, y):
+        size = self.frame_size()
+        display = Gdk.Display.get_default()
+        monitor = display.get_monitor_at_point(x, y)
+        if monitor is None:
+            monitor = display.get_primary_monitor()
+        area = monitor.get_workarea()
+        x = min(max(x, area.x), area.x + max(0, area.width - size))
+        y = min(max(y, area.y), area.y + max(0, area.height - size))
+        return x, y
+
+    def place(self):
+        config = self.pet.config
+        size = self.frame_size()
+        if config["x"] is not None and config["y"] is not None:
+            x, y = self.clamp_position(config["x"], config["y"])
+        else:
+            display = Gdk.Display.get_default()
+            area = display.get_primary_monitor().get_workarea()
+            x = area.x + area.width - size - MARGIN_X
+            y = area.y + area.height - size - MARGIN_Y
+            x, y = self.clamp_position(x, y)
+        config["x"], config["y"] = x, y
+        self.move(x, y)
+        save_config(config)
+
+    def on_press(self, widget, event):
+        if event.button == 3:
+            self.menu.popup_at_pointer(event)
+            return True
+        if event.button != 1:
+            return False
+        self.drag_origin = (event.x_root, event.y_root)
+        self.drag_window = self.get_position()
+        self.dragged = False
+        return True
+
+    def on_motion(self, widget, event):
+        if self.drag_origin is None:
+            return False
+        dx = event.x_root - self.drag_origin[0]
+        dy = event.y_root - self.drag_origin[1]
+        if abs(dx) + abs(dy) > 3:
+            self.dragged = True
+        self.move(int(self.drag_window[0] + dx),
+                  int(self.drag_window[1] + dy))
+        return True
+
+    def on_release(self, widget, event):
+        if event.button != 1 or self.drag_origin is None:
+            return False
+        self.drag_origin = None
+        if self.dragged:
+            x, y = self.clamp_position(*self.get_position())
+            self.move(x, y)
+            self.pet.config["x"], self.pet.config["y"] = x, y
+            save_config(self.pet.config)
+        else:
+            self.pet.state.on_pet()
+        return True
+
+    def build_menu(self):
+        menu = Gtk.Menu()
+        pet_item = Gtk.MenuItem(label="摸摸头")
+        pet_item.connect("activate", lambda *_: self.pet.state.on_pet())
+        menu.append(pet_item)
+
+        skin_item = Gtk.MenuItem(label="形象")
+        skin_menu = Gtk.Menu()
+        group = None
+        shipped = {entry.name for entry in self.pet.skins_dir()}
+        for skin, label in SKINS:
+            if shipped and skin not in shipped:
+                continue
+            if group is None:
+                item = Gtk.RadioMenuItem(label=label)
+                group = item
+            else:
+                item = Gtk.RadioMenuItem.new_with_label_from_widget(
+                    group, label)
+            item.set_active(skin == self.pet.skin)
+            item.connect("toggled", self.on_skin_toggled, skin)
+            skin_menu.append(item)
+        skin_item.set_submenu(skin_menu)
+        menu.append(skin_item)
+
+        size_item = Gtk.MenuItem(label="大小")
+        size_menu = Gtk.Menu()
+        group = None
+        for label, scale in (("小 75%", 0.75), ("中 100%", 1.0),
+                             ("大 125%", 1.25)):
+            if group is None:
+                item = Gtk.RadioMenuItem(label=label)
+                group = item
+            else:
+                item = Gtk.RadioMenuItem.new_with_label_from_widget(
+                    group, label)
+            item.set_active(abs(scale - self.scale) < 0.01)
+            item.connect("toggled", self.on_scale_toggled, scale)
+            size_menu.append(item)
+        size_item.set_submenu(size_menu)
+        menu.append(size_item)
+
+        self.pause_item = Gtk.CheckMenuItem(label="暂停动画")
+        self.pause_item.connect("toggled", self.on_pause_toggled)
+        menu.append(self.pause_item)
+
+        menu.append(Gtk.SeparatorMenuItem())
+        quit_item = Gtk.MenuItem(label="退出桌宠")
+        quit_item.connect("activate", lambda *_: self.pet.quit())
+        menu.append(quit_item)
+        for child in menu.get_children():
+            child.show_all()
+        return menu
+
+    def on_scale_toggled(self, item, scale):
+        if self.building_menu:
+            return
+        if not item.get_active() or abs(scale - self.scale) < 0.01:
+            return
+        LOG.info("切换桌宠大小：%s", scale)
+        self.scale = scale
+        self.apply_scale()
+        if self.get_realized():
+            x, y = self.clamp_position(*self.get_position())
+            self.move(x, y)
+            self.pet.config["x"], self.pet.config["y"] = x, y
+        save_config(self.pet.config)
+        self.set_input_region(self.frame)
+
+    def on_pause_toggled(self, item):
+        self.pet.paused = item.get_active()
+
+    def on_skin_toggled(self, item, skin):
+        if self.building_menu:
+            return
+        if not item.get_active() or skin == self.pet.skin:
+            return
+        LOG.info("切换桌宠形象：%s", skin)
+        self.pet.set_skin(skin)
+        self.surfaces.clear()
+        self.regions.clear()
+        self.frame = ("idle", 0)
+        self.apply_scale()
+        self.set_input_region(self.frame)
+        self.queue_draw()
+
+    def set_frame(self, frame):
+        if frame == self.frame:
+            return
+        self.frame = frame
+        self.set_input_region(frame)
+        self.queue_draw()
+
+
+class PetApp:
+    def __init__(self):
+        self.config = load_config()
+        self.state = PetState()
+        self.frames_dir = None
+        self.meta = None
+        self.animator = None
+        self.skin = None
+        self.load_skin(self.config["skin"])
+        self.paused = False
+        self.window = None
+        self.socket = PetSocket(self.state.on_key, self.state.on_commit,
+                                self.quit)
+        self.quitting = False
+
+    def load_skin(self, skin):
+        directory = frames_dir(skin)
+        meta = json.loads(
+            (directory / "meta.json").read_text(encoding="utf-8"))
+        self.skin = directory.name
+        self.frames_dir = directory
+        self.meta = meta
+        self.animator = Animator(self.state, self.meta)
+        if self.config.get("skin") != self.skin:
+            self.config["skin"] = self.skin
+            save_config(self.config)
+
+    def set_skin(self, skin):
+        self.load_skin(skin)
+        if self.window is not None:
+            x, y = self.window.clamp_position(*self.window.get_position())
+            if (x, y) != self.window.get_position():
+                self.window.move(x, y)
+                self.config["x"], self.config["y"] = x, y
+                save_config(self.config)
+
+    def skins_dir(self):
+        roots = (
+            Path("/usr/share/qingwu/pet"),
+            Path(__file__).resolve().parent.parent / "data" / "pet",
+        )
+        for root in roots:
+            if root.is_dir():
+                return sorted(path for path in root.iterdir()
+                              if (path / "meta.json").is_file())
+        return []
+
+    def run(self):
+        if not self.socket.start():
+            return 1
+        self.window = PetWindow(self)
+        self.window.connect("destroy", lambda *_: self.quit())
+        GLib.timeout_add(40, self.tick)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, self.quit)
+        Gtk.main()
+        return 0
+
+    def tick(self):
+        if self.paused:
+            return True
+        name, index = self.animator.current()
+        self.window.set_frame((name, index))
+        return True
+
+    def quit(self, *args):
+        if self.quitting:
+            return False
+        self.quitting = True
+        self.socket.stop()
+        if self.window is not None:
+            window, self.window = self.window, None
+            window.destroy()
+        Gtk.main_quit()
+        return False
+
+
+def describe():
+    """--check: enough state to debug an install without opening a window."""
+    config = load_config()
+    directory = frames_dir(config["skin"])
+    meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
+    path = socket_path()
+    running = False
+    if path is not None:
+        lock_path = path.parent / "pet.lock"
+        try:
+            lock = os.open(lock_path, os.O_RDONLY)
+        except OSError:
+            lock = None
+        if lock is not None:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            except BlockingIOError:
+                running = True
+            finally:
+                os.close(lock)
+    print("pet=%s skin=%s frames=%s" % (meta["name"], directory.name, directory))
+    print("socket=%s running=%s" % (path, running))
+    print("config=%s" % json.dumps(config, ensure_ascii=False))
+    print("frames=%s" % json.dumps(meta["frames"], ensure_ascii=False))
+    print("display=%s gtk=%s" % (
+        Gdk.Display.get_default() is not None,
+        "%d.%d" % (Gtk.get_major_version(), Gtk.get_minor_version())))
+    return 0
+
+
+def main():
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    args = sys.argv[1:]
+    if args == ["--check"]:
+        return describe()
+    if args in (["--help"], ["-h"]):
+        print("用法：qingwu-pet [--check | --quit]")
+        return 0
+    if args == ["--quit"]:
+        path = socket_path()
+        if path is None:
+            return 1
+        lock_path = path.parent / "pet.lock"
+        try:
+            lock = os.open(lock_path, os.O_RDONLY)
+        except OSError:
+            print("桌宠未在运行")
+            return 1
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            print("桌宠未在运行")
+            return 1
+        except BlockingIOError:
+            pass
+        finally:
+            os.close(lock)
+        # The pet owns the lock; ask it to leave through the socket protocol.
+        sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        try:
+            sender.sendto(b"quit", str(path))
+        finally:
+            sender.close()
+        return 0
+    if args:
+        print("未知参数：%s" % " ".join(args), file=sys.stderr)
+        return 2
+    return PetApp().run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

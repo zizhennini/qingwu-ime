@@ -85,6 +85,10 @@ Fcitx5 下轻按 Shift（全局 AltTriggerKeys）或 Ctrl+Space 可切换中英�
     qingwu-tray --setup         # 可选：禁用框架自带托盘与搜狗 dbusmenu 插件
     qingwu-tray --undo-setup    # 恢复
 
+桌面桌宠：登录后自动出现（托盘「桌宠」可随时开关）：
+    qingwu-pet --check          # 无界面检查 socket / 素材 / 配置
+    qingwu-pet --quit           # 关闭本次会话的桌宠
+
 数据目录： /usr/share/qingwu/data，用户词库： ~/.local/share/qingwu/user.tsv
 EOF
 fi

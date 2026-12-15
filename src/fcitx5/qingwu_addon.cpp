@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "core/engine.h"
+#include "core/pet_notify.h"
 
 #ifndef QINGWU_DATA_DIR
 #define QINGWU_DATA_DIR "/usr/share/qingwu/data"
@@ -217,6 +218,9 @@ private:
 
     Instance* instance_;
     qingwu::Engine engine_;
+    // Optional desktop pet (qingwu-pet): one datagram per key/commit, ignored
+    // when the pet is not running.
+    qingwu::PetNotifier pet_;
     int inotify_fd_ = -1;
     int config_watch_ = -1;
     std::unique_ptr<EventSourceIO> monitor_source_;
@@ -330,6 +334,7 @@ void QingwuAddon::selectCandidate(InputContext* inputContext,
     const std::string text = engine_.select_visible(index);
     if (text.empty()) return;
     inputContext->commitString(text);
+    pet_.commit();
     // A partial selection leaves the rest of the spelling in the engine, so
     // the panel must be rebuilt instead of just cleared.
     updateUI(inputContext);
@@ -401,7 +406,13 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
     key.caps_lock = event.rawKey().states().test(KeyState::CapsLock);
     const auto result = engine_.process(key);
 
+    // The desktop pet reacts to keys Qingwu actually consumes, so it stays
+    // quiet for other input methods and for unhandled shortcuts.
+    if (result.consumed || !result.commit.empty()) {
+        pet_.key();
+    }
     if (!result.commit.empty()) {
+        pet_.commit();
         inputContext->commitString(result.commit);
         // A partial selection (e.g. picking a single character) leaves the rest
         // of the spelling in the engine, so rebuild the panel instead of just

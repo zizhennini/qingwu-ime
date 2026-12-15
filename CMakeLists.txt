@@ -125,6 +125,7 @@ add_library(qingwu-core STATIC
     src/core/dictionary.cpp
     src/core/pinyin.cpp
     src/core/engine.cpp
+    src/core/pet_notify.cpp
 )
 set_target_properties(qingwu-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(qingwu-core PUBLIC
@@ -142,6 +143,10 @@ add_dependencies(qingwu-query qingwu-dictionaries)
 add_executable(qingwu-engine-test tools/engine_test.cpp)
 target_link_libraries(qingwu-engine-test PRIVATE qingwu-core)
 add_dependencies(qingwu-engine-test qingwu-dictionaries qingwu-schemas)
+
+# Desktop-pet event channel: datagram delivery and graceful no-op behavior.
+add_executable(qingwu-pet-notify-test tools/pet_notify_test.cpp)
+target_link_libraries(qingwu-pet-notify-test PRIVATE qingwu-core)
 
 # ---- Fcitx 4 input method addon ----
 if(QINGWU_ENABLE_FCITX4)
@@ -299,12 +304,19 @@ if(BUILD_TESTING)
     add_test(NAME config_backup
         COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/backup_test.py"
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-config")
+    # Desktop-pet event channel (datagram delivery, no-op without a pet).
+    add_test(NAME pet_notify COMMAND qingwu-pet-notify-test)
     # Tray light/dark following: pure selection logic, no display server.
     # Skipped (77) where Gtk/AppIndicator typelibs are unavailable.
     add_test(NAME theme_follow
         COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/theme_follow_test.py"
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray")
     set_tests_properties(theme_follow PROPERTIES SKIP_RETURN_CODE 77)
+    # Desktop pet: state machine, animation clock, config, frame assets.
+    add_test(NAME pet_ui
+        COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/pet_test.py"
+                "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet")
+    set_tests_properties(pet_ui PROPERTIES SKIP_RETURN_CODE 77)
 
     if(QINGWU_ENABLE_FCITX5 AND TARGET Fcitx5::Module::TestFrontend)
         # End-to-end test of the real fcitx5 addon .so inside an in-process
@@ -391,12 +403,19 @@ if(QINGWU_ENABLE_FCITX4)
             DESTINATION "${CMAKE_INSTALL_DATADIR}/fcitx/skin")
 endif()
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-config"
-        DESTINATION "${CMAKE_INSTALL_BINDIR}")
-# Tray settings daemon (AppIndicator): icon shows only while qingwu is the
+        DESTINATION "${CMAKE_INSTALL_BINDIR}")# Tray settings daemon (AppIndicator): icon shows only while qingwu is the
 # active input method; the menu exposes every config key plus skin switching.
 # Works with both fcitx4 and fcitx5 (auto-detected via dbus at startup).
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray"
         DESTINATION "${CMAKE_INSTALL_BINDIR}")
+# Desktop pet: one original cat skin, started at login (and toggleable from the
+# tray). Events come from the fcitx5 addon over a Unix datagram socket.
+install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet"
+        DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/data/pet/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/pet")
+install(FILES "${CMAKE_SOURCE_DIR}/data/qingwu-pet.desktop"
+        DESTINATION "/etc/xdg/autostart")
 install(FILES "${CMAKE_SOURCE_DIR}/data/qingwu-tray.desktop"
         DESTINATION "/etc/xdg/autostart")
 install(FILES "${CMAKE_SOURCE_DIR}/data/icons/qingwu-tray-cn.png"

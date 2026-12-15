@@ -51,6 +51,14 @@
 - The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English and themes
 - It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
 
+### 🐱 Desktop pet
+
+- `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, alternating paw taps while typing, a tail flick on commit, and a nap after a long pause
+- Two built-in looks: the default black cat (frames rendered offline with [KuroCat](https://github.com/chanke17/KuroCat)'s MIT renderer, attribution in `data/pet/kurocat/NOTICE.txt`) and a leaf-eared cat; switch them from the right-click「形象」menu
+- Drag to move, click to pet it; the right-click menu also offers 75% / 100% / 125% sizes, skin switching, pause and quit
+- The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
+- On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; X11 sessions are fully native
+
 > ℹ️ **Not ported** (Windows-only or dependent on closed components): the Laya context recommendation model, offline translation, voice input, taskbar menu, auto-update, backup/migration GUI and IMM compatibility layer.
 
 ---

@@ -405,3 +405,40 @@ coexist with the skins installed by the upstream qingjian-fcitx4 package
 scripts/generate_skin.py, which keeps the upstream GPL-3.0-or-later license
 for that file (see its header); 知意输入法 as a whole is distributed under
 GPL-3.0-only (LICENSE).
+
+
+KuroCat
+-------
+
+Upstream: https://github.com/chanke17/KuroCat
+License: MIT
+
+Copyright (c) 2026 chanke17
+
+The desktop pet's optional "梧小喵·黑猫" skin (data/pet/kurocat/) is rendered
+offline from KuroCat's programmatic Cairo cat renderer and CatPhysics pose
+code. No KuroCat third-party/trademarked skins are included, and none of its
+evdev/XInput2 input capture is used: Qingwu feeds the pet through its own
+fcitx5 addon and Unix datagram socket. The generated PNG frames are derivative
+artwork of that MIT-licensed renderer; the license text is reproduced in
+data/pet/kurocat/NOTICE.txt.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

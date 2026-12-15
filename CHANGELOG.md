@@ -6,10 +6,24 @@
 
 ## [未发布]
 
-新增四套带原创图形的青梧专属主题，主题总数从 8 套增加到 12 套。
+新增四套带原创图形的青梧专属主题（总数 8 → 12 套），以及第一版桌面桌宠
+「梧小喵」。
 
 ### 新增
 
+- **桌面桌宠「梧小喵」**（`qingwu-pet`）：登录后在桌面右下角显示一只小猫，
+  只在青梧输入法里打字时反应——待机呼吸眨眼、打字左右爪交替敲击、上屏甩尾、
+  长空闲趴下睡觉。支持拖动换位置、单击摸头、右键调大小（75% / 100% / 125%）
+  与切换形象、暂停动画或退出；托盘新增「桌宠」开关。窗口经 XWayland
+  override-redirect 定位，透明、置顶，在 GNOME Wayland 与 X11 会话下均可用；
+  位置与大小保存在 `~/.config/qingwu/pet.json`。
+- 内置两个形象：默认「黑猫」的动画帧由 MIT 授权的
+  [KuroCat](https://github.com/chanke17/KuroCat) Cairo 渲染器离线生成
+  （未使用其按键监听或第三方皮肤，署名见 `data/pet/kurocat/NOTICE.txt` 与
+  `vendor/licenses/THIRD_PARTY_NOTICES.txt`），另保留脚本自绘的「叶耳猫」。
+- 插件新增桌宠事件通道：每个被处理的按键与每次上屏通过 Unix 数据报发往
+  `$XDG_RUNTIME_DIR/qingwu/pet.sock`，桌宠未运行时只多一次失败即忽略的
+  `sendto`，不影响输入延迟。
 - **青梧键猫**（`qingwu-keycat`）：奶油暖底、键帽顶栏、猫爪印与猫头 logo，
   向 BongoCat 的「猫在打字」概念致意；图形全部由 Pillow 原创绘制。
 - **青梧星港**（`qingwu-starport`）：深蓝夜空、霓虹星点与城市天际线，

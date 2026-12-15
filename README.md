@@ -51,6 +51,14 @@
 - 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文与皮肤
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
+### 🐱 桌面桌宠
+
+- 登录后 `qingwu-pet` 在桌面右下角显示「梧小喵」，**只在青梧输入法里打字时反应**：待机呼吸眨眼、打字左右爪交替敲击、上屏甩尾、长空闲趴下睡觉
+- 内置两个形象：默认的「黑猫」（帧由 [KuroCat](https://github.com/chanke17/KuroCat) 的 MIT 渲染器离线生成，署名见 `data/pet/kurocat/NOTICE.txt`）与「叶耳猫」；右键「形象」随时切换
+- 按住拖动换位置，单击摸头；右键菜单可调大小（75% / 100% / 125%）、切换形象、暂停动画、退出
+- 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
+- GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；X11 会话完全原生
+
 > ℹ️ **未移植**（Windows 版特有或依赖未公开组件）：Laya 上文推荐模型、离线翻译、语音输入、任务栏菜单、自动更新、备份迁移 GUI、IMM 兼容层。
 
 ---
@@ -341,6 +349,8 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、自定义短语与中英切换 |
 | `dictionary_*` / `shuangpin_*` | 词典索引、组句、简拼、小鹤方案加载与部分选词 |
 | `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随键） |
+| `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
+| `pet_ui` | 桌宠状态机（待机 / 打字 / 上屏 / 摸头 / 睡觉）、动画帧时钟、配置与素材；缺 Gtk 时跳过 |
 | `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑；缺 Gtk / AppIndicator 时跳过 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
 | `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、Caps Lock、配置热加载（inotify 与 `reloadConfig` 两路径）、`Ctrl+Space` 去激活 / 再激活 |

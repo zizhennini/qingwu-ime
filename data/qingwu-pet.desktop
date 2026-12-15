@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=青梧桌宠
+Comment=青梧输入法的桌面猫：打字时敲爪子，上屏时甩尾巴
+Exec=/usr/bin/python3 /usr/bin/qingwu-pet
+Icon=/usr/share/qingwu/icons/qingwu-tray-cn.png
+Terminal=false
+Type=Application
+Categories=Utility;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=3
