@@ -10,7 +10,7 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.1.0**](https://github.com/zizhennini/qingwu-ime/releases/latest) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.1.1**](https://github.com/zizhennini/qingwu-ime/releases/latest) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
 - ⌨️ **大词库 + 真组句**：146 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语
@@ -106,7 +106,7 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying
 
 ```bash
 # 文件名带发行版前缀，按实际下载的包替换
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.0_amd64.deb   # 自动补齐依赖
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.1_amd64.deb   # 自动补齐依赖
 fcitx5 -r                                                        # Fcitx 4 机器改用 fcitx -r
 ```
 
@@ -358,8 +358,8 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # 真实 fcitx5 守护进程 +
 
 ```bash
 # 先在 CHANGELOG.md 补好对应版本的 ## [x.y.z] 章节
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对应的章节，是面向用户的版本摘要；若该章节缺失，工作流会退化为列出两个标签之间的提交记录。

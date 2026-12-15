@@ -27,6 +27,10 @@ capture() {
     local tmp="$out/$name.png"
     timeout 90 "$firefox" --headless --window-size=1920,1080 \
         --screenshot="$tmp" "$page?capture=1&t=$at" >/dev/null 2>&1
+    if [[ ! -f "$tmp" ]]; then
+        echo "截图失败：请先退出正在运行的 Firefox 再重试（无头实例需要独占配置）" >&2
+        exit 1
+    fi
     # 截图是纯色渐变界面，WebP q88 与 PNG 视觉一致，体积却只有约五分之一。
     "$python" - "$tmp" "$out/$name.webp" <<'PY'
 import sys
