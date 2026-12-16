@@ -25,6 +25,7 @@ Python Pillow >= 8.2（rounded_rectangle）：
     python3 scripts/generate_skin.py qingwu-keycat qingwu-starport \\
         qingwu-moss qingwu-sakura
 """
+import math
 import random
 import shutil
 import sys
@@ -620,117 +621,248 @@ def build(skin_id, name, desc, palette, style=None, font_size=16):
 
 
 # ---- 青梧专属图标 ---------------------------------------------------
-# 与官网 / README 的「青」字圆角徽标同一套视觉：左上青柠→右下松绿的渐变、
-# 深绿字、顶部一道柔和的高光。托盘图标沿用同一枚徽标：中文态是青绿
-# 「青」，英文态换成青灰「EN」，不再引用任何上游或青简的 PNG。
+# 「青梧引凤」：青梧是凤凰栖息的梧桐，一枚凤羽就是它的信物。
+# 透明底、没有底板：象牙白羽片 + 青绿羽轴 + 深青描边，亮色/暗色面板都立得住。
+# 托盘沿用同一枚羽毛：激活时是青翠的羽毛，未激活时褪成青灰。
 ICON_DIR = ROOT / "data" / "icons"
 HICOLOR = ICON_DIR / "hicolor"
 ICON_SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
 
-TILE_GREEN = ((163, 230, 53), (34, 197, 94), (15, 118, 60))
-TILE_SLATE = ((203, 213, 225), (148, 163, 184), (71, 85, 105))
-INK_GREEN = (5, 46, 22)
-INK_SLATE = (15, 23, 42)
-TILE_RADIUS = 0.24
-TILE_MARGIN = 0.018
+# 羽片沿羽轴的五段渐变：根部近白，梢部转成青柠
+VANE_ACTIVE = ((0.00, (252, 253, 244)), (0.42, (232, 245, 205)),
+               (0.72, (184, 228, 132)), (0.90, (150, 212, 96)),
+               (1.00, (128, 200, 86)))
+VANE_IDLE = ((0.00, (247, 248, 244)), (0.42, (226, 231, 224)),
+             (0.72, (196, 206, 196)), (0.90, (176, 190, 176)),
+             (1.00, (160, 176, 162)))
+# 16~32px 时羽片换成更实的青绿：这个尺寸下象牙白会糊成背景，只剩羽轴一条深线
+VANE_COMPACT = ((0.00, (226, 242, 190)), (0.42, (196, 228, 140)),
+                (0.72, (150, 208, 92)), (0.90, (112, 186, 70)),
+                (1.00, (96, 176, 60)))
+SPINE_ACTIVE = (24, 88, 54)
+SPINE_IDLE = (96, 112, 102)
+INK_ACTIVE = (14, 64, 40)
+INK_IDLE = (74, 90, 82)
+
+# 羽轴控制点、羽片包络、开叉位置，全部用 0..1 的归一化坐标
+QUILL_P0 = (0.330, 0.860)
+QUILL_P1 = (0.460, 0.720)
+QUILL_P2 = (0.755, 0.085)
+QUILL_ROOT = 0.26          # 羽片从羽轴的这一段开始长出来
+QUILL_WIDTH = 0.162        # 羽片最宽处（相对画布）
+QUILL_POW = 0.54
+QUILL_NARROW = 0.64        # 窄侧羽片相对宽侧的比例
+QUILL_QUILL = 0.075        # 露在羽片外面的裸羽管长度
+QUILL_NOTCHES = ((0.460, 0.44, 0.018), (0.595, 0.58, 0.026),
+                 (0.725, 0.55, 0.024))
+QUILL_SPLITS = ((0.900, 0.30, 0.009), (0.955, 0.24, 0.007))
 
 
-def _icon_font(pixels):
-    fonts = [
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    ]
-    for path in fonts:
-        if Path(path).is_file():
-            try:
-                return ImageFont.truetype(path, pixels)
-            except OSError:
-                continue
-    return ImageFont.load_default()
+def _mix(a, b, k):
+    return tuple(round(a[i] + (b[i] - a[i]) * k) for i in range(3))
 
 
-def _diagonal_body(size, colors):
-    """对角三段渐变：左上青柠、中段翠绿、右下松绿。"""
-    step = 256
-    small = Image.new("RGB", (step, step))
-    pixels = small.load()
-    first, mid, last = colors
-    for y in range(step):
-        for x in range(step):
-            t = (x + y) / (2 * (step - 1))
-            if t < 0.55:
-                k = t / 0.55
-                a, b = first, mid
-            else:
-                k = (t - 0.55) / 0.45
-                a, b = mid, last
-            pixels[x, y] = tuple(round(a[i] + (b[i] - a[i]) * k)
-                                 for i in range(3))
-    return small.resize(size, Image.BICUBIC)
+def _ramp(stops, t):
+    t = min(1.0, max(0.0, t))
+    for i in range(len(stops) - 1):
+        start, first = stops[i]
+        stop, second = stops[i + 1]
+        if start <= t <= stop:
+            k = (t - start) / (stop - start) if stop > start else 0
+            return _mix(first, second, k)
+    return stops[-1][1]
 
 
-def _fit_font(text, s, max_w, max_h):
-    """二分找最大的字号，让字形墨迹恰好落在 max_w × max_h 内。"""
-    probe = ImageDraw.Draw(Image.new("L", (1, 1)))
-    lo, hi = 1, s
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        box = probe.textbbox((0, 0), text, font=_icon_font(mid))
-        if box[2] - box[0] <= max_w and box[3] - box[1] <= max_h:
-            lo = mid
-        else:
-            hi = mid - 1
-    return _icon_font(lo)
+def _bezier(t, s=1.0):
+    x0, y0 = QUILL_P0
+    x1, y1 = QUILL_P1
+    x2, y2 = QUILL_P2
+    u = 1 - t
+    return ((u * u * x0 + 2 * u * t * x1 + t * t * x2) * s,
+            (u * u * y0 + 2 * u * t * y1 + t * t * y2) * s)
 
 
-def qingwu_tile(size, text, colors, ink):
-    """青梧的圆角方徽标：渐变底 + 顶部高光 + 居中的「青」/「EN」。"""
-    scale = 16 if size[0] <= 64 else 8
-    s = size[0] * scale
-    edge = s * TILE_MARGIN
-    box = (edge, edge, s - edge, s - edge)
+def _tangent(t):
+    x = 2 * (1 - t) * (QUILL_P1[0] - QUILL_P0[0]) + 2 * t * (QUILL_P2[0] - QUILL_P1[0])
+    y = 2 * (1 - t) * (QUILL_P1[1] - QUILL_P0[1]) + 2 * t * (QUILL_P2[1] - QUILL_P1[1])
+    n = math.hypot(x, y) or 1.0
+    return x / n, y / n
+
+
+def _normal(t):
+    x, y = _tangent(t)
+    return -y, x
+
+
+def _envelope(t):
+    """羽片宽度包络：根部窄、中段最宽、梢部收成尖。"""
+    if t <= QUILL_ROOT or t >= 1.0:
+        return 0.0
+    k = (t - QUILL_ROOT) / (1 - QUILL_ROOT)
+    return math.sin(math.pi * (0.11 + 0.89 * k)) ** QUILL_POW
+
+
+def _vane_mask(s, width):
     mask = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        box, radius=(s - 2 * edge) * TILE_RADIUS, fill=255)
+    draw = ImageDraw.Draw(mask)
+    steps = 700
+    broad, narrow = [], []
+    for i in range(steps + 1):
+        t = QUILL_ROOT + (1 - QUILL_ROOT) * i / steps
+        cx, cy = _bezier(t, s)
+        nx, ny = _normal(t)
+        w = width * s * _envelope(t)
+        broad.append((cx + nx * w, cy + ny * w))
+        narrow.append((cx - nx * w * QUILL_NARROW, cy - ny * w * QUILL_NARROW))
+    draw.polygon(broad + narrow[::-1], fill=255)
+    for t, depth, span in QUILL_NOTCHES + QUILL_SPLITS:
+        cx, cy = _bezier(t, s)
+        nx, ny = _normal(t)
+        tx, ty = _tangent(t)
+        w = width * s * _envelope(t)
+        edge = (cx + nx * w, cy + ny * w)
+        back = _bezier(max(0.0, t - (0.040 if t < 0.87 else 0.016)), s)
+        apex = (back[0] + nx * w * (1 - depth), back[1] + ny * w * (1 - depth))
+        half = span * s
+        draw.polygon([(edge[0] - tx * half, edge[1] - ty * half), apex,
+                      (edge[0] + tx * half, edge[1] + ty * half)], fill=0)
+    return mask
 
-    # 画布保持不透明，最后再单独缩放蒙版当 alpha：避免透明像素把边
-    # 缩出灰白毛边（直接缩放 RGBA 时常见的 halo）。
-    image = _diagonal_body((s, s), colors).convert("RGBA")
 
-    # 顶部内高光：官网徽标里那一道 inset 白色柔光
-    gloss = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    ImageDraw.Draw(gloss).rounded_rectangle(
-        (edge + s * 0.03, edge + s * 0.02,
-         s - edge - s * 0.03, edge + s * 0.075),
-        radius=s * 0.03, fill=(255, 255, 255, 88))
-    gloss = gloss.filter(ImageFilter.GaussianBlur(s * 0.014))
-    image = Image.alpha_composite(image, gloss)
+def _spine_mask(s, size):
+    mask = Image.new("L", (s, s), 0)
+    draw = ImageDraw.Draw(mask)
+    # 小尺寸下按设备像素给一个下限，否则缩到 16px 时羽轴会整条消失
+    half_base = max(0.0105, 0.8 / size) * s
+    half_tip = max(0.0034, 0.3 / size) * s
+    left, right = [], []
+    for i in range(320):
+        t = i / 319
+        cx, cy = _bezier(t, s)
+        nx, ny = _normal(t)
+        half = (half_base + (half_tip - half_base) * t) * min(1.0, max(0.0, (0.995 - t) / 0.05))
+        left.append((cx + nx * half, cy + ny * half))
+        right.append((cx - nx * half, cy - ny * half))
+    cx, cy = _bezier(0.0, s)
+    tx, ty = _tangent(0.0)
+    tip = (cx - tx * QUILL_QUILL * s, cy - ty * QUILL_QUILL * s)
+    draw.polygon([tip] + left + right[::-1], fill=255)
+    radius = max(0.0055 * s, 0.6)
+    draw.ellipse((tip[0] - radius, tip[1] - radius,
+                  tip[0] + radius, tip[1] + radius), fill=255)
+    return mask
 
-    font = _fit_font(text, s, s * 0.58, s * 0.60)
-    draw = ImageDraw.Draw(image)
-    ink_box = draw.textbbox((0, 0), text, font=font)
-    x = (s - (ink_box[2] - ink_box[0])) / 2 - ink_box[0]
-    y = s * 0.5 - (ink_box[3] - ink_box[1]) / 2 - ink_box[1]
-    draw.text((x, y), text, font=font, fill=ink + (255,))
 
-    icon = image.resize(size, Image.LANCZOS)
-    alpha = mask.resize(size, Image.LANCZOS)
-    icon.putalpha(alpha.point(lambda value: 0 if value < 6 else value))
+def _quill_body(s, vane, spine, size, width, detail=True):
+    """羽片：两侧不同明度 + 斜向羽枝 + 一道柔光，最后叠上羽轴。"""
+    vane_mask = _vane_mask(s, width)
+    spine_mask = _spine_mask(s, size)
+
+    body = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(body)
+    step = max(2, int(0.006 * s))
+    for i in range(360):
+        t = i / 359
+        cx, cy = _bezier(t, s)
+        nx, ny = _normal(t)
+        w = max(1.0, width * s * _envelope(t))
+        color = _ramp(vane, t)
+        light = tuple(min(255, round(v * 1.16)) for v in color)
+        dark = tuple(min(255, round(v * 0.87)) for v in color)
+        draw.line([(cx + nx * w * 1.3, cy + ny * w * 1.3),
+                   (cx + nx * w * 0.02, cy + ny * w * 0.02)],
+                  fill=light + (255,), width=step + 1)
+        draw.line([(cx - nx * w * 0.02, cy - ny * w * 0.02),
+                   (cx - nx * w * QUILL_NARROW * 1.3,
+                    cy - ny * w * QUILL_NARROW * 1.3)],
+                  fill=dark + (255,), width=step + 1)
+    body.putalpha(ImageChops.multiply(body.getchannel("A"), vane_mask))
+
+    if detail:
+        seams = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        seam_draw = ImageDraw.Draw(seams)
+        count = 34
+        for i in range(count):
+            t = QUILL_ROOT + 0.03 + 0.86 * i / (count - 1)
+            if t >= 0.99:
+                continue
+            cx, cy = _bezier(t, s)
+            nx, ny = _normal(t)
+            tx, ty = _tangent(t)
+            w = width * s * _envelope(t)
+            for side, scale in ((1, 1.0), (-1, QUILL_NARROW)):
+                tip = (cx + side * nx * w * scale + tx * w * scale * 0.9,
+                       cy + side * ny * w * scale + ty * w * scale * 0.9)
+                seam_draw.line([(cx, cy), tip], fill=(16, 70, 42, 52),
+                               width=max(2, int(0.0035 * s)))
+        seams.putalpha(ImageChops.multiply(seams.getchannel("A"), vane_mask))
+        body = Image.alpha_composite(body, seams)
+
+    sheen = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(sheen).polygon([(0, 0), (s, 0), (0, s)], fill=(255, 255, 255, 18))
+    sheen = sheen.filter(ImageFilter.GaussianBlur(s * 0.18))
+    sheen.putalpha(ImageChops.multiply(sheen.getchannel("A"), vane_mask))
+    body = Image.alpha_composite(body, sheen)
+
+    halo = Image.new("RGBA", (s, s), (16, 70, 42, 84))
+    halo.putalpha(ImageChops.multiply(
+        halo.getchannel("A"),
+        spine_mask.filter(ImageFilter.MaxFilter(max(3, int(s * 0.004) * 2 + 1)))))
+    body = Image.alpha_composite(body, halo)
+
+    shaft = Image.new("RGBA", (s, s), spine + (255,))
+    shaft.putalpha(spine_mask)
+    return Image.alpha_composite(body, shaft), vane_mask, spine_mask
+
+
+def qingwu_quill(size, active=True):
+    """一枚凤羽：透明底、无底板，缩到 16px 仍保留羽轴和开叉。"""
+    pixels = size[0]
+    scale = 8 if pixels <= 64 else 4
+    s = pixels * scale
+    vane = VANE_ACTIVE if active else VANE_IDLE
+    if pixels <= 32:
+        vane = VANE_COMPACT if active else VANE_IDLE
+    spine = SPINE_ACTIVE if active else SPINE_IDLE
+    ink = INK_ACTIVE if active else INK_IDLE
+
+    # 小尺寸下把羽片加宽一点，否则缩到 16px 只剩一条细线
+    width = QUILL_WIDTH * (1.35 if pixels <= 32 else 1.14 if pixels <= 48 else 1.0)
+    body, vane_mask, spine_mask = _quill_body(
+        s, vane, spine, pixels, width, detail=pixels >= 48)
+    shape = ImageChops.lighter(vane_mask, spine_mask)
+
+    # 深青描边让浅色背景上也立得住；暗色背景下它会融进背景，不碍事
+    ring = ImageChops.subtract(
+        shape.filter(ImageFilter.MaxFilter(max(3, int(s * 0.006) * 2 + 1))), shape)
+    strength = 110 if active else 84
+    if pixels <= 32:
+        strength = 70 if active else 56
+    edge = Image.new("RGBA", (s, s), ink + (strength,))
+    edge.putalpha(ImageChops.multiply(edge.getchannel("A"), ring))
+    body = Image.alpha_composite(edge, body)
+
+    # 按墨迹裁切再居中，保证每个尺寸都占满画布
+    box = body.getchannel("A").getbbox()
+    if box:
+        body = body.crop(box)
+    width, height = body.size
+    side = int(max(width, height) * 1.10)
+    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    canvas.paste(body, ((side - width) // 2, (side - height) // 2), body)
+    icon = canvas.resize(size, Image.LANCZOS)
+    icon.putalpha(icon.getchannel("A").point(lambda value: 0 if value < 4 else value))
     return icon
 
 
 def write_icons():
     ICON_DIR.mkdir(parents=True, exist_ok=True)
-    qingwu_tile((64, 64), "青", TILE_GREEN, INK_GREEN).save(
-        ICON_DIR / "qingwu-tray-cn.png")
-    qingwu_tile((64, 64), "EN", TILE_SLATE, INK_SLATE).save(
-        ICON_DIR / "qingwu-tray-en.png")
+    qingwu_quill((64, 64), active=True).save(ICON_DIR / "qingwu-tray-cn.png")
+    qingwu_quill((64, 64), active=False).save(ICON_DIR / "qingwu-tray-en.png")
     for pixels in ICON_SIZES:
         target = HICOLOR / f"{pixels}x{pixels}" / "apps"
         target.mkdir(parents=True, exist_ok=True)
-        qingwu_tile((pixels, pixels), "青", TILE_GREEN, INK_GREEN).save(
-            target / "qingwu.png")
+        qingwu_quill((pixels, pixels)).save(target / "qingwu.png")
     print("qingwu icons ->", sorted(
         str(p.relative_to(ICON_DIR)) for p in ICON_DIR.rglob("*.png")))
 
