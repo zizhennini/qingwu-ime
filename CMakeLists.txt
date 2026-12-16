@@ -405,7 +405,13 @@ if(QINGWU_ENABLE_FCITX5)
     install(FILES "${CMAKE_SOURCE_DIR}/data/fcitx5-im-qingwu.conf"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/fcitx5/inputmethod"
             RENAME "qingwu.conf")
-    install(FILES "${CMAKE_SOURCE_DIR}/data/icons/qingwu-tray-cn.png"
+    # 青梧专属应用图标（同一枚「青」字渐变徽标的多尺寸版本），供输入法
+    # 指示器、桌面环境和「启动器」按 Icon=qingwu 查找。
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/data/icons/hicolor/"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor"
+            FILES_MATCHING PATTERN "qingwu.png")
+    # 旧版输入法配置里写的 Icon=fcitx-qingwu 仍指向同一枚新图标，升级不破图。
+    install(FILES "${CMAKE_SOURCE_DIR}/data/icons/hicolor/24x24/apps/qingwu.png"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/24x24/apps"
             RENAME "fcitx-qingwu.png")
     # Classic-ui themes generated from the Qingjian skins by

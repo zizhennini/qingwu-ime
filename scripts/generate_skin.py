@@ -30,7 +30,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -619,34 +619,127 @@ def build(skin_id, name, desc, palette, style=None, font_size=16):
     (out / "fcitx_skin.conf").write_text(SKIN_CONF.format(**values), encoding="utf-8")
 
 
-def tray_badge(size, text, fill, glyph_color, font_ratio=0.62):
-    """状态栏徽章：实心圆角底 + 居中字，整块亮色在黑面板上最醒目。"""
-    image = Image.new("RGBA", size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((0, 0, size[0] - 1, size[1] - 1),
-                           radius=max(4, size[0] // 5), fill=fill)
-    font = None
-    for path in [
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ]:
+# ---- 青梧专属图标 ---------------------------------------------------
+# 与官网 / README 的「青」字圆角徽标同一套视觉：左上青柠→右下松绿的渐变、
+# 深绿字、顶部一道柔和的高光。托盘图标沿用同一枚徽标：中文态是青绿
+# 「青」，英文态换成青灰「EN」，不再引用任何上游或青简的 PNG。
+ICON_DIR = ROOT / "data" / "icons"
+HICOLOR = ICON_DIR / "hicolor"
+ICON_SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
+
+TILE_GREEN = ((163, 230, 53), (34, 197, 94), (15, 118, 60))
+TILE_SLATE = ((203, 213, 225), (148, 163, 184), (71, 85, 105))
+INK_GREEN = (5, 46, 22)
+INK_SLATE = (15, 23, 42)
+TILE_RADIUS = 0.24
+TILE_MARGIN = 0.018
+
+
+def _icon_font(pixels):
+    fonts = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    for path in fonts:
         if Path(path).is_file():
             try:
-                font = ImageFont.truetype(path, int(size[1] * font_ratio))
-                break
+                return ImageFont.truetype(path, pixels)
             except OSError:
                 continue
-    if font is None:
-        font = ImageFont.load_default()
-    box = draw.textbbox((0, 0), text, font=font)
-    draw.text(((size[0] - (box[2] - box[0])) / 2 - box[0],
-               (size[1] - (box[3] - box[1])) / 2 - box[1] - size[1] * 0.03),
-              text, font=font, fill=glyph_color)
-    return image
+    return ImageFont.load_default()
 
+
+def _diagonal_body(size, colors):
+    """对角三段渐变：左上青柠、中段翠绿、右下松绿。"""
+    step = 256
+    small = Image.new("RGB", (step, step))
+    pixels = small.load()
+    first, mid, last = colors
+    for y in range(step):
+        for x in range(step):
+            t = (x + y) / (2 * (step - 1))
+            if t < 0.55:
+                k = t / 0.55
+                a, b = first, mid
+            else:
+                k = (t - 0.55) / 0.45
+                a, b = mid, last
+            pixels[x, y] = tuple(round(a[i] + (b[i] - a[i]) * k)
+                                 for i in range(3))
+    return small.resize(size, Image.BICUBIC)
+
+
+def _fit_font(text, s, max_w, max_h):
+    """二分找最大的字号，让字形墨迹恰好落在 max_w × max_h 内。"""
+    probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+    lo, hi = 1, s
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        box = probe.textbbox((0, 0), text, font=_icon_font(mid))
+        if box[2] - box[0] <= max_w and box[3] - box[1] <= max_h:
+            lo = mid
+        else:
+            hi = mid - 1
+    return _icon_font(lo)
+
+
+def qingwu_tile(size, text, colors, ink):
+    """青梧的圆角方徽标：渐变底 + 顶部高光 + 居中的「青」/「EN」。"""
+    scale = 16 if size[0] <= 64 else 8
+    s = size[0] * scale
+    edge = s * TILE_MARGIN
+    box = (edge, edge, s - edge, s - edge)
+    mask = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        box, radius=(s - 2 * edge) * TILE_RADIUS, fill=255)
+
+    # 画布保持不透明，最后再单独缩放蒙版当 alpha：避免透明像素把边
+    # 缩出灰白毛边（直接缩放 RGBA 时常见的 halo）。
+    image = _diagonal_body((s, s), colors).convert("RGBA")
+
+    # 顶部内高光：官网徽标里那一道 inset 白色柔光
+    gloss = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ImageDraw.Draw(gloss).rounded_rectangle(
+        (edge + s * 0.03, edge + s * 0.02,
+         s - edge - s * 0.03, edge + s * 0.075),
+        radius=s * 0.03, fill=(255, 255, 255, 88))
+    gloss = gloss.filter(ImageFilter.GaussianBlur(s * 0.014))
+    image = Image.alpha_composite(image, gloss)
+
+    font = _fit_font(text, s, s * 0.58, s * 0.60)
+    draw = ImageDraw.Draw(image)
+    ink_box = draw.textbbox((0, 0), text, font=font)
+    x = (s - (ink_box[2] - ink_box[0])) / 2 - ink_box[0]
+    y = s * 0.5 - (ink_box[3] - ink_box[1]) / 2 - ink_box[1]
+    draw.text((x, y), text, font=font, fill=ink + (255,))
+
+    icon = image.resize(size, Image.LANCZOS)
+    alpha = mask.resize(size, Image.LANCZOS)
+    icon.putalpha(alpha.point(lambda value: 0 if value < 6 else value))
+    return icon
+
+
+def write_icons():
+    ICON_DIR.mkdir(parents=True, exist_ok=True)
+    qingwu_tile((64, 64), "青", TILE_GREEN, INK_GREEN).save(
+        ICON_DIR / "qingwu-tray-cn.png")
+    qingwu_tile((64, 64), "EN", TILE_SLATE, INK_SLATE).save(
+        ICON_DIR / "qingwu-tray-en.png")
+    for pixels in ICON_SIZES:
+        target = HICOLOR / f"{pixels}x{pixels}" / "apps"
+        target.mkdir(parents=True, exist_ok=True)
+        qingwu_tile((pixels, pixels), "青", TILE_GREEN, INK_GREEN).save(
+            target / "qingwu.png")
+    print("qingwu icons ->", sorted(
+        str(p.relative_to(ICON_DIR)) for p in ICON_DIR.rglob("*.png")))
 
 def main():
     wanted = set(sys.argv[1:])
+    # --icons-only: 只重画托盘/启动器图标，不动已有皮肤 PNG
+    if "--icons-only" in wanted:
+        write_icons()
+        return
     for item in SKINS:
         skin_id, name, desc, palette = item[:4]
         style = item[4] if len(item) > 4 else None
@@ -656,15 +749,7 @@ def main():
             style = qingjian_style(palette)
         build(skin_id, name, desc, palette, style)
         print(skin_id, name, "->", len(list((OUT / skin_id).iterdir())), "个文件")
-    icons = OUT.parent / "icons"
-    icons.mkdir(parents=True, exist_ok=True)
-    # qingwu-tray 的状态图标：中 = 亮绿实心徽章 + 深色「青」（黑色状态栏上
-    # 整块醒目），英文 = 暗灰绿徽章 + 浅字（空闲态）
-    tray_badge((24, 24), "青", (139, 216, 84), (24, 34, 14)).save(
-        icons / "qingwu-tray-cn.png")
-    tray_badge((24, 24), "EN", (96, 104, 92), (222, 230, 216), font_ratio=0.48).save(
-        icons / "qingwu-tray-en.png")
-    print("qingwu-tray icons ->", sorted(p.name for p in icons.iterdir()))
+    write_icons()
 
 
 if __name__ == "__main__":
