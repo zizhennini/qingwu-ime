@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "linux/src/CatRenderer.hpp"
@@ -64,7 +65,42 @@ PhysicalKey mapKeysym(unsigned int sym) {
                                         (int)(sym - XK_1));
     }
     if (sym == XK_0) return PhysicalKey::K0;
+    // Keypad digits/operators produce their own keysyms; map them onto the
+    // matching main-keyboard key so the paw still lands on the right cap.
+    if (sym >= XK_KP_1 && sym <= XK_KP_9) {
+        return static_cast<PhysicalKey>(static_cast<int>(PhysicalKey::K1) +
+                                        (int)(sym - XK_KP_1));
+    }
+    if (sym == XK_KP_0) return PhysicalKey::K0;
+    // Shifted punctuation reaches fcitx as the shifted keysym (!, @, ?, ...).
+    // Map those back to the physical key that produced them instead of
+    // falling back to a generic paw tap.
     switch (sym) {
+        case XK_exclam: return PhysicalKey::K1;
+        case XK_at: return PhysicalKey::K2;
+        case XK_numbersign: return PhysicalKey::K3;
+        case XK_dollar: return PhysicalKey::K4;
+        case XK_percent: return PhysicalKey::K5;
+        case XK_asciicircum: return PhysicalKey::K6;
+        case XK_ampersand: return PhysicalKey::K7;
+        case XK_asterisk: return PhysicalKey::K8;
+        case XK_parenleft: return PhysicalKey::K9;
+        case XK_parenright: return PhysicalKey::K0;
+        case XK_underscore: return PhysicalKey::Minus;
+        case XK_plus: return PhysicalKey::Equal;
+        case XK_braceleft: return PhysicalKey::LeftBracket;
+        case XK_braceright: return PhysicalKey::RightBracket;
+        case XK_bar: return PhysicalKey::Backslash;
+        case XK_colon: return PhysicalKey::Semicolon;
+        case XK_quotedbl: return PhysicalKey::Quote;
+        case XK_less: return PhysicalKey::Comma;
+        case XK_greater: return PhysicalKey::Period;
+        case XK_question: return PhysicalKey::Slash;
+        case XK_asciitilde: return PhysicalKey::Grave;
+        case XK_KP_Decimal: return PhysicalKey::Period;
+        case XK_KP_Add: return PhysicalKey::Equal;
+        case XK_KP_Subtract: return PhysicalKey::Minus;
+        case XK_KP_Divide: return PhysicalKey::Slash;
         case XK_space: return PhysicalKey::Space;
         case XK_Return: case XK_KP_Enter: return PhysicalKey::Enter;
         case XK_BackSpace: return PhysicalKey::Backspace;
@@ -105,7 +141,6 @@ void initOnce() {
     g_settings.showMouseBadges = true;
     g_settings.showKeyLegends = true;
     g_settings.keyboardMarquee = true;
-    g_settings.highFrameRate = true;
     g_settings.whiteOutline = true;
     g_settings.petInteraction = true;
 
@@ -168,6 +203,16 @@ void qingwu_cat_key(unsigned int keysym) {
 void qingwu_cat_commit() {
     initOnce();
     g_physics.triggerPluginBounce();
+}
+
+// Label of the keycap a keysym lands on, or "" when the key is not drawn.
+// The desktop shell uses this for tests and debugging; the renderer itself
+// still draws the key from the PhysicalKey passed to qingwu_cat_key().
+const char* qingwu_cat_keycap_label(unsigned int keysym) {
+    static std::string label;
+    const PhysicalKey key = mapKeysym(keysym);
+    label = key == PhysicalKey::None ? "" : keyBadgeLabel(key);
+    return label.c_str();
 }
 
 void qingwu_cat_pet() {

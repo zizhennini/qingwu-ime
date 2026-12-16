@@ -75,6 +75,10 @@ qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english) {
     } else if (sym >= FcitxKey_0 && sym <= FcitxKey_9) {
         key.kind = qingwu::KeyKind::kDigit;
         key.ch = static_cast<char>('0' + (sym - FcitxKey_0));
+    } else if (sym >= FcitxKey_KP_0 && sym <= FcitxKey_KP_9) {
+        // Numpad digits pick candidates just like the top-row digits.
+        key.kind = qingwu::KeyKind::kDigit;
+        key.ch = static_cast<char>('0' + (sym - FcitxKey_KP_0));
     } else {
         switch (sym) {
             case FcitxKey_BackSpace: key.kind = qingwu::KeyKind::kBackspace; break;

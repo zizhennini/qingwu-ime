@@ -82,6 +82,48 @@ def check_renderer(pet, lib):
     check(True, "commit and pet events are accepted")
 
 
+def check_keymap(lib):
+    """Shifted punctuation and keypad keys must land on the same keycaps."""
+    lib = ctypes.CDLL(str(lib))
+    lib.qingwu_cat_keycap_label.restype = ctypes.c_char_p
+    lib.qingwu_cat_keycap_label.argtypes = [ctypes.c_uint]
+
+    def label(sym):
+        return lib.qingwu_cat_keycap_label(sym).decode()
+
+    check(label(0x21) == label(0x31) == "1",
+          "shift+1 lands on the 1 key")
+    check(label(0x40) == "2", "shift+2 lands on the 2 key")
+    check(label(0x3a) == ";", "colon lands on the semicolon key")
+    check(label(0x22) == "'", "double quote lands on the quote key")
+    check(label(0x3f) == "/", "question mark lands on the slash key")
+    check(label(0x5f) == "-", "underscore lands on the minus key")
+    check(label(0x2b) == "=", "plus lands on the equal key")
+    check(label(0x7e) == "~", "tilde lands on the grave key")
+    check(label(0xffb2) == "2", "keypad 2 lands on the 2 key")
+    check(label(0xffb0) == "0", "keypad 0 lands on the 0 key")
+    check(label(0xffae) == ".", "keypad decimal lands on the period key")
+    check(label(0x1008ff13) == "", "unknown keys have no keycap")
+
+
+def check_frame_interval(pet):
+    check(pet.frame_interval(0.0) == pet.FRAME_ACTIVE,
+          "typing renders at the full frame rate")
+    check(pet.frame_interval(0.9) == pet.FRAME_ACTIVE,
+          "pointer movement keeps the full frame rate")
+    check(pet.frame_interval(2.0) == pet.FRAME_WARM,
+          "recent activity drops to the warm frame rate")
+    check(pet.frame_interval(30.0) == pet.FRAME_IDLE,
+          "long idle drops to the background frame rate")
+
+
+def check_pointer_scaling(pet):
+    check(pet.viewport_position((300.0, 150.0), 1.25) == (240.0, 120.0),
+          "125% window pixels map back to the 240px viewport")
+    check(pet.viewport_position((180.0, 90.0), 0.75) == (240.0, 120.0),
+          "75% window pixels map back to the 240px viewport")
+
+
 def check_pointer_shapes(pet):
     """GTK 3.24 returns (screen, x, y) while some bindings flag success too."""
     class Device:
@@ -216,6 +258,9 @@ def main():
                else pet.library_path()).resolve()
     check_config(pet)
     check_renderer(pet, lib)
+    check_keymap(lib)
+    check_frame_interval(pet)
+    check_pointer_scaling(pet)
     check_pointer_shapes(pet)
     check_socket_quit(pet)
     check_key_payload(pet)

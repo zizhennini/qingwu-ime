@@ -46,6 +46,34 @@ SCALES = (0.75, 1.0, 1.25)
 MARGIN_X = 28
 MARGIN_Y = 22
 TICK_MS = 33
+# Rendering the whole cat + keyboard costs a few milliseconds per frame, so
+# only draw at full rate while something is happening. Breathing, blinking and
+# the idle pose stay smooth at 20 fps, and the long nap needs only 10 fps.
+ACTIVE_WINDOW = 1.0
+WARM_WINDOW = 5.0
+FRAME_ACTIVE = 0.033
+FRAME_WARM = 0.050
+FRAME_IDLE = 0.100
+
+
+def frame_interval(idle):
+    """Seconds between rendered frames after `idle` seconds without input."""
+    if idle < ACTIVE_WINDOW:
+        return FRAME_ACTIVE
+    if idle < WARM_WINDOW:
+        return FRAME_WARM
+    return FRAME_IDLE
+
+
+def viewport_position(position, scale):
+    """Window-relative pointer -> renderer viewport pixels.
+
+    The 240x240 renderer is scaled up/down by the pet's 75%/100%/125% menu, so
+    the window coordinates must be divided back out before they reach the
+    physics (and its head/eye anchor).
+    """
+    scale = max(scale, 0.1)
+    return position[0] / scale, position[1] / scale
 
 LOG = logging.getLogger("qingwu-pet")
 
@@ -181,7 +209,7 @@ class PetSocket:
         if self.path is None:
             LOG.warning("未设置 XDG_RUNTIME_DIR，桌宠不会接收输入事件")
             return False
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         lock_path = self.path.parent / "pet.lock"
         self._lock = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
         try:
@@ -399,6 +427,7 @@ class PetWindow(Gtk.Window):
     def on_motion(self, widget, event):
         if self.drag_origin is None:
             return False
+        self.pet.wake()
         dx = event.x_root - self.drag_origin[0]
         dy = event.y_root - self.drag_origin[1]
         if abs(dx) > 2 or abs(dy) > 2:
@@ -419,12 +448,18 @@ class PetWindow(Gtk.Window):
             save_config(self.pet.config)
         else:
             self.pet.cat.pet()
+            self.pet.wake()
         return True
 
     def build_menu(self):
         menu = Gtk.Menu()
         pet_item = Gtk.MenuItem(label="摸摸头")
-        pet_item.connect("activate", lambda *_: self.pet.cat.pet())
+
+        def pet_stroke(*_args):
+            self.pet.cat.pet()
+            self.pet.wake()
+
+        pet_item.connect("activate", pet_stroke)
         menu.append(pet_item)
 
         size_item = Gtk.MenuItem(label="大小")
@@ -463,6 +498,7 @@ class PetWindow(Gtk.Window):
             return
         LOG.info("切换桌宠大小：%s", scale)
         self.scale = scale
+        self.pet.wake()
         self.apply_scale()
         if self.get_realized():
             x, y = self.clamp_position(*self.get_position())
@@ -472,6 +508,11 @@ class PetWindow(Gtk.Window):
 
     def on_pause_toggled(self, item):
         self.pet.paused = item.get_active()
+        if not self.pet.paused:
+            # The timeout was idle while paused; do not feed the physics a
+            # stale dt, and redraw immediately.
+            self.pet.last_tick = time.monotonic()
+            self.pet.wake()
 
 
 class PetApp:
@@ -481,8 +522,23 @@ class PetApp:
         self.paused = False
         self.window = None
         self.last_tick = time.monotonic()
-        self.socket = PetSocket(self.cat.key, self.cat.commit, self.quit)
+        self.last_active = self.last_tick
+        self.last_paint = 0.0
+        self.last_pointer = None
+        self.socket = PetSocket(self.on_key, self.on_commit, self.quit)
         self.quitting = False
+
+    def wake(self):
+        """Mark interaction so the next ticks render at the full frame rate."""
+        self.last_active = time.monotonic()
+
+    def on_key(self, keysym):
+        self.cat.key(keysym)
+        self.wake()
+
+    def on_commit(self):
+        self.cat.commit()
+        self.wake()
 
     def run(self):
         if not self.socket.start():
@@ -518,10 +574,22 @@ class PetApp:
         dt = min(max(now - self.last_tick, 0.0), 0.12)
         self.last_tick = now
         position = self.pointer()
-        if position is not None:
-            self.cat.pointer(position[0], position[1], dt)
+        if position is not None and self.window is not None:
+            # The renderer works in viewport pixels (240x240); the window is
+            # scaled by self.window.scale, so undo that before feeding it the
+            # pointer. Otherwise the gaze anchor drifts at 75%/125%.
+            vx, vy = viewport_position(position, self.window.scale)
+            if (self.last_pointer is None
+                    or abs(vx - self.last_pointer[0]) > 0.5
+                    or abs(vy - self.last_pointer[1]) > 0.5):
+                self.wake()
+            self.last_pointer = (vx, vy)
+            self.cat.pointer(vx, vy, dt)
         self.cat.tick(dt)
-        self.window.paint()
+        interval = frame_interval(now - self.last_active)
+        if now - self.last_paint >= interval:
+            self.window.paint()
+            self.last_paint = now
         return True
 
     def quit(self, *args):
