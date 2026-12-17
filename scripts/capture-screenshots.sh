@@ -21,14 +21,32 @@ page="$("$python" -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).as_ur
 out="$root/docs/images"
 mkdir -p "$out"
 
+# 独立 profile，即使桌面正在运行 Firefox 也能截图；snap 版 Firefox 只能访问
+# $HOME/snap/firefox/common，因此把临时 profile 放在那里。
+if snap list firefox >/dev/null 2>&1; then
+    profile="$HOME/snap/firefox/common/.qingwu-capture-profile"
+    mkdir -p "$profile"
+    cleanup_profile=""
+else
+    profile="$(mktemp -d "${TMPDIR:-/tmp}/qingwu-capture-profile.XXXXXX")"
+    cleanup_profile="$profile"
+fi
+cleanup() {
+    [[ -n "${cleanup_profile:-}" ]] && rm -rf "$cleanup_profile"
+    return 0
+}
+trap cleanup EXIT
+
 capture() {
     local name="$1"
     local at="$2"
     local tmp="$out/$name.png"
-    timeout 90 "$firefox" --headless --window-size=1920,1080 \
-        --screenshot="$tmp" "$page?capture=1&t=$at" >/dev/null 2>&1
+    rm -f "$tmp"
+    timeout 90 "$firefox" --headless --no-remote --profile "$profile" \
+        --window-size=1920,1080 --screenshot="$tmp" \
+        "$page?capture=1&t=$at" >/dev/null 2>&1 || true
     if [[ ! -f "$tmp" ]]; then
-        echo "截图失败：请先退出正在运行的 Firefox 再重试（无头实例需要独占配置）" >&2
+        echo "截图失败：请确认 Firefox 可用（可用 FIREFOX=/path/to/firefox 指定）" >&2
         exit 1
     fi
     # 截图是纯色渐变界面，WebP q88 与 PNG 视觉一致，体积却只有约五分之一。
