@@ -6,7 +6,7 @@
 # build exactly one front end for its target distro.
 #
 # Packaging is deliberately NOT done with CPack: its default xz compression
-# spends a very long time on the ~46 MiB binary dictionaries. Instead we
+# spends a very long time on the ~58 MiB binary dictionaries. Instead we
 # install into a staging tree and call dpkg-deb with gzip level 1, which is
 # fast and fully under our control.
 set -euo pipefail

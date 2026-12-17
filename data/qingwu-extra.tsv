@@ -1,0 +1,32 @@
+# 青梧补充词库（构建期合并进主索引与简拼索引）
+# 三列，制表符分隔：词条<TAB>拼音音节（空格分隔；拉丁词条只写一个全小写编码）<TAB>词频
+# 汉字词条每个汉字对应一个音节；拉丁词条只进入全拼精确/前缀检索，不生成简拼键。
+青梧	qing wu	300000
+青梧输入法	qing wu shu ru fa	120000
+青梧桌面	qing wu zhuo mian	20000
+青梧主题	qing wu zhu ti	12000
+青梧皮肤	qing wu pi fu	12000
+梧小喵	wu xiao miao	80000
+开源输入法	kai yuan shu ru fa	20000
+大模型	da mo xing	80000
+大语言模型	da yu yan mo xing	80000
+生成式人工智能	sheng cheng shi ren gong zhi neng	50000
+信创	xin chuang	30000
+统信	tong xin	20000
+申威	shen wei	10000
+兆芯	zhao xin	10000
+显眼包	xian yan bao	20000
+你说的对	ni shuo de dui	30000
+泰裤辣	tai ku la	10000
+特种兵旅游	te zhong bing lv you	10000
+尊嘟假嘟	zun du jia du	10000
+Linux	linux	60000
+Ubuntu	ubuntu	50000
+Debian	debian	30000
+Fcitx	fcitx	30000
+Fcitx 5	fcitx	15000
+Wayland	wayland	15000
+GitHub	github	30000
+OpenAI	openai	50000
+ChatGPT	chatgpt	50000
+DeepSeek	deepseek	50000

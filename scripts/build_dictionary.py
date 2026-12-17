@@ -55,6 +55,14 @@ def clean_code(raw):
     return CODE_RE.sub("", raw.lower())
 
 
+def is_cjk(ch):
+    """True for Han characters, including extension planes and 〇 (U+3007)."""
+    cp = ord(ch)
+    return (cp == 0x3007 or 0x3400 <= cp <= 0x4DBF or
+            0x4E00 <= cp <= 0x9FFF or 0xF900 <= cp <= 0xFAFF or
+            0x20000 <= cp <= 0x323AF)
+
+
 def meaningful(text):
     """Drop empty strings, control characters and pure punctuation/emoji rows."""
     if not text:
@@ -64,7 +72,7 @@ def meaningful(text):
         if cp < 32 or cp == 127:
             return False
     return any(
-        "\u4e00" <= ch <= "\u9fff" or ch.isascii() and ch.isalnum()
+        is_cjk(ch) or (ch.isascii() and ch.isalnum())
         for ch in text
     )
 
@@ -79,16 +87,24 @@ def build_syllable_data(connection):
     rows = connection.execute(
         "SELECT DISTINCT syllable FROM spellings WHERE type = 0 AND syllable != ''"
     ).fetchall()
-    syllables = sorted({
+    syllables = {
         r[0].lower() for r in rows
         if r[0].isalpha() and
         (len(r[0]) > 1 or r[0].lower() in SINGLE_LETTER_SYLLABLES)
-    })
+    }
+    # The upstream spellings table misses a handful of rare but real syllables
+    # (rua, cei, fiao, biang, nia, nun).  Every single-character row carries
+    # its full spelling in `code`, so use those to complete the syllable set.
+    for (raw_code,) in connection.execute(
+            "SELECT DISTINCT code FROM dict WHERE length(text) = 1"):
+        code = clean_code(raw_code or "")
+        if code and len(code) <= 6:
+            syllables.add(code)
     # Some builds only have the input column populated; fall back to a small
     # standard syllable list so initials can still be derived.
     if len(syllables) < 100:
-        syllables = sorted(set(DEFAULT_SYLLABLES))
-    return syllables
+        syllables = set(DEFAULT_SYLLABLES)
+    return sorted(syllables)
 
 
 DEFAULT_SYLLABLES = """
@@ -138,7 +154,7 @@ def split_syllables(code, syllable_tuple):
 
 
 def han_count(text):
-    return sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+    return sum(1 for ch in text if is_cjk(ch))
 
 
 @functools.lru_cache(maxsize=200000)
@@ -185,8 +201,12 @@ def _segment_strict(code, count, syllable_tuple):
 
 
 def initials_of(code, syllable_ids, syllable_tuple, text):
-    parts = [p for p in syllable_ids.split(":") if p]
     han = han_count(text)
+    if han == 0:
+        # Latin words keep only their full spelling; deriving an initials key
+        # from an ad-hoc pinyin split would add meaningless abbreviations.
+        return ""
+    parts = [p for p in syllable_ids.split(":") if p]
     # Upstream syllable_ids are sometimes split at the wrong boundaries.  For
     # pure-CJK words the character count exposes that, so re-derive them from
     # the spelling before building the abbreviation key.
@@ -234,6 +254,88 @@ def collect(connection, min_frequency, syllable_tuple, progress):
         print("  re-segmented initials for %d rows" % resegmented,
               file=sys.stderr)
     return seen_main, seen_initials
+
+
+def load_extra(path, syllable_set):
+    """Load the optional hand-curated supplement.
+
+    Each non-comment line is `text<TAB>pinyin syllables<TAB>frequency`.
+    Chinese entries need one syllable per character (used for both the full
+    code and the initials key); Latin entries use a single lowercase token and
+    intentionally have no initials key.
+    """
+    if not path:
+        return []
+    entries = []
+    seen = set()
+    with open(path, encoding="utf-8-sig") as handle:
+        for lineno, raw in enumerate(handle, 1):
+            line = raw.rstrip("\r\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            columns = line.split("\t")
+            if len(columns) != 3:
+                raise SystemExit("%s:%d: expected 3 tab-separated columns" %
+                                 (path, lineno))
+            text = columns[0].strip()
+            reading = columns[1].strip()
+            try:
+                frequency = int(columns[2].strip())
+            except ValueError:
+                raise SystemExit("%s:%d: invalid frequency" % (path, lineno))
+            if not text or frequency < 0 or not meaningful(text):
+                raise SystemExit("%s:%d: invalid text or frequency" %
+                                 (path, lineno))
+            parts = reading.split()
+            han = han_count(text)
+            if han:
+                if any(not p.isascii() or not p.isalpha() for p in parts):
+                    raise SystemExit("%s:%d: invalid pinyin syllable" %
+                                     (path, lineno))
+                unknown = [p for p in parts if p not in syllable_set]
+                if unknown:
+                    raise SystemExit("%s:%d: unknown syllable(s): %s" %
+                                     (path, lineno, " ".join(unknown)))
+                if len(parts) != han:
+                    raise SystemExit(
+                        "%s:%d: need one syllable per Chinese character" %
+                        (path, lineno))
+                code = "".join(parts)
+                initials = "".join(p[0] for p in parts)
+            else:
+                if len(parts) != 1:
+                    raise SystemExit("%s:%d: Latin entries need one token" %
+                                     (path, lineno))
+                code = clean_code(parts[0])
+                initials = ""
+            if not code:
+                raise SystemExit("%s:%d: empty code" % (path, lineno))
+            key = (code, text)
+            if key in seen:
+                raise SystemExit("%s:%d: duplicate entry %s" %
+                                 (path, lineno, text))
+            seen.add(key)
+            entries.append((code, text, frequency, initials))
+    return entries
+
+
+def merge_extra(main_entries, initials_entries, extra_entries):
+    """Overlay curated entries, keeping the higher frequency on collisions."""
+    added_main = 0
+    added_initials = 0
+    for code, text, frequency, initials in extra_entries:
+        key = (code, text)
+        if key not in main_entries:
+            added_main += 1
+        if main_entries.get(key, -1) < frequency:
+            main_entries[key] = frequency
+        if initials and initials != code:
+            ikey = (initials, text)
+            if ikey not in initials_entries:
+                added_initials += 1
+            if initials_entries.get(ikey, -1) < frequency:
+                initials_entries[ikey] = frequency
+    return added_main, added_initials
 
 
 def write_index(path, entries, label):
@@ -286,9 +388,13 @@ def main():
     parser.add_argument("--source", required=True,
                         help="pinyin.dict.db.zip or an extracted .db")
     parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--min-frequency", type=int, default=100,
+    parser.add_argument("--min-frequency", type=int, default=0,
                         help="keep multi-character words at/above this weight "
-                             "(single characters are always kept)")
+                             "(default 0 keeps every valid word; single "
+                             "characters are always kept)")
+    parser.add_argument("--extra", default="",
+                        help="optional TSV supplement: text<TAB>pinyin "
+                             "syllables<TAB>frequency")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
 
@@ -301,6 +407,13 @@ def main():
         main_entries, initials_entries = collect(
             connection, args.min_frequency, syllable_tuple, not args.quiet
         )
+        extra_entries = load_extra(args.extra, set(syllables))
+        if extra_entries:
+            added_main, added_initials = merge_extra(
+                main_entries, initials_entries, extra_entries
+            )
+            print("  extra entries: %d main, %d initials" %
+                  (added_main, added_initials), file=sys.stderr)
         connection.close()
 
         out = args.output_dir

@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-**A Chinese pinyin input method for the Linux desktop** — 1.46M-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 12 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
+**A Chinese pinyin input method for the Linux desktop** — 928k-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 12 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-dual-framework)
 [![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?include_prereleases&style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases)
@@ -13,7 +13,7 @@
 > 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
-- ⌨️ **Large dictionary + real sentence composition**: 1.46M pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
+- ⌨️ **Large dictionary + real sentence composition**: 928k pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
 
@@ -182,7 +182,7 @@ The build detects the framework SDKs available on the host (`QINGWU_ENABLE_FCITX
 
 | Asset | How it is used |
 | --- | --- |
-| 1.46M-entry pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` turns it into Linux binary indexes at build time |
+| Upstream pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` cleans it and rebuilds the initials keys at build time, then merges `data/qingwu-extra.tsv`, producing 928,310 main entries and 924,725 initials entries |
 | Pinyin / double-pinyin schemas `schemas/*.schema.json` | Installed as-is and parsed at runtime for double-pinyin mapping |
 | Legal syllable set (`spellings` table) | Generates `qingwu.syllables` for syllable splitting |
 | `default.json` / `themes.json` / `punctuation.json` / English word list | Installed as-is |
@@ -322,7 +322,7 @@ bash scripts/install-local.sh --no-restart  # install without restarting the IME
 
 The local package version looks like `0.1.2+local.20261215.1123.ac10697`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
 
-Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the 46 MiB binary dictionary, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
+Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the ~58 MiB binary dictionaries, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
 
 Build and test directly:
 
@@ -411,9 +411,9 @@ The build script also re-segments upstream `syllable_ids` by character count: it
 2. The tray icon only appears while Qingwu is active; without qingwu-tray the tray shows only Fcitx's own icon, whose right-click menu naturally has no Qingwu theme entry
 3. `qingwu-tray --check` shows the current framework, input method state, config and skin list
 
-### 📦 Why is the package about 20 MB?
+### 📦 Why is the package about 28 MB?
 
-Mostly the 46 MiB binary dictionary (about 720k main index entries + 720k initials index entries), compressed to about 20 MB. The dictionary is mmap'ed read-only and does not consume resident memory.
+Mostly the two binary dictionaries totalling about 58 MiB (33.1 MiB / 928,310 main index entries and 25.3 MiB / 924,725 initials index entries), gzip-compressed to a package of about 28 MB. The dictionaries are mmap'ed read-only and paged in on demand rather than loaded whole into resident memory.
 
 ### 🐞 Reporting issues
 
@@ -430,6 +430,7 @@ qingwu-ime/
 │   ├── fcitx/             # Fcitx 4 adapter
 │   └── fcitx5/            # Fcitx 5 adapter
 ├── data/
+│   ├── qingwu-extra.tsv   # curated Qingwu and modern-word supplement (merged at build time)
 │   ├── skins/             # 12 Fcitx 4 skins (committed generated artifacts)
 │   └── fcitx5-themes/     # matching Fcitx 5 themes (converted by script)
 ├── scripts/               # build, packaging, dictionary/skin generation, screenshots, qingwu-config / qingwu-tray
@@ -448,7 +449,7 @@ Qingwu stands on these open-source projects; thanks to their authors and communi
 
 | Project | Role in Qingwu |
 | --- | --- |
-| [Zhiyi IME (Windows)](https://github.com/dd1000001000/zhiyi_ime) | 1.46M-entry pinyin dictionary, double-pinyin schemas, reference for composition / initials / punctuation behavior |
+| [Zhiyi IME (Windows)](https://github.com/dd1000001000/zhiyi_ime) | Pinyin dictionary, double-pinyin schemas, reference for composition / initials / punctuation behavior |
 | [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux) | Direct upstream and branch base of this project |
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | Input method framework, classic-ui theme format, testfrontend end-to-end test infrastructure |
 | [Qingjian IME](https://github.com/qingjian-team/qingjian) | Source of the five ported Qingjian color skins; its rounded-card style also inspired the Qingwu originals |

@@ -90,6 +90,30 @@ int main(int argc, char** argv) {
     const std::string user_dir = argv[3];
     setenv("XDG_CONFIG_HOME", config_home.c_str(), 1);
 
+    // ---- dictionary index properties --------------------------------------
+    {
+        qingwu::Dictionary dict;
+        CHECK_MSG(dict.open(data_dir + "/qingwu.dict.bin"),
+                  "open dictionary directly");
+        // "sh" spans more than 40k sorted entries; the old fixed scan cap
+        // silently dropped 说 from the prefix candidates.
+        bool has_shuo = false;
+        for (const auto& c : dict.prefix("sh", 16)) {
+            if (c.text == "说") has_shuo = true;
+        }
+        CHECK_MSG(has_shuo, "wide prefix scan keeps 说");
+
+        // A 29-byte code must still be found by the greedy sentence composer;
+        // it used to probe only prefixes up to 24 bytes.
+        const std::string long_code = "quanmianjianshexiaokangshehui";
+        std::size_t consumed = 0;
+        qingwu::DictCandidate best;
+        CHECK_MSG(dict.longest_prefix_word(long_code, &consumed, &best),
+                  "longest_prefix_word finds >24-byte code");
+        CHECK_MSG(consumed == long_code.size(), "consumed the whole long code");
+        CHECK_MSG(best.text == "全面建设小康社会", "long code text");
+    }
+
     // ---- full pinyin still works ------------------------------------------
     write_config(config_home, "{}");
     {
@@ -98,6 +122,66 @@ int main(int argc, char** argv) {
         type(engine, "nihao");
         CHECK_MSG(contains(engine.visible_candidates(), "你好"), "full pinyin");
         CHECK_MSG(type_space(engine) == "你好", "space selects 你好");
+    }
+
+    // ---- supplementary lexicon, low-frequency words and rare characters --
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize lexicon");
+        type(engine, "qingwu");
+        CHECK_MSG(!engine.visible_candidates().empty() &&
+                      engine.visible_candidates().front().text == "青梧",
+                  "curated 青梧 outranks homophones");
+        engine.reset();
+        type(engine, "qingwushurufa");
+        CHECK_MSG(!engine.visible_candidates().empty() &&
+                      engine.visible_candidates().front().text == "青梧输入法",
+                  "curated 青梧输入法 exact match");
+        engine.reset();
+        type(engine, "linux");
+        CHECK_MSG(contains(engine.visible_candidates(), "Linux"),
+                  "Latin supplement is searchable");
+        engine.reset();
+        type(engine, "aqin");
+        CHECK_MSG(contains(engine.visible_candidates(), "吖嗪"),
+                  "low-frequency valid word retained");
+        engine.reset();
+        type(engine, "cei");
+        CHECK_MSG(contains(engine.visible_candidates(), "𤭢"),
+                  "extension-plane character retained");
+    }
+
+    // ---- selecting a candidate once promotes it within its tier -----------
+    {
+        write_config(config_home, "{}");
+        const std::string learn_dir = user_dir + "-learn";
+        ::mkdir(learn_dir.c_str(), 0755);
+        {
+            std::ofstream fresh(learn_dir + "/user.tsv", std::ios::trunc);
+        }
+        std::string chosen;
+        {
+            qingwu::Engine first;
+            CHECK_MSG(first.initialize(data_dir, learn_dir),
+                      "initialize learning writer");
+            type(first, "sh");
+            const auto list = first.visible_candidates();
+            CHECK_MSG(list.size() >= 4, "enough candidates to test ranking");
+            chosen = first.select_visible(3);
+            CHECK_MSG(!chosen.empty() && chosen != "是",
+                      "selected a non-default candidate");
+            CHECK_MSG(first.save(), "save learned count");
+        }
+        {
+            qingwu::Engine second;
+            CHECK_MSG(second.initialize(data_dir, learn_dir),
+                      "initialize learning reader");
+            type(second, "sh");
+            const auto list = second.visible_candidates();
+            CHECK_MSG(!list.empty() && list.front().text == chosen,
+                      "one selection promotes the learned candidate");
+        }
     }
 
     // ---- arrow keys edit the composition caret ----------------------------

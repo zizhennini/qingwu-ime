@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-**面向 Linux 桌面的中文拼音输入法** —— 146 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 12 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
+**面向 Linux 桌面的中文拼音输入法** —— 92.8 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 12 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-双框架)
 [![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?include_prereleases&style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases)
@@ -13,7 +13,7 @@
 > 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
-- ⌨️ **大词库 + 真组句**：146 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语
+- ⌨️ **大词库 + 真组句**：92.8 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语
 - 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、12 套主题（含 7 套青梧专属），鼠标点选与翻页
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
 
@@ -182,7 +182,7 @@ data/                   —— 构建期从上游词库生成的二进制词典
 
 | 资产 | 复用方式 |
 | --- | --- |
-| 146 万条拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 转成 Linux 二进制索引 |
+| 上游拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 清洗并补齐简拼，再合并 `data/qingwu-extra.tsv`，生成 92.8 万条主索引与 92.5 万条简拼索引 |
 | 拼音 / 双拼方案 `schemas/*.schema.json` | 原样随包安装，运行时直接解析双拼映射 |
 | 合法音节集合 (`spellings` 表) | 生成 `qingwu.syllables`，供音节切分使用 |
 | `default.json` / `themes.json` / `punctuation.json` / 英文词表 | 原样随包安装 |
@@ -322,7 +322,7 @@ bash scripts/install-local.sh --no-restart  # 安装后不重启输入法
 
 本地包版本形如 `0.1.2+local.20261215.1123.ac10697`，高于最近的正式版，后续正式包仍能正常覆盖升级；工作区有未提交改动时会追加 `.dirty` 后缀。安装优先使用无密码 `sudo`，否则弹出桌面授权框；随后自动重启 fcitx 与 `qingwu-tray`，并打印当前状态摘要。
 
-打包用 `cmake --install` 到 staging 目录再 `dpkg-deb -b -Zgzip -z1`：CPack 默认的 xz 压缩在 46 MiB 二进制词典上会耗时过久，快速 gzip 只需几秒。产物在 `dist/qingwu-ime_<版本>_<架构>.deb`。
+打包用 `cmake --install` 到 staging 目录再 `dpkg-deb -b -Zgzip -z1`：CPack 默认的 xz 压缩在约 58 MiB 的二进制词典上会耗时过久，快速 gzip 只需几秒。产物在 `dist/qingwu-ime_<版本>_<架构>.deb`。
 
 单独编译 / 测试：
 
@@ -411,9 +411,9 @@ Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对�
 2. 托盘图标只在青梧被激活时显示；未运行 qingwu-tray 时托盘上只有 Fcitx 自带图标，右键它当然没有青梧的皮肤菜单
 3. `qingwu-tray --check` 可查看当前框架、输入法状态、配置与皮肤列表
 
-### 📦 安装包为什么有 20 MB？
+### 📦 安装包为什么有 28 MB？
 
-主要来自 46 MiB 的二进制词典（约 72 万条主索引 + 72 万条简拼索引），压缩后约 20 MB。词典用 mmap 只读加载，不占常驻内存。
+主要来自共约 58 MiB 的两个二进制词典（主索引 33.1 MiB / 928,310 条，简拼索引 25.3 MiB / 924,725 条），gzip 压缩后安装包约 28 MB。词典用 mmap 只读加载、按需分页，不会整份读入常驻内存。
 
 ### 🐞 反馈问题
 
@@ -430,6 +430,7 @@ qingwu-ime/
 │   ├── fcitx/             # Fcitx 4 适配层
 │   └── fcitx5/            # Fcitx 5 适配层
 ├── data/
+│   ├── qingwu-extra.tsv   # 青梧品牌词与现代词补充词库（构建期合并）
 │   ├── skins/             # 12 套 Fcitx 4 皮肤（已提交的生成产物）
 │   └── fcitx5-themes/     # 对应的 Fcitx 5 主题（由脚本转换）
 ├── scripts/               # 构建、打包、词典 / 皮肤生成、截图、qingwu-config / qingwu-tray
@@ -448,7 +449,7 @@ qingwu-ime/
 
 | 项目 | 在青梧中的角色 |
 | --- | --- |
-| [知意输入法（Windows）](https://github.com/dd1000001000/zhiyi_ime) | 146 万条拼音词库、双拼 schema、组句 / 简拼 / 标点等产品行为参考 |
+| [知意输入法（Windows）](https://github.com/dd1000001000/zhiyi_ime) | 拼音词库、双拼 schema、组句 / 简拼 / 标点等产品行为参考 |
 | [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux) | 本项目的直接上游与分支基础 |
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | 输入法框架、classic-ui 主题格式、testfrontend 端到端测试设施 |
 | [青简输入法](https://github.com/qingjian-team/qingjian) | 5 套青简配色皮肤的移植来源；青梧专属主题的圆角卡片风格亦受其启发 |

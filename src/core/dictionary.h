@@ -34,8 +34,9 @@ public:
     std::vector<DictCandidate> exact(const std::string& code, std::size_t limit) const;
 
     // Highest-frequency entries whose code starts with `prefix`. The range is
-    // contiguous because the index is sorted by code; a bounded top-N heap
-    // keeps this cheap even for short prefixes.
+    // contiguous because the index is sorted by code; the full range is
+    // scanned in place with a bounded top-N heap, so short prefixes never lose
+    // high-frequency candidates to a scan cap.
     std::vector<DictCandidate> prefix(const std::string& prefix, std::size_t limit) const;
 
     // Longest code in the dictionary that is a prefix of `input`, plus its
@@ -55,8 +56,10 @@ private:
 
     std::string code_at(const DictEntry& e) const;
     std::string text_at(const DictEntry& e) const;
+    bool entry_has_code(const DictEntry& e, const std::string& code) const;
     // First entry with code >= key (byte-wise strcmp semantics).
     std::size_t lower_bound(const std::string& key) const;
+    std::size_t lower_bound_bytes(const char* key, std::size_t key_len) const;
 };
 
 }  // namespace qingwu

@@ -365,10 +365,17 @@ void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
         c.consumed = consumed;
         c.raw_consumed = raw_consumed;
         c.kind = kind;
+        std::int64_t boost = 0;
         const auto learned = user_freq_.find(item.text);
-        const std::int64_t boost = learned == user_freq_.end()
-                                       ? 0
-                                       : static_cast<std::int64_t>(learned->second) * 200000;
+        if (learned != user_freq_.end() && learned->second > 0) {
+            // One selection should normally move the chosen word to the top
+            // of its own candidate tier.  Cap the boost below one tier gap
+            // (1e9) so learned words still cannot jump ahead of exact matches
+            // from the initials/prefix tiers.
+            const std::int64_t uses =
+                std::min<std::int64_t>(learned->second, 9);
+            boost = uses * 100000000LL;
+        }
         c.score = static_cast<std::int64_t>(10 - kind) * 1000000000LL +
                   item.freq + boost;
         candidates_.push_back(std::move(c));
@@ -433,24 +440,31 @@ void Engine::refresh_candidates() {
     }
 
     // 0a. A full sentence built from the whole input is the most likely intent.
+    //     Greedy dictionary-word segmentation outranks a plain one-character-
+    //     per-syllable chain: the latter is a useful fallback for unknown
+    //     sentences, but e.g. "shurufa" should not show 书如发 above 输入法.
     if (config_.enable_sentence) {
         std::vector<Candidate> sentence;
         std::set<std::string> seen_sentence;
-        for (const auto& variant : variants) {
-            for (const std::string& text :
-                 {compose_greedy(variant), compose_syllables(variant)}) {
-                if (text.empty() || text.size() < 6 ||
-                    !seen_sentence.insert(text).second) {
-                    continue;
-                }
-                Candidate c;
-                c.text = text;
-                c.comment = "句";
-                c.consumed = input_.size();
-                c.kind = 0;
-                c.score = 10LL * 1000000000LL;
-                sentence.push_back(std::move(c));
+        auto add_sentence = [&](const std::string& text,
+                                std::int64_t score) {
+            if (text.empty() || text.size() < 6 ||
+                !seen_sentence.insert(text).second) {
+                return;
             }
+            Candidate c;
+            c.text = text;
+            c.comment = "句";
+            c.consumed = input_.size();
+            c.kind = 0;
+            c.score = score;
+            sentence.push_back(std::move(c));
+        };
+        for (const auto& variant : variants) {
+            add_sentence(compose_greedy(variant), 10LL * 1000000000LL);
+        }
+        for (const auto& variant : variants) {
+            add_sentence(compose_syllables(variant), 7500000000LL);
         }
         for (auto& c : sentence) {
             if (candidates_.size() >= kMaxCandidates) break;

@@ -15,18 +15,24 @@
 namespace qingwu {
 namespace {
 
-int compare_code(const char* a, std::size_t alen, const std::string& b) {
-    const std::size_t n = std::min(alen, b.size());
-    const int cmp = std::memcmp(a, b.data(), n);
+int compare_code(const char* a, std::size_t alen, const char* b,
+                 std::size_t blen) {
+    const std::size_t n = std::min(alen, blen);
+    const int cmp = n == 0 ? 0 : std::memcmp(a, b, n);
     if (cmp != 0) return cmp;
-    if (alen < b.size()) return -1;
-    if (alen > b.size()) return 1;
+    if (alen < blen) return -1;
+    if (alen > blen) return 1;
     return 0;
 }
 
-struct ScoreGreater {
-    bool operator()(const DictCandidate& a, const DictCandidate& b) const {
-        return a.freq > b.freq;  // min-heap on frequency
+bool valid_code(const DictEntry& e, std::size_t strings_size) {
+    return e.code_off <= strings_size &&
+           e.code_len <= strings_size - e.code_off;
+}
+
+struct FreqGreater {
+    bool operator()(const DictEntry* a, const DictEntry* b) const {
+        return a->freq > b->freq;  // min-heap on frequency
     }
 };
 
@@ -82,9 +88,7 @@ bool Dictionary::open(const std::string& path) {
 std::string Dictionary::code_at(const DictEntry& e) const {
     // Validate against the string blob before doing pointer arithmetic: a
     // truncated/corrupt file must not turn into an out-of-bounds read.
-    if (e.code_off > strings_size_ || e.code_len > strings_size_ - e.code_off) {
-        return {};
-    }
+    if (!valid_code(e, strings_size_)) return {};
     return std::string(strings_ + e.code_off, e.code_len);
 }
 
@@ -95,17 +99,17 @@ std::string Dictionary::text_at(const DictEntry& e) const {
     return std::string(strings_ + e.text_off, e.text_len);
 }
 
-std::size_t Dictionary::lower_bound(const std::string& key) const {
+std::size_t Dictionary::lower_bound_bytes(const char* key,
+                                          std::size_t key_len) const {
     std::size_t lo = 0, hi = count_;
     while (lo < hi) {
         const std::size_t mid = lo + (hi - lo) / 2;
         const DictEntry& e = entries_[mid];
-        // Same bounds check as code_at(), but without allocating: this runs
-        // O(log n) times per keystroke.
-        const bool valid =
-            e.code_off <= strings_size_ && e.code_len <= strings_size_ - e.code_off;
-        const int cmp = valid
-                            ? compare_code(strings_ + e.code_off, e.code_len, key)
+        // Bound-checked in-place comparison: this runs O(log n) times per
+        // keystroke and must not allocate a std::string for the code.
+        const int cmp = valid_code(e, strings_size_)
+                            ? compare_code(strings_ + e.code_off, e.code_len,
+                                           key, key_len)
                             : -1;
         if (cmp < 0) {
             lo = mid + 1;
@@ -116,15 +120,30 @@ std::size_t Dictionary::lower_bound(const std::string& key) const {
     return lo;
 }
 
+std::size_t Dictionary::lower_bound(const std::string& key) const {
+    return lower_bound_bytes(key.data(), key.size());
+}
+
+bool Dictionary::entry_has_code(const DictEntry& e,
+                                const std::string& code) const {
+    return valid_code(e, strings_size_) && e.code_len == code.size() &&
+           std::memcmp(strings_ + e.code_off, code.data(), code.size()) == 0;
+}
+
 std::vector<DictCandidate> Dictionary::exact(const std::string& code,
                                              std::size_t limit) const {
     std::vector<DictCandidate> result;
     if (!is_open() || code.empty() || limit == 0) return result;
     std::size_t i = lower_bound(code);
+    // Entries with the same code are stored by frequency descending, so the
+    // first `limit` rows already are the best candidates.
+    result.reserve(std::min<std::size_t>(limit, 32));
     for (; i < count_ && result.size() < limit; ++i) {
         const DictEntry& e = entries_[i];
-        if (code_at(e) != code) break;
-        result.push_back(DictCandidate{text_at(e), code, e.freq});
+        if (!entry_has_code(e, code)) break;
+        std::string text = text_at(e);
+        if (text.empty() && e.text_len != 0) break;
+        result.push_back(DictCandidate{std::move(text), code, e.freq});
     }
     return result;
 }
@@ -132,7 +151,7 @@ std::vector<DictCandidate> Dictionary::exact(const std::string& code,
 bool Dictionary::has_code(const std::string& code) const {
     if (!is_open() || code.empty()) return false;
     const std::size_t i = lower_bound(code);
-    return i < count_ && code_at(entries_[i]) == code;
+    return i < count_ && entry_has_code(entries_[i], code);
 }
 
 std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
@@ -140,27 +159,36 @@ std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
     std::vector<DictCandidate> result;
     if (!is_open() || prefix.empty() || limit == 0) return result;
     const std::size_t start = lower_bound(prefix);
-    std::priority_queue<DictCandidate, std::vector<DictCandidate>, ScoreGreater> heap;
-    std::size_t scanned = 0;
-    constexpr std::size_t kMaxScan = 40000;
-    for (std::size_t i = start; i < count_ && scanned < kMaxScan; ++i, ++scanned) {
+    const std::size_t prefix_len = prefix.size();
+    // The whole [prefix, nextPrefix) range is contiguous in the code-sorted
+    // index.  Do not cap the scan: short prefixes such as "sh" or "y" span
+    // 45k-65k rows, and a fixed cap silently dropped high-frequency words
+    // ("说", "与", "子", ...) that happened to sort past the cut-off.
+    // Compare in place and only materialise strings for rows that enter the
+    // bounded top-N heap; that keeps even the widest range allocation-free.
+    std::priority_queue<const DictEntry*, std::vector<const DictEntry*>,
+                        FreqGreater>
+        heap;
+    for (std::size_t i = start; i < count_; ++i) {
         const DictEntry& e = entries_[i];
-        const std::string code = code_at(e);
-        if (code.size() < prefix.size() ||
-            code.compare(0, prefix.size(), prefix) != 0) {
+        if (!valid_code(e, strings_size_) || e.code_len < prefix_len ||
+            std::memcmp(strings_ + e.code_off, prefix.data(), prefix_len) != 0) {
             break;
         }
         if (heap.size() < limit) {
-            heap.push(DictCandidate{text_at(e), code, e.freq});
-        } else if (e.freq > heap.top().freq) {
+            heap.push(&e);
+        } else if (e.freq > heap.top()->freq) {
             heap.pop();
-            heap.push(DictCandidate{text_at(e), code, e.freq});
+            heap.push(&e);
         }
     }
     result.reserve(heap.size());
     while (!heap.empty()) {
-        result.push_back(heap.top());
+        const DictEntry* e = heap.top();
         heap.pop();
+        std::string text = text_at(*e);
+        if (text.empty() && e->text_len != 0) continue;
+        result.push_back(DictCandidate{std::move(text), code_at(*e), e->freq});
     }
     std::sort(result.begin(), result.end(),
               [](const DictCandidate& a, const DictCandidate& b) {
@@ -173,23 +201,30 @@ std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
 bool Dictionary::longest_prefix_word(const std::string& input, std::size_t* consumed,
                                      DictCandidate* out) const {
     if (!is_open() || input.empty()) return false;
-    // The index is sorted by code, so walking backwards from the position of
-    // the longest possible prefix finds the longest matching code first.
-    std::size_t best_len = 0;
-    DictCandidate best;
-    for (std::size_t len = std::min<std::size_t>(input.size(), 24); len > 0; --len) {
-        const std::string key = input.substr(0, len);
-        const auto hits = exact(key, 1);
-        if (!hits.empty()) {
-            best = hits.front();
-            best_len = len;
-            break;
+    // Probe every prefix length from longest to shortest with an allocation-
+    // free binary search.  The engine accepts up to 64 bytes of pinyin; the
+    // old 24-byte limit missed 25-64-byte codes such as the 29-byte
+    // quanmianjianshexiaokangshehui (全面建设小康社会).
+    const char* base = input.data();
+    const std::size_t max_len = input.size();
+    for (std::size_t len = max_len; len > 0; --len) {
+        const std::size_t i = lower_bound_bytes(base, len);
+        if (i >= count_) continue;
+        const DictEntry& e = entries_[i];
+        if (!valid_code(e, strings_size_) || e.code_len != len ||
+            std::memcmp(strings_ + e.code_off, base, len) != 0) {
+            continue;
         }
+        std::string text = text_at(e);
+        if (text.empty() && e.text_len != 0) continue;
+        if (consumed) *consumed = len;
+        if (out) {
+            const std::string code(base, len);
+            *out = DictCandidate{std::move(text), code, e.freq};
+        }
+        return true;
     }
-    if (best_len == 0) return false;
-    if (consumed) *consumed = best_len;
-    if (out) *out = std::move(best);
-    return true;
+    return false;
 }
 
 }  // namespace qingwu
