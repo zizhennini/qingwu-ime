@@ -5,10 +5,10 @@
 
 Fcitx4 的候选窗由 classic-ui 绘制，皮肤从 /usr/share/fcitx/skin/<id>/fcitx_skin.conf 读。
 本脚本改编自 qingjian-team/qingjian 仓库的 apps/linux/fcitx4/skin/generate.py。
-早期五套皮肤沿用青简（qingjian）的调色板、字号与边距，但候选窗、菜单、翻页
-箭头和托盘/主栏图标全部由本脚本重绘（柔和竖向渐变、主题色细线与折角箭头），
-不再引用青简、知意或其它上游的任何 PNG。皮肤 id 统一加 qingwu- 前缀，避免与
-青简官方 qingjian-fcitx4 包的文件冲突。
+早期五套皮肤沿用青简（qingjian）的调色板，候选窗、菜单、翻页箭头和托盘/主栏
+图标全部由本脚本重绘；2026-12 起 12 套皮肤统一换成圆角玻璃面板 + 烘焙投影 +
+主题色 1px 描边 + 实色胶囊高亮，不再引用青简、知意或其它上游的任何 PNG。
+皮肤 id 统一加 qingwu- 前缀，避免与青简官方 qingjian-fcitx4 包的文件冲突。
 
 生成产物直接提交在 data/skins/，构建期不需要运行本脚本。再生成需要
 Python Pillow >= 8.2（rounded_rectangle）：
@@ -17,16 +17,15 @@ Python Pillow >= 8.2（rounded_rectangle）：
 
 早期五套皮肤：简白（白底黑字）、深黑（黑底白字）、青简绿、青简橙、青简蓝。
 2026-12 加入三套青梧专属主题：墨玉（暗色渐变的旗舰主题）、流光、竹影。
-2026-12 又加入四套带图形元素的青梧专属主题：键猫（键帽/猫爪，向 BongoCat
-致意）、星港（夜空星点与天际线）、苔原（苔绿与蕨叶）、樱雾（浅粉与花瓣）。
-所有图形均由 Pillow 原创绘制，不引用第三方主题或 BongoCat 模型素材。
+2026-12 又加入四套青梧专属主题：键猫（奶油橙，向 BongoCat 致意）、星港
+（深蓝夜空）、苔原（苔绿琥珀）、樱雾（浅粉玫红）。候选窗的个性来自配色与
+高亮，不再往背景里塞图层：9-patch 会把落在拉伸区里的纹样拖成糊痕。
 可只重建指定主题，避免无关 PNG 因 Pillow 版本差异产生噪声：
 
     python3 scripts/generate_skin.py qingwu-keycat qingwu-starport \\
         qingwu-moss qingwu-sakura
 """
 import math
-import random
 import shutil
 import sys
 from pathlib import Path
@@ -105,7 +104,7 @@ LIUGUANG = {
     "text": (22, 54, 61),
     "gloss": (60, 98, 106),
     "faint": (128, 163, 170),
-    # 首候选在 #cdeeea 高亮底上需 ≥4.5:1，收深一档
+    # 首候选胶囊的底色；字色由 pill_colors() 按对比度自动挑选
     "fresh": (0, 109, 100),
     "cloud": (32, 120, 190),
     "accent": (0, 168, 150),
@@ -116,26 +115,27 @@ ZHUYING = {
     "text": (42, 61, 33),
     "gloss": (85, 108, 66),
     "faint": (140, 158, 118),
-    # 首候选在 #deebc6 高亮底上需 ≥4.5:1，收深一档
+    # 首候选胶囊的底色；字色由 pill_colors() 按对比度自动挑选
     "fresh": (66, 100, 26),
     "cloud": (0, 145, 130),
     "accent": (96, 148, 52),
 }
 
-# ---- 青梧专属图形主题（2026-12 新增） --------------------------------
-# 键猫：暖奶油底 + 键盘键帽顶栏 + 猫爪。向 BongoCat 的「猫在打字」
-# 概念致意，但图形全部由本脚本原创绘制，不使用其模型或美术资源。
+# ---- 青梧专属概念主题（2026-12 新增） ------------------------------
+# 四套概念主题只保留配色，背景不再放会被 9-patch 拉花或被误认成旧图形的
+# 装饰；键猫额外保留一枚原创 22px 猫头 logo，向 BongoCat 的「猫在打字」
+# 概念致意，不使用其模型或美术资源。
 KEYCAT = {
     "surface": (255, 247, 237),
     "text": (61, 42, 30),
     "gloss": (110, 80, 60),
     "faint": (134, 102, 80),
-    # 首候选在 #ffe7ce 高亮底上需 ≥4.5:1
+    # 首候选胶囊的底色；字色由 pill_colors() 按对比度自动挑选
     "fresh": (170, 58, 16),
     "cloud": (13, 110, 115),
     "accent": (234, 88, 12),
 }
-# 星港：深蓝夜空 + 霓虹青紫 + 城市天际线，夜色灵感来自 Tokyo Night。
+# 星港：深蓝夜空 + 霓虹青紫，夜色灵感来自 Tokyo Night。
 STARPORT = {
     "surface": (23, 27, 46),
     "text": (224, 231, 255),
@@ -145,7 +145,7 @@ STARPORT = {
     "cloud": (187, 154, 247),
     "accent": (122, 162, 247),
 }
-# 苔原：苔绿暗色 + 琥珀强调 + 蕨叶，暖绿灵感来自 Everforest。
+# 苔原：苔绿暗色 + 琥珀强调，暖绿灵感来自 Everforest。
 MOSS = {
     "surface": (43, 51, 46),
     "text": (237, 232, 213),
@@ -155,7 +155,7 @@ MOSS = {
     "cloud": (127, 181, 168),
     "accent": (167, 192, 120),
 }
-# 樱雾：浅粉晨雾 + 樱花花瓣 + 玫红强调，柔和色感参考 Catppuccin / Rosé Pine。
+# 樱雾：浅粉晨雾 + 玫红强调，柔和色感参考 Catppuccin / Rosé Pine。
 SAKURA = {
     "surface": (255, 242, 246),
     "text": (74, 43, 58),
@@ -177,53 +177,32 @@ SKINS = (
     ("qingwu", "青梧墨玉", "青梧专属：墨青渐变底、玉色首候选",
      INK_JADE, {"gradient": ((38, 57, 57), (16, 26, 28)),
                 "arrow": INK_JADE["fresh"],
-                "accent_line": INK_JADE["fresh"],
                 "author": "青梧输入法"}),
     ("qingwu-liuguang", "青梧流光", "青梧专属：淡青流光渐变、青绿强调",
      LIUGUANG, {"gradient": ((232, 250, 252), (222, 238, 252)),
                 "arrow": LIUGUANG["accent"],
-                "accent_line": LIUGUANG["accent"],
                 "author": "青梧输入法"}),
     ("qingwu-zhuying", "青梧竹影", "青梧专属：暖白竹影渐变、竹青强调",
      ZHUYING, {"gradient": ((248, 250, 240), (229, 239, 215)),
                "arrow": ZHUYING["accent"],
-               "accent_line": ZHUYING["accent"],
                "author": "青梧输入法"}),
-    # 四套带原创图形的主题：键帽/猫爪、星点/天际线、蕨叶、花瓣。
-    ("qingwu-keycat", "青梧键猫", "青梧专属：奶油底、键帽顶栏与猫爪",
-     KEYCAT, {"width": 800, "margin_y": 16, "arrow_y": 20,
-              "gradient": ((255, 251, 244), (255, 235, 214)),
+    # 四套概念主题：只保留配色差异；键猫多一枚猫头 logo。
+    ("qingwu-keycat", "青梧键猫", "青梧专属：奶油橙、暖调高亮",
+     KEYCAT, {"gradient": ((255, 251, 244), (255, 235, 214)),
               "arrow": (194, 65, 12),
-              "accent_line": (249, 168, 92),
-              "top_keys": ((249, 115, 22), (245, 158, 11), (13, 148, 136),
-                           (251, 146, 60), (217, 119, 6)),
-              "paws": (234, 88, 12, 64),
               "logo": "cat",
               "author": "青梧输入法"}),
-    ("qingwu-starport", "青梧星港", "青梧专属：深蓝夜空、霓虹星点与天际线",
-     STARPORT, {"width": 800, "margin_y": 16, "arrow_y": 20,
-                "gradient": ((28, 34, 58), (13, 16, 30)),
+    ("qingwu-starport", "青梧星港", "青梧专属：深蓝夜空、霓虹高亮",
+     STARPORT, {"gradient": ((28, 34, 58), (13, 16, 30)),
                 "arrow": STARPORT["fresh"],
-                "accent_line": STARPORT["fresh"],
-                "accent_line2": STARPORT["cloud"],
-                "stars": ((125, 207, 255, 92), (187, 154, 247, 78),
-                          (224, 231, 255, 64)),
-                "skyline": (8, 11, 22, 110),
                 "author": "青梧输入法"}),
-    ("qingwu-moss", "青梧苔原", "青梧专属：苔绿暗色、琥珀强调与蕨叶",
-     MOSS, {"width": 800, "margin_y": 16, "arrow_y": 20,
-            "gradient": ((52, 62, 55), (27, 33, 29)),
+    ("qingwu-moss", "青梧苔原", "青梧专属：苔绿暗色、琥珀高亮",
+     MOSS, {"gradient": ((52, 62, 55), (27, 33, 29)),
             "arrow": MOSS["fresh"],
-            "accent_line": MOSS["accent"],
-            "top_dashes": (224, 176, 96, 150),
-            "leaves": (127, 181, 168, 86),
             "author": "青梧输入法"}),
-    ("qingwu-sakura", "青梧樱雾", "青梧专属：浅粉晨雾、花瓣与玫红强调",
-     SAKURA, {"width": 800, "margin_y": 16, "arrow_y": 20,
-              "gradient": ((255, 250, 252), (252, 231, 240)),
+    ("qingwu-sakura", "青梧樱雾", "青梧专属：浅粉晨雾、玫红高亮",
+     SAKURA, {"gradient": ((255, 250, 252), (252, 231, 240)),
               "arrow": SAKURA["fresh"],
-              "accent_line": SAKURA["accent"],
-              "petals": (219, 112, 147, 80),
               "author": "青梧输入法"}),
 )
 
@@ -232,6 +211,8 @@ Name={name}
 Version=1
 Author={author}
 Desc={desc}
+ShadowPad={shadow_pad}
+PanelRadius={panel_radius}
 
 [SkinFont]
 FontSize={font_size}
@@ -252,29 +233,29 @@ BackImg=bar.png
 Logo=logo.png
 Eng=en.png
 Active=cn.png
-MarginLeft=4
-MarginRight=4
-MarginTop=4
-MarginBottom=4
+MarginLeft={corner}
+MarginRight={corner}
+MarginTop={corner}
+MarginBottom={corner}
 UseCustomTextIconColor=True
 ActiveTextIconColor={accent}
 InactiveTextIconColor={faint}
 
 [SkinInputBar]
 BackImg=input.png
-MarginLeft=12
-MarginRight=12
-MarginTop={margin_top}
-MarginBottom={margin_bottom}
+MarginLeft={corner}
+MarginRight={corner}
+MarginTop={corner}
+MarginBottom={corner}
 CursorColor={fresh}
 InputPos=0
 OutputPos=0
 BackArrow=prev.png
 ForwardArrow=next.png
-BackArrowX=10
-BackArrowY={arrow_y}
-ForwardArrowX=6
-ForwardArrowY={arrow_y}
+BackArrowX=18
+BackArrowY=24
+ForwardArrowX=10
+ForwardArrowY=24
 
 [SkinTrayIcon]
 Active=active.png
@@ -282,10 +263,10 @@ Inactive=inactive.png
 
 [SkinMenu]
 BackImg=menu.png
-MarginLeft=8
-MarginRight=8
-MarginTop=6
-MarginBottom=6
+MarginLeft={corner}
+MarginRight={corner}
+MarginTop={corner}
+MarginBottom={corner}
 ActiveColor={accent}
 LineColor={faint}
 
@@ -312,36 +293,42 @@ def qingjian_style(palette):
     """Artwork for the five Qingjian-palette skins.
 
     The palettes and the fcitx_skin.conf template follow Qingjian, but every
-    image is drawn here: a soft vertical shade, an accent hairline and chevron
-    page arrows. That keeps the Qingjian colour identity while no PNG is a copy
-    of the upstream (or Zhiyi) artwork.
+    image is drawn here: a soft vertical shade, a theme-tinted hairline and
+    chevron page arrows. That keeps the Qingjian colour identity while no PNG
+    is a copy of the upstream (or Zhiyi) artwork.
     """
     return {
         "gradient": (shade(palette["surface"], 0.025),
                      shade(palette["surface"], -0.025)),
         "arrow": palette["faint"],
-        "accent_line": (palette["accent"] if luminance(palette["surface"]) > 0.5
-                        else palette["faint"]),
         "arrow_chevron": True,
         "author": "青梧输入法",
     }
 
 
+# ---- 面板绘制 -------------------------------------------------------
+# 现代候选窗的三件套：圆角、烘焙投影、主题色细描边。9-patch 只拉伸中间段，
+# 四角与投影是固定像素，所以圆角和阴影都落在固定角区里，窗口再宽也不会
+# 被拉扁；也正因如此，背景里不再放任何会被横向拉开的装饰图形。
+# 投影留白：模糊半径 5 + 下移 2 的投影在 blur 后仍会拖出尾巴。留 12px 时
+# 底部 alpha 还有 3/255、左右各 1/255，会被裁成硬边；实测 15px 才让四边
+# alpha 全为 0。这个值同时决定 9-patch 固定角（+圆角半径）和 fcitx5 的
+# ContentMargin 基础偏移。
+SHADOW_PAD = 15
+SHADOW_ALPHA = 96
+SHADOW_BLUR = 5
+SHADOW_OFFSET = 2
+PANEL_RADIUS = 12
+
+
 def border_for(palette):
-    # 浅底用淡黑边，深底用淡白边
-    return (0, 0, 0, 26) if luminance(palette["surface"]) > 0.5 else (255, 255, 255, 34)
+    # 直接取主题强调色往底色里退 55%：比纯黑/纯白描边更有主题感，又不会
+    # 变成廉价的彩色外框。alpha 保持 255，生成的 PNG 只有「面板实体」和
+    # 「投影」两层透明度，fcitx5 主题才能靠 alpha 认出面板的真实边界。
+    return _mix(palette["accent"], palette["surface"], 0.55) + (255,)
 
 
-def rounded(size, fill, radius, border=None):
-    image = Image.new("RGBA", size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle(
-        (0, 0, size[0] - 1, size[1] - 1), radius=radius, fill=fill, outline=border, width=1
-    )
-    return image
-
-
-def gradient(size, top, bottom, radius, border=None):
+def gradient(size, top, bottom, radius):
     """Vertical gradient clipped to a rounded rectangle (9-patch friendly)."""
     width, height = size
     strip = Image.new("RGB", (1, height))
@@ -358,154 +345,87 @@ def gradient(size, top, bottom, radius, border=None):
     )
     image = Image.new("RGBA", size, (0, 0, 0, 0))
     image.paste(body, (0, 0), mask)
-    if border is not None:
-        ImageDraw.Draw(image).rounded_rectangle(
-            (0, 0, width - 1, height - 1), radius=radius, outline=border, width=1
-        )
     return image
 
 
-# ---- 原创图形元素 ----------------------------------------------------
-# 图形主题使用 800x100 的背景源图：9-patch 只横向缩放中段，图形宽度与间距
-# 按比例轻微变化，键帽、猫爪、星点、花瓣不会被拉成难以辨认的细长条。
+def surface_image(size, radius, palette, style):
+    style = style or {}
+    pad = SHADOW_PAD
+    body_size = (size[0] - 2 * pad, size[1] - 2 * pad)
+    bw, bh = body_size
+    top, bottom = style.get("gradient", (shade(palette["surface"], 0.03),
+                                        shade(palette["surface"], -0.03)))
+    body = gradient(body_size, top, bottom, radius)
 
-def _key_row(draw, size, colors, y=4, height=9, width=15, gap=4):
-    """Top edge: a row of keycaps in the theme's accent colors."""
-    x, index = 3, 0
-    while x < size[0] - 2:
-        w = width + (5 if index % 4 == 3 else 0)
-        draw.rounded_rectangle(
-            (x, y, x + w - 1, y + height - 1), radius=3,
-            fill=colors[index % len(colors)] + (225,)
-        )
-        draw.line((x + 2, y + 1, x + w - 3, y + 1),
-                  fill=(255, 255, 255, 70), width=1)
-        x += w + gap
-        index += 1
+    # 顶部内侧高光：让上边缘有一点点厚度，像一块玻璃。必须叠一层再合成，
+    # 直接 draw 会把半透明白色替换成灰色像素。
+    light = 58 if luminance(palette["surface"]) > 0.5 else 26
+    gloss = Image.new("RGBA", body_size, (0, 0, 0, 0))
+    ImageDraw.Draw(gloss).line(
+        (radius + 1, 1, bw - radius - 2, 1), fill=(255, 255, 255, light))
+    body.alpha_composite(gloss)
+    # 主题色描边画在最后一层，圆角边缘才干净
+    ImageDraw.Draw(body).rounded_rectangle(
+        (0, 0, bw - 1, bh - 1), radius=radius,
+        outline=border_for(palette), width=1)
 
-
-def _paw_row(draw, size, color, y):
-    """Repeated paws along the bottom edge; a wide source keeps them round."""
-    for cx in range(16, size[0] - 10, 44):
-        draw.ellipse((cx - 4, y, cx + 4, y + 6), fill=color)
-        for dx in (-5, 0, 5):
-            draw.ellipse((cx + dx - 2, y - 4, cx + dx + 2, y), fill=color)
-
-
-def _stars(draw, size, colors, count=None):
-    """Stars along the top edge; a wide source image keeps them point-like."""
-    rng = random.Random(7)
-    count = count or max(8, size[0] // 28)
-    for index in range(count):
-        x = rng.randint(4, size[0] - 4)
-        y = rng.randint(3, 13)
-        r = 1 if index % 4 else 2
-        draw.ellipse((x - r, y - r, x + r, y + r),
-                     fill=colors[index % len(colors)])
+    # 烘焙投影：直接模糊一张下移的圆角实心遮罩，比画多层同心椭圆干净
+    shadow_mask = Image.new("L", size, 0)
+    solid = Image.new("L", body_size, 0)
+    ImageDraw.Draw(solid).rounded_rectangle(
+        (0, 0, bw - 1, bh - 1), radius=radius, fill=SHADOW_ALPHA)
+    shadow_mask.paste(solid, (pad, pad + SHADOW_OFFSET))
+    shadow_mask = shadow_mask.filter(ImageFilter.GaussianBlur(SHADOW_BLUR))
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    canvas.putalpha(shadow_mask)
+    canvas.alpha_composite(body, (pad, pad))
+    return canvas
 
 
-def _skyline(draw, size, color):
-    rng = random.Random(11)
-    x, floor = 0, size[1] - 1
-    while x < size[0]:
-        w = rng.randint(7, 16)
-        h = rng.randint(5, 13)
-        draw.rectangle((x, floor - h, x + w - 1, floor), fill=color)
-        if rng.random() < 0.45:
-            draw.rectangle((x + 2, floor - h - 3, x + 3, floor - h - 1),
-                           fill=color)
-        x += w + rng.randint(1, 4)
+HIGHLIGHT_SIZE = (40, 26)
 
 
-def _dashes(draw, size, color, y=6):
-    x = 6
-    while x < size[0] - 8:
-        draw.rounded_rectangle((x, y, x + 10, y + 2), radius=1, fill=color)
-        x += 16
+def _linear(channel):
+    c = channel / 255
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
-def _leaves(draw, size, color):
-    """Small fern sprigs inside the top-right and bottom-left corners."""
-    for ox, oy, dx, dy in ((size[0] - 2, 1, -1, 1),
-                           (2, size[1] - 2, 1, -1)):
-        draw.line((ox, oy, ox + dx * 12, oy + dy * 12), fill=color, width=1)
-        for i in range(1, 4):
-            x, y = ox + dx * i * 3, oy + dy * i * 3
-            draw.ellipse((x - 2, y - 1, x + 2, y + 1), fill=color)
+def contrast_ratio(a, b):
+    """WCAG 对比度，用来判断文字在胶囊底上是否还看得清。"""
+    la = 0.2126 * _linear(a[0]) + 0.7152 * _linear(a[1]) + 0.0722 * _linear(a[2])
+    lb = 0.2126 * _linear(b[0]) + 0.7152 * _linear(b[1]) + 0.0722 * _linear(b[2])
+    high, low = max(la, lb), min(la, lb)
+    return (high + 0.05) / (low + 0.05)
 
 
-def _petals(draw, size, color, count=None):
-    """Petals along the top and bottom edges; wide source keeps their shape."""
-    rng = random.Random(3)
-    count = count or max(8, size[0] // 42)
-    for index in range(count):
-        x = rng.randint(5, size[0] - 5)
-        y = rng.randint(4, 13) if index % 2 else rng.randint(size[1] - 13,
-                                                            size[1] - 4)
-        r = rng.choice((3, 4))
-        draw.ellipse((x - r, y - 1, x + r, y + 1), fill=color)
+def pill_colors(palette, target=4.6):
+    """首候选胶囊的底色与字色。
+
+    胶囊取 FirstCandColor（fresh）——那本来就是「首候选」的颜色；如果它和
+    面板正文/底色的对比度不够，就把胶囊往字色的反方向推，直到读得清为止。
+    深色主题配深字、浅色主题配白字，和 Catppuccin / Mellow 的做法一致。
+    """
+    fill = palette["fresh"]
+    dark = luminance(palette["surface"]) < 0.45
+    options = (palette["surface"], (255, 255, 255), (0, 0, 0), palette["text"]) \
+        if dark else ((255, 255, 255), (0, 0, 0), palette["text"])
+    text = max(options, key=lambda color: contrast_ratio(color, fill))
+    away = (255, 255, 255) if luminance(text) < 0.5 else (0, 0, 0)
+    for step in range(0, 61):
+        candidate = _mix(fill, away, step / 100)
+        if contrast_ratio(text, candidate) >= target:
+            return candidate, text
+    return fill, text
 
 
-def _accent_line(image, size, radius, style):
-    line = (style or {}).get("accent_line")
-    if not line:
-        return
-    draw = ImageDraw.Draw(image)
-    x0, x1 = radius + 2, size[0] - radius - 3
-    second = (style or {}).get("accent_line2")
-    if second:
-        mid = (x0 + x1) // 2
-        draw.line((x0, 1, mid, 1), fill=line + (210,), width=1)
-        draw.line((mid + 1, 1, x1, 1), fill=second + (210,), width=1)
-    else:
-        draw.line((x0, 1, x1, 1), fill=line + (200,), width=1)
-
-
-def surface_image(size, radius, palette, style, kind="input"):
-    border = border_for(palette)
-    if style and style.get("gradient"):
-        image = gradient(size, style["gradient"][0], style["gradient"][1],
-                         radius, border)
-    else:
-        image = rounded(size, palette["surface"] + (255,), radius, border)
-
-    decor = kind == "input" and any(
-        (style or {}).get(key) for key in
-        ("top_keys", "top_dashes", "stars", "skyline", "leaves", "petals",
-         "paws"))
-
-    # 键帽顶栏本身就占满顶边，不再叠加一条强调线。
-    if not (decor and style.get("top_keys")):
-        _accent_line(image, size, radius, style or {})
-
-    if decor:
-        layer = Image.new("RGBA", size, (0, 0, 0, 0))
-        draw = ImageDraw.Draw(layer)
-        if style.get("top_keys"):
-            _key_row(draw, size, style["top_keys"])
-        if style.get("top_dashes"):
-            _dashes(draw, size, style["top_dashes"])
-        if style.get("stars"):
-            _stars(draw, size, style["stars"])
-        if style.get("skyline"):
-            _skyline(draw, size, style["skyline"])
-        if style.get("leaves"):
-            _leaves(draw, size, style["leaves"])
-        if style.get("petals"):
-            _petals(draw, size, style["petals"])
-        if style.get("paws"):
-            _paw_row(draw, size, style["paws"], size[1] - 13)
-        mask = Image.new("L", size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle(
-            (0, 0, size[0] - 1, size[1] - 1), radius=radius, fill=255
-        )
-        layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
-        image.alpha_composite(layer)
-        if border is not None:
-            ImageDraw.Draw(image).rounded_rectangle(
-                (0, 0, size[0] - 1, size[1] - 1), radius=radius,
-                outline=border, width=1
-            )
+def highlight_tile(palette, radius=8):
+    """首候选的实色胶囊：和参考项目一样用饱和色块，选中项一眼就能找到。"""
+    fill, _ = pill_colors(palette)
+    edge = _mix(fill, (0, 0, 0), 0.18)
+    image = Image.new("RGBA", HIGHLIGHT_SIZE, (0, 0, 0, 0))
+    ImageDraw.Draw(image).rounded_rectangle(
+        (0, 0, HIGHLIGHT_SIZE[0] - 1, HIGHLIGHT_SIZE[1] - 1), radius=radius,
+        fill=fill + (255,), outline=edge + (255,), width=1)
     return image
 
 
@@ -569,54 +489,60 @@ def arrow(size, direction, color, chevron=False):
     image = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     w, h = size
+    # 左右两个翻页按钮在 fcitx5 里是紧贴着的，所以箭头两侧必须留透明边，
+    # 否则两个尖角会拼成一个菱形。
+    pad = 3
     if chevron:
         # A thin chevron instead of Qingjian's filled triangle, so the page
         # buttons are visibly Qingwu's own drawing.
         if direction == "left":
-            points = [(w - 2, 1), (1, h // 2), (w - 2, h - 2)]
+            points = [(w - 1 - pad, pad), (pad, h // 2), (w - 1 - pad, h - 1 - pad)]
         else:
-            points = [(1, 1), (w - 2, h // 2), (1, h - 2)]
+            points = [(pad, pad), (w - 1 - pad, h // 2), (pad, h - 1 - pad)]
         draw.line(points, fill=color, width=2, joint="curve")
     else:
         if direction == "left":
-            points = [(w - 1, 0), (0, h // 2), (w - 1, h - 1)]
+            points = [(w - 1 - pad, pad), (pad, h // 2), (w - 1 - pad, h - 1 - pad)]
         else:
-            points = [(0, 0), (w - 1, h // 2), (0, h - 1)]
+            points = [(pad, pad), (w - 1 - pad, h // 2), (pad, h - 1 - pad)]
         draw.polygon(points, fill=color)
     return image
 
 
 def build(skin_id, name, desc, palette, style=None, font_size=16):
+    style = style or {}
     out = OUT / skin_id
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
-    input_size = ((style or {}).get("width", 200), 100)
-    surface_image(input_size, 12, palette, style).save(out / "input.png")
-    surface_image((200, 40), 10, palette, style, "bar").save(out / "bar.png")
-    surface_image((200, 40), 10, palette, style, "menu").save(out / "menu.png")
+    surface_image((240, 132), PANEL_RADIUS, palette, style).save(out / "input.png")
+    surface_image((240, 72), PANEL_RADIUS, palette, style).save(out / "bar.png")
+    surface_image((240, 72), PANEL_RADIUS, palette, style).save(out / "menu.png")
+    highlight_tile(palette).save(out / "highlight.png")
     tray_icon((22, 22), palette["text"]).save(out / "active.png")
     tray_icon((22, 22), palette["faint"]).save(out / "inactive.png")
-    if (style or {}).get("logo") == "cat":
+    if style.get("logo") == "cat":
         cat_icon((22, 22), palette["accent"]).save(out / "logo.png")
     else:
         tray_icon((22, 22), palette["text"]).save(out / "logo.png")
     text_icon((24, 24), "中", palette["text"]).save(out / "cn.png")
     text_icon((24, 24), "EN", palette["faint"], 11).save(out / "en.png")
-    arrow_color = (style or {}).get("arrow", palette["faint"])
-    chevron = bool((style or {}).get("arrow_chevron"))
-    arrow((6, 12), "left", arrow_color, chevron).save(out / "prev.png")
-    arrow((6, 12), "right", arrow_color, chevron).save(out / "next.png")
+    arrow_color = style.get("arrow", palette["faint"])
+    chevron = bool(style.get("arrow_chevron"))
+    arrow((11, 16), "left", arrow_color, chevron).save(out / "prev.png")
+    arrow((11, 16), "right", arrow_color, chevron).save(out / "next.png")
 
     values = {key: rgb(value) for key, value in palette.items()}
     # 菜单高亮：深色底用白字，浅色底用深字
     values["on_accent"] = "255 255 255" if luminance(palette["accent"]) < 0.6 else "40 40 40"
+    # fcitx4 的 Margin* 同时是 9-patch 固定角和内容偏移。新 PNG 的圆角与
+    # 投影都落在 SHADOW_PAD + PANEL_RADIUS 的固定角里，三块背景统一取这个值：
+    # 拉伸区只剩面板中段，内容自然落在可见面板内 8~12px 处。
     values.update(name=name, desc=desc, font_size=font_size,
-                  author=(style or {}).get("author", "青简"),
-                  margin_top=(style or {}).get("margin_y", 8),
-                  margin_bottom=(style or {}).get("margin_y", 8),
-                  arrow_y=(style or {}).get("arrow_y", 12))
+                  shadow_pad=SHADOW_PAD, panel_radius=PANEL_RADIUS,
+                  corner=SHADOW_PAD + PANEL_RADIUS,
+                  author=style.get("author", "青简"))
     (out / "fcitx_skin.conf").write_text(SKIN_CONF.format(**values), encoding="utf-8")
 
 
