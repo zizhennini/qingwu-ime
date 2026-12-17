@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-**A Chinese pinyin input method for the Linux desktop** — 928k-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 12 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
+**A Chinese pinyin input method for the Linux desktop** — 1.91-million-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 12 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-dual-framework)
 [![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?include_prereleases&style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases)
@@ -13,7 +13,7 @@
 > 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
-- ⌨️ **Large dictionary + real sentence composition**: 928k pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
+- ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
 
@@ -182,7 +182,8 @@ The build detects the framework SDKs available on the host (`QINGWU_ENABLE_FCITX
 
 | Asset | How it is used |
 | --- | --- |
-| Upstream pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` cleans it and rebuilds the initials keys at build time, then merges `data/qingwu-extra.tsv`, producing 928,310 main entries and 924,725 initials entries |
+| Upstream pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` cleans it and rebuilds the initials keys at build time, merging `data/qingwu-extra.tsv` and the full phrase supplement `data/qingwu-full.tsv.gz` into 1,909,940 main entries and 1,906,333 initials entries |
+| Untagged upstream phrases (`code=100`) | `scripts/generate_full_lexicon.py` annotates them with pypinyin readings and writes `data/qingwu-full.tsv.gz` (9.0 MiB, committed to the repository; pypinyin is only needed to regenerate that file), merged directly at build time |
 | Pinyin / double-pinyin schemas `schemas/*.schema.json` | Installed as-is and parsed at runtime for double-pinyin mapping |
 | Legal syllable set (`spellings` table) | Generates `qingwu.syllables` for syllable splitting |
 | `default.json` / `themes.json` / `punctuation.json` / English word list | Installed as-is |
@@ -322,7 +323,7 @@ bash scripts/install-local.sh --no-restart  # install without restarting the IME
 
 The local package version looks like `0.1.2+local.20261215.1123.ac10697`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
 
-Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the ~58 MiB binary dictionaries, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
+Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the ~126 MiB binary dictionaries, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
 
 Build and test directly:
 
@@ -401,9 +402,7 @@ That is not a Qingwu bug. Fcitx 5 follows the framework-global convention: a lig
 
 ### 🧩 Which wins when initials and full pinyin conflict?
 
-Initial keys are generated from **the first letter of every Chinese character**: `办公室` → `bgs`, `中华人民共和国` → `zhrmghg`, `一年` → `yn`. When the same input can be read both as a full-pinyin prefix and as initials (for example `sh` is both a prefix of 「是」… and the initials of 「说话」), Qingwu shows full-pinyin results first, matching mainstream IMEs; pure-initial inputs that are not valid pinyin prefixes, such as `nh` and `bgs`, land directly on page one.
-
-The build script also re-segments upstream `syllable_ids` by character count: it occasionally split `gong` as `g:o:n:g` (办公室 once produced `bongs`) or merged two syllables into one (图案's `tuan`); those initial keys are now fixed. Full pinyin and sentence composition are unaffected.
+Initial keys are generated from **the first letter of every Chinese character**: `办公室` → `bgs`, `中华人民共和国` → `zhrmghg`, `一年` → `yn`. When the same input can be read both as a full-pinyin prefix and as initials (for example `sh` is both a prefix of 「是」… and the initials of 「说话」), the two share one tier and frequency decides: `sh` still leads with common full-pinyin words such as 「是」, while common initials such as `nh` → 「你好」「女孩」 rank above rare zero-frequency full-prefix completions. The build script also re-segments upstream `syllable_ids` by character count: it occasionally split `gong` as `g:o:n:g` (办公室 once produced `bongs`) or merged two syllables into one (图案's `tuan`); those initial keys are now fixed. Full pinyin and sentence composition are unaffected.
 
 ### 🖥️ The tray icon does not appear?
 
@@ -411,9 +410,9 @@ The build script also re-segments upstream `syllable_ids` by character count: it
 2. The tray icon only appears while Qingwu is active; without qingwu-tray the tray shows only Fcitx's own icon, whose right-click menu naturally has no Qingwu theme entry
 3. `qingwu-tray --check` shows the current framework, input method state, config and skin list
 
-### 📦 Why is the package about 28 MB?
+### 📦 Why is the package about 54 MB?
 
-Mostly the two binary dictionaries totalling about 58 MiB (33.1 MiB / 928,310 main index entries and 25.3 MiB / 924,725 initials index entries), gzip-compressed to a package of about 28 MB. The dictionaries are mmap'ed read-only and paged in on demand rather than loaded whole into resident memory.
+Mostly the two binary dictionaries totalling about 126 MiB (71.9 MiB / 1,909,940 main index entries and 53.6 MiB / 1,906,333 initials index entries), gzip-compressed to a package of about 54 MB. The dictionaries are mmap'ed read-only and paged in on demand rather than loaded whole into resident memory.
 
 ### 🐞 Reporting issues
 
@@ -431,6 +430,7 @@ qingwu-ime/
 │   └── fcitx5/            # Fcitx 5 adapter
 ├── data/
 │   ├── qingwu-extra.tsv   # curated Qingwu and modern-word supplement (merged at build time)
+│   ├── qingwu-full.tsv.gz # full upstream untagged phrases with pypinyin readings (merged at build time)
 │   ├── skins/             # 12 Fcitx 4 skins (committed generated artifacts)
 │   └── fcitx5-themes/     # matching Fcitx 5 themes (converted by script)
 ├── scripts/               # build, packaging, dictionary/skin generation, screenshots, qingwu-config / qingwu-tray
@@ -460,11 +460,12 @@ Qingwu stands on these open-source projects; thanks to their authors and communi
 | [BongoCat](https://github.com/ayangweb/BongoCat) | Inspiration for the cat-head logo and warm cream palette of “Qingwu Keycat” (Apache-2.0, no models or artwork reused) |
 | [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme) / [Everforest](https://github.com/sainnhe/everforest) / [Rosé Pine](https://github.com/rose-pine/rose-pine-theme) | Color-reference inspiration for “Qingwu Starport / Moss / Sakura Mist” (MIT, no assets reused) |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | Font used to generate skins / tray icons (SIL OFL-1.1, build time only) |
+| [pypinyin](https://github.com/mozillazg/python-pinyin) | Full-pinyin readings for upstream `code=100` phrases (MIT, used only to generate `data/qingwu-full.tsv.gz`; no code redistributed) |
 
 ---
 
 ## 📄 License
 
-This port keeps the upstream **GPL-3.0-only** license; dictionary data comes from rime-ice (GPL-3.0-only). See `vendor/licenses/`, the upstream `NOTICE` and `THIRD_PARTY_NOTICES.txt` for full notices. Fcitx 4 / Fcitx 5 headers and link stubs come from system packages and are used for building only; they are not distributed in the deb.
+This port keeps the upstream **GPL-3.0-only** license; dictionary data comes from rime-ice (GPL-3.0-only), and full-phrase pinyin annotations used pypinyin (MIT, see `vendor/licenses/data/pypinyin-MIT.txt`). See `vendor/licenses/`, the upstream `NOTICE` and `THIRD_PARTY_NOTICES.txt` for full notices. Fcitx 4 / Fcitx 5 headers and link stubs come from system packages and are used for building only; they are not distributed in the deb.
 
 Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingjian) (GPL-3.0-or-later; see the headers of `scripts/generate_skin.py` and `scripts/generate_fcitx5_themes.py` and the third-party notices).

@@ -107,10 +107,12 @@ add_custom_command(
             "${CMAKE_SOURCE_DIR}/scripts/build_dictionary.py"
             --source "${CMAKE_SOURCE_DIR}/vendor/data/pinyin.dict.db.zip"
             --extra "${CMAKE_SOURCE_DIR}/data/qingwu-extra.tsv"
+            --extra "${CMAKE_SOURCE_DIR}/data/qingwu-full.tsv.gz"
             --output-dir "${QINGWU_GENERATED_DATA}"
             --quiet
     DEPENDS "${CMAKE_SOURCE_DIR}/scripts/build_dictionary.py"
             "${CMAKE_SOURCE_DIR}/data/qingwu-extra.tsv"
+            "${CMAKE_SOURCE_DIR}/data/qingwu-full.tsv.gz"
             "${CMAKE_SOURCE_DIR}/vendor/data/pinyin.dict.db.zip"
     COMMENT "Generating Linux runtime dictionaries from the upstream lexicon"
     VERBATIM
@@ -287,6 +289,10 @@ if(BUILD_TESTING)
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys qingwushurufa --expect "青梧输入法")
+    add_test(NAME dictionary_full_lexicon
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys zuonvrennan --expect "做女人难")
     # Upstream syllable_ids split "gong" as g:o:n:g, so 办公室 used to be
     # keyed as "bongs"; initials are now re-derived from the character count.
     add_test(NAME initials_resegmented_word
@@ -490,7 +496,7 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/vendor/licenses/data/"
 # ---- Debian package ----
 # Packaging is done by scripts/build-deb.sh via `cmake --install` into a
 # staging tree followed by `dpkg-deb -b -Zgzip -z1`. CPack's default xz
-# compression takes a very long time on the ~58 MiB binary dictionaries, so
+# compression takes a very long time on the ~126 MiB binary dictionaries, so
 # it is intentionally not used here. packaging/control.in is expanded by that
 # script after install, when Installed-Size and the framework dependencies
 # (whatever front ends were built) are known.

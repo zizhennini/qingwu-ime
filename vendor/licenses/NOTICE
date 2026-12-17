@@ -51,3 +51,10 @@ scripts/generate_skin.py) are ported from the Qingjian (青简) IME project
 (https://github.com/qingjian-team/qingjian, GPL-3.0-or-later), with the tray and
 main-bar icons redrawn as "知" text glyphs; see THIRD_PARTY_NOTICES.txt for the
 full provenance statement.
+
+Qingwu additions:
+- data/qingwu-full.tsv.gz annotates untagged upstream Chinese phrase rows with
+  pinyin using pypinyin 0.55.0 (MIT, Copyright (c) 2016 mozillazg, 闲耘),
+  https://github.com/mozillazg/python-pinyin. The generated data is merged at
+  build time; pypinyin itself is not bundled. See THIRD_PARTY_NOTICES.txt and
+  data/licenses/pypinyin-MIT.txt.

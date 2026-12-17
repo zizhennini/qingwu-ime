@@ -376,7 +376,13 @@ void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
                 std::min<std::int64_t>(learned->second, 9);
             boost = uses * 100000000LL;
         }
-        c.score = static_cast<std::int64_t>(10 - kind) * 1000000000LL +
+        // Prefix completions and initialism matches are both suggestions for
+        // an incomplete or ambiguous spelling.  Put them on the same tier so
+        // word frequency arbitrates (nh -> 你好 beats a rare zero-frequency
+        // full-prefix phrase such as 嗯哼哼).  The 1e9 gap below exact words
+        // still keeps learned boosts inside their own tier.
+        const int tier = kind == 3 ? 2 : kind;
+        c.score = static_cast<std::int64_t>(10 - tier) * 1000000000LL +
                   item.freq + boost;
         candidates_.push_back(std::move(c));
     }
@@ -417,6 +423,9 @@ void Engine::refresh_candidates() {
     if (input_.empty()) return;
 
     constexpr std::size_t kMaxCandidates = 120;
+    // Cap prefix completions below one screen so single-character partial
+    // candidates stay reachable on page one for the 9-item default window.
+    constexpr std::size_t kPrefixCandidates = 8;
     const auto variants = PinyinTable::fuzzy_variants(input_, config_.fuzzy);
 
     // 0. User phrases ("qingwu-config --add-phrase zg 中国") win over the
@@ -516,15 +525,14 @@ void Engine::refresh_candidates() {
                            raw_input_.size(), kMaxCandidates);
         }
         if (candidates_.size() < kMaxCandidates) {
-            add_candidates(dict_.prefix(variant, 16), 2, input_.size(),
-                           raw_input_.size(), kMaxCandidates);
+            add_candidates(dict_.prefix(variant, kPrefixCandidates), 2,
+                           input_.size(), raw_input_.size(), kMaxCandidates);
         }
-        // Abbreviation matches are ranked below full-pinyin completions: when
-        // an input reads both ways ("sh" = "是"/prefix vs 说话's initials),
-        // the full-pinyin interpretation is the more common intent.  Keys
-        // that are not valid pinyin prefixes ("nh", "bgs") have no full
-        // matches, so the abbreviation still lands on the first page.  The
-        // keys themselves are re-derived per character by build_dictionary.py.
+        // Abbreviation matches share the prefix-completion tier and are
+        // arbitrated by frequency: "sh" still leads with 是 while "nh" lets
+        // common initials (你好/女孩) outrank rare zero-frequency full-prefix
+        // phrases.  The keys themselves are re-derived per character by
+        // build_dictionary.py.
         if (config_.enable_initials && initials_.is_open() &&
             candidates_.size() < kMaxCandidates) {
             add_candidates(initials_.exact(variant, 12), 3, input_.size(),

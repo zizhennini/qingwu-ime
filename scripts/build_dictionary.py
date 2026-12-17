@@ -20,6 +20,7 @@ fixed width PODs, matching x86_64/aarch64 Linux.
 
 import argparse
 import functools
+import gzip
 import json
 import os
 import re
@@ -257,7 +258,7 @@ def collect(connection, min_frequency, syllable_tuple, progress):
 
 
 def load_extra(path, syllable_set):
-    """Load the optional hand-curated supplement.
+    """Yield entries from a plain or gzip-compressed supplement.
 
     Each non-comment line is `text<TAB>pinyin syllables<TAB>frequency`.
     Chinese entries need one syllable per character (used for both the full
@@ -265,10 +266,10 @@ def load_extra(path, syllable_set):
     intentionally have no initials key.
     """
     if not path:
-        return []
-    entries = []
+        return
+    opener = gzip.open if path.endswith(".gz") else open
     seen = set()
-    with open(path, encoding="utf-8-sig") as handle:
+    with opener(path, "rt", encoding="utf-8-sig") as handle:
         for lineno, raw in enumerate(handle, 1):
             line = raw.rstrip("\r\n")
             if not line.strip() or line.lstrip().startswith("#"):
@@ -315,12 +316,11 @@ def load_extra(path, syllable_set):
                 raise SystemExit("%s:%d: duplicate entry %s" %
                                  (path, lineno, text))
             seen.add(key)
-            entries.append((code, text, frequency, initials))
-    return entries
+            yield code, text, frequency, initials
 
 
 def merge_extra(main_entries, initials_entries, extra_entries):
-    """Overlay curated entries, keeping the higher frequency on collisions."""
+    """Overlay supplement entries, keeping the higher frequency on collisions."""
     added_main = 0
     added_initials = 0
     for code, text, frequency, initials in extra_entries:
@@ -392,9 +392,10 @@ def main():
                         help="keep multi-character words at/above this weight "
                              "(default 0 keeps every valid word; single "
                              "characters are always kept)")
-    parser.add_argument("--extra", default="",
-                        help="optional TSV supplement: text<TAB>pinyin "
-                             "syllables<TAB>frequency")
+    parser.add_argument("--extra", action="append", default=[],
+                        metavar="TSV[.gz]",
+                        help="optional TSV supplement (may be repeated): "
+                             "text<TAB>pinyin syllables<TAB>frequency")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
 
@@ -407,13 +408,15 @@ def main():
         main_entries, initials_entries = collect(
             connection, args.min_frequency, syllable_tuple, not args.quiet
         )
-        extra_entries = load_extra(args.extra, set(syllables))
-        if extra_entries:
+        syllable_set = set(syllables)
+        for extra_path in args.extra:
             added_main, added_initials = merge_extra(
-                main_entries, initials_entries, extra_entries
+                main_entries, initials_entries,
+                load_extra(extra_path, syllable_set),
             )
-            print("  extra entries: %d main, %d initials" %
-                  (added_main, added_initials), file=sys.stderr)
+            print("  extra %s: %d new main, %d new initials" %
+                  (os.path.basename(extra_path), added_main, added_initials),
+                  file=sys.stderr)
         connection.close()
 
         out = args.output_dir
