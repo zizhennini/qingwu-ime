@@ -203,6 +203,44 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
         frontend->call<ITestFrontend::keyEvent>(uuid, Key("Escape"), false);
     }
 
+    // ---- mouse/wheel paging + selecting a single char from page 2 ----
+    // The candidate list owns arrow/wheel paging in classic-ui, while the
+    // engine owns keyboard paging. Both must stay in sync so a character
+    // hidden on page 2 (e.g. 臂 for "bi") is reachable by mouse and keyboard.
+    type(instance, uuid, {"b", "i"});
+    {
+        auto list = ic->inputPanel().candidateList();
+        CHECK(list);
+        auto *pageable = list->toPageable();
+        CHECK(pageable && pageable->hasNext());
+        const std::string before = first_candidate(ic);
+        pageable->next();
+        const std::string after = first_candidate(ic);
+        CHECK(after != before);
+        CHECK(after == "臂");
+        // Next key event mirrors the list page before digit selection.
+        frontend->call<ITestFrontend::pushCommitExpectation>("臂");
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("1"), false);
+        CHECK(!ic->inputPanel().candidateList());
+    }
+    type(instance, uuid, {"b", "i"});
+    {
+        auto list = ic->inputPanel().candidateList();
+        CHECK(list);
+        auto *pageable = list->toPageable();
+        CHECK(pageable && pageable->hasNext());
+        const std::string before = first_candidate(ic);
+        pageable->next();
+        const std::string target = first_candidate(ic);
+        CHECK(target != before);
+        // Mouse selection uses the absolute candidate index, not engine page.
+        // (Learning may have promoted 臂 after the previous commit, so use the
+        // candidate actually displayed on page 2 here.)
+        frontend->call<ITestFrontend::pushCommitExpectation>(target);
+        list->candidate(0).select(ic);
+        CHECK(!ic->inputPanel().candidateList());
+    }
+
     // ---- mouse click selection (CandidateWord::select) ----
     frontend->call<ITestFrontend::pushCommitExpectation>("你好");
     type(instance, uuid, {"n", "i", "h", "a", "o"});

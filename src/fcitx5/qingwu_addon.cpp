@@ -174,8 +174,9 @@ KeyList selection_keys() {
 
 class QingwuAddon;
 
-// A candidate word backed by the engine's visible page. The UI calls select()
-// for mouse clicks; keyboard selection goes through Engine::process instead.
+// A candidate word backed by its absolute index in the engine's full list.
+// The UI calls select() for mouse clicks; keyboard selection goes through
+// Engine::process instead.
 class QingwuCandidateWord : public CandidateWord {
 public:
     QingwuCandidateWord(QingwuAddon* addon, std::size_t index, std::string text)
@@ -335,7 +336,7 @@ void QingwuAddon::stopConfigMonitor() {
 
 void QingwuAddon::selectCandidate(InputContext* inputContext,
                                  std::size_t index) {
-    const std::string text = engine_.select_visible(index);
+    const std::string text = engine_.select_absolute(index);
     if (text.empty()) return;
     inputContext->commitString(text);
     pet_.commit();
@@ -380,11 +381,19 @@ void QingwuAddon::updateUI(InputContext* inputContext) {
         list->setLayoutHint(engine_.config().layout == "horizontal"
                                 ? CandidateLayoutHint::Horizontal
                                 : CandidateLayoutHint::Vertical);
+        // Append the whole list, not just the current page: CommonCandidateList
+        // implements the page arrows / mouse wheel by paging itself, so a list
+        // holding only one page has hasNext() == false and the buttons do
+        // nothing. The engine still owns keyboard paging; keyEvent() mirrors
+        // the list's current page back before Engine::process().
         std::size_t index = 0;
-        for (const auto& candidate : engine_.visible_candidates()) {
+        for (const auto& candidate : engine_.candidates()) {
             list->append(std::make_unique<QingwuCandidateWord>(this, index,
                                                               candidate.text));
             ++index;
+        }
+        if (list->totalPages() > 0) {
+            list->setPage(engine_.page());
         }
         panel.setCandidateList(std::move(list));
     }
@@ -402,6 +411,16 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
     // (including tapped Shift) before the engine ever sees them.
     if (event.isRelease()) {
         return;
+    }
+
+    // Mouse clicks on the page arrows and wheel scrolling page the candidate
+    // list directly; sync that page back to the engine so the next digit or
+    // space key selects from the page the user is actually looking at.
+    if (auto list = inputContext->inputPanel().candidateList()) {
+        if (auto *pageable = list->toPageable();
+            pageable && pageable->currentPage() >= 0) {
+            engine_.set_page(pageable->currentPage());
+        }
     }
 
     qingwu::Key key = make_key(event.key());

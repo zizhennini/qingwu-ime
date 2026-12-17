@@ -342,6 +342,17 @@ int Engine::page_count() const {
     return static_cast<int>((candidates_.size() + size - 1) / size);
 }
 
+void Engine::set_page(int page) {
+    const int pages = page_count();
+    if (pages <= 0) {
+        page_ = 0;
+        return;
+    }
+    if (page < 0) page = 0;
+    if (page >= pages) page = pages - 1;
+    page_ = page;
+}
+
 void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
                             std::size_t consumed, std::size_t raw_consumed,
                             std::size_t limit) {
@@ -543,8 +554,11 @@ void Engine::refresh_candidates() {
     candidates_ = std::move(unique);
 }
 
-std::string Engine::select(std::size_t index) {
-    const std::size_t absolute = static_cast<std::size_t>(page_) * page_size() + index;
+std::string Engine::select_visible(std::size_t index) {
+    return select_absolute(static_cast<std::size_t>(page_) * page_size() + index);
+}
+
+std::string Engine::select_absolute(std::size_t absolute) {
     if (absolute >= candidates_.size()) return {};
     Candidate chosen = candidates_[absolute];
     user_freq_[chosen.text] += 1;
@@ -745,7 +759,8 @@ EngineResult Engine::process(const Key& key) {
             const int digit = key.ch == '0' ? 9 : key.ch - '1';
             if (!candidates_.empty() && digit >= 0 &&
                 digit < static_cast<int>(page_size())) {
-                const std::string text = select(static_cast<std::size_t>(digit));
+                const std::string text =
+                    select_visible(static_cast<std::size_t>(digit));
                 if (!text.empty()) {
                     result.commit = text;
                     result.consumed = true;
@@ -842,7 +857,7 @@ EngineResult Engine::process(const Key& key) {
         }
         case KeyKind::kSpace: {
             if (!candidates_.empty()) {
-                result.commit = select(0);
+                result.commit = select_visible(0);
             } else if (!raw_input_.empty()) {
                 result.commit = commit_raw();
             } else {

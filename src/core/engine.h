@@ -72,8 +72,10 @@ public:
 
     EngineResult process(const Key& key);
     // Select by an index inside the currently visible page (used by the
-    // candidate callback and by the CLI tool).
-    std::string select_visible(std::size_t index) { return select(index); }
+    // keyboard selection path and by the CLI tool), or by an absolute index
+    // into all candidates (used by a UI whose candidate list owns paging).
+    std::string select_visible(std::size_t index);
+    std::string select_absolute(std::size_t index);
     void reset();
     bool save();
 
@@ -84,9 +86,13 @@ public:
     // the character position the front ends need for their cursor markers.
     std::size_t cursor() const { return cursor_; }
     std::vector<Candidate> visible_candidates() const;
+    const std::vector<Candidate>& candidates() const { return candidates_; }
     std::size_t candidate_count() const { return candidates_.size(); }
     int page() const { return page_; }
     int page_count() const;
+    // Lets a front end report a page change made through its candidate list
+    // (mouse click on the page arrows / wheel scrolling).
+    void set_page(int page);
     bool english() const { return english_; }
     void set_english(bool value) { english_ = value; }
     const Config& config() const { return config_; }
@@ -103,7 +109,6 @@ private:
     std::string english_punctuation(char ch);
     std::string commit_raw();
     void reset_composition();
-    std::string select(std::size_t index);
     void load_user_dict();
     void load_config();
     void load_phrases();
