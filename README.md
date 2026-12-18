@@ -47,7 +47,7 @@
 
 ### 🖥️ 托盘与配置
 
-- 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示「青」图标（英文子模式为灰色 `EN`）
+- 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示青羽图标（激活时青翠、失焦时青灰）
 - 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文与皮肤
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
@@ -244,6 +244,18 @@ qingwu-config --list-phrases
 
 文字支持模板：`{date}`（2026-12-14）、`{cn_date}`（2026年12月14日）、`{time}`（20:53）、`{datetime}`、`{year}`、`{month}`、`{day}`、`{weekday}`（周日…周六）。候选窗预览模板原文，提交时才展开。短语是**精确编码**匹配，不参与前缀补全；编码用拼音全拼或简拼都行，但不要与常用全拼前缀重名（例如 `zg` 会顶掉「中国」的词典候选）。托盘菜单也有「编辑自定义短语…」直接打开该文件。
 
+### 🧹 用户词库管理
+
+选词后引擎会把词频写入 `~/.local/share/qingwu/user.tsv`（选中次数越多，同层排序越靠前）。误选的词可以用命令行查看或移除：
+
+```bash
+qingwu-config --list-user            # 按使用次数列出已学习词条
+qingwu-config --remove-user 你好     # 移除一个词条
+qingwu-config --clear-user           # 清空全部学习记录
+```
+
+移除与清空会先把结果快照暂存到 `~/.local/share/qingwu/user.import.tsv`，**下次启动输入法时生效**：运行中的引擎在退出时会保存内存里的旧词频，直接改 `user.tsv` 会被覆盖。`--list-user` 与 `--show` 读取的是合并暂存快照后的结果，可在重启前确认。
+
 ### 💾 备份与迁移
 
 `--export` 把配置、短语与用户词频打包成一个 JSON；`--import` 在另一台机器上恢复，默认**合并**（同名配置项以备份为准、短语去重追加、词频覆盖同词计数），`--replace` 则整体替换。词频会先暂存为 `~/.local/share/qingwu/user.import.tsv`，在下次启动输入法时合并并立即落盘，避免运行中的旧进程退出时把导入结果覆盖掉。导出读取的是已落盘的 `user.tsv`；本次会话尚未保存的学习记录会在输入法退出时写入，想要完整备份可先退出输入法。
@@ -262,7 +274,7 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 
 ## 🧰 托盘设置
 
-`qingwu-tray` 是一个 AppIndicator 托盘小程序（登录后经 `/etc/xdg/autostart/qingwu-tray.desktop` 自启动），启动时通过 DBus 服务名自动识别正在运行的框架（`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`）。**当输入法切换到青梧时**，系统托盘出现「青」图标（英文子模式为灰色 `EN` 图标），菜单覆盖全部设置：
+`qingwu-tray` 是一个 AppIndicator 托盘小程序（登录后经 `/etc/xdg/autostart/qingwu-tray.desktop` 自启动），启动时通过 DBus 服务名自动识别正在运行的框架（`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`）。**当输入法切换到青梧时**，系统托盘出现青羽图标（激活时青翠、失焦时青灰），菜单覆盖全部设置：
 
 ```text
 中 / 英切换

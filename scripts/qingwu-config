@@ -12,6 +12,9 @@ Examples:
     qingwu-config --remove-phrase zg
     qingwu-config --export ~/qingwu-backup.json
     qingwu-config --import ~/qingwu-backup.json
+    qingwu-config --list-user
+    qingwu-config --remove-user 你好
+    qingwu-config --clear-user
 """
 import argparse
 import datetime
@@ -223,10 +226,16 @@ HELP = """可选配置项：
   qingwu-config --export 文件              导出到指定文件；- 表示标准输出
   qingwu-config --import 文件 [--replace]  导入；默认合并，--replace 整体替换
   词频导入会暂存到 %s，下次启动输入法时合并
+
+用户词库管理（词频自学习记录，保存在 %s）：
+  qingwu-config --list-user                按使用次数列出已学习词条
+  qingwu-config --remove-user 词语         移除一个已学习词条
+  qingwu-config --clear-user               清空全部已学习词条
+  改动会暂存到 %s，下次启动输入法时生效，避免覆盖运行中未保存的词频
 """ % (", ".join(FUZZY_BITS),
        ", ".join(sorted(x for x in SHUANGPIN if x)),
        "/".join(LAYOUTS), phrases_path(), PHRASE_TEMPLATES,
-       pending_user_dict_path())
+       pending_user_dict_path(), user_dict_path(), pending_user_dict_path())
 
 
 def detect_framework():
@@ -515,6 +524,12 @@ def main():
                        help="导出配置、短语与用户词库（省略文件名为自动命名，- 为 stdout）")
     group.add_argument("--import", dest="import_file", metavar="FILE",
                        help="导入备份文件（- 为 stdin）")
+    group.add_argument("--list-user", action="store_true",
+                       help="按使用次数列出用户词库")
+    group.add_argument("--remove-user", metavar="WORD",
+                       help="移除一个已学习词条（下次启动输入法时生效）")
+    group.add_argument("--clear-user", action="store_true",
+                       help="清空用户词库（下次启动输入法时生效）")
     parser.add_argument("--replace", action="store_true",
                         help="与 --import 搭配：整体替换而不是合并")
     args = parser.parse_args()
@@ -616,6 +631,43 @@ def main():
         print(message)
         print("短语文件: %s" % phrases_path())
         maybe_reload()
+        return 0
+
+    if args.list_user:
+        words = read_user_dict()
+        print("用户词库: %s" % user_dict_path())
+        if not words:
+            print("（还没有用户词频记录）")
+        else:
+            print("次数    词语")
+            ordered = sorted(words.items(), key=lambda item: (-item[1], item[0]))
+            for index, (text, count) in enumerate(ordered, 1):
+                print("  %2d. %6d  %s" % (index, count, text))
+        if os.path.exists(pending_user_dict_path()):
+            print("有词频变更待生效，下次启动输入法时应用：%s" %
+                  pending_user_dict_path())
+        return 0
+
+    if args.clear_user:
+        removed = len(read_user_dict())
+        stage_user_dict([], True)
+        print("已暂存清空用户词库（%d 条），下次启动输入法时生效。" % removed)
+        print("词频文件: %s" % user_dict_path())
+        return 0
+
+    if args.remove_user is not None:
+        word = args.remove_user
+        if not word or "\t" in word or "\n" in word or "\r" in word:
+            raise SystemExit("要移除的词语不能为空，也不能含制表符或换行")
+        words = read_user_dict()
+        if word not in words:
+            raise SystemExit("用户词库里没有：%s" % word)
+        del words[word]
+        ordered = sorted(words.items(), key=lambda item: (-item[1], item[0]))
+        stage_user_dict(ordered, True)
+        print("已暂存移除用户词条：%s（剩余 %d 条），下次启动输入法时生效。" %
+              (word, len(ordered)))
+        print("词频文件: %s" % user_dict_path())
         return 0
 
     if args.show:

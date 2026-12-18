@@ -47,7 +47,7 @@
 
 ### 🖥️ Tray and configuration
 
-- `qingwu-tray` starts at login and shows the 「青」 icon **only while Qingwu is active** (a gray `EN` icon in English submode)
+- `qingwu-tray` starts at login and shows the phoenix-feather icon **only while Qingwu is active** (jade when active, muted gray-green when unfocused)
 - The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English and themes
 - It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
 
@@ -244,6 +244,18 @@ qingwu-config --list-phrases
 
 Supported templates: `{date}` (2026-12-14), `{cn_date}` (2026年12月14日), `{time}` (20:53), `{datetime}`, `{year}`, `{month}`, `{day}`, `{weekday}` (周日…周六). The candidate window previews the template literally and expands it only on commit. Phrases match the **exact code** and do not participate in prefix completion; the code may be full pinyin or initials, but avoid clashing with a common full-pinyin prefix (for example `zg` shadows the dictionary candidate 中国). The tray's “Edit custom phrases…” item opens the file directly.
 
+### 🧹 Learned word management
+
+After you pick a word, the engine writes its count to `~/.local/share/qingwu/user.tsv` (more picks move it up within its own tier). You can inspect or remove accidentally learned words from the command line:
+
+```bash
+qingwu-config --list-user            # list learned words by use count
+qingwu-config --remove-user 你好     # remove one learned word
+qingwu-config --clear-user           # clear the whole learned dictionary
+```
+
+Removal and clearing stage an authoritative snapshot in `~/.local/share/qingwu/user.import.tsv` and take effect **the next time the input method starts**: a running engine would otherwise save its old in-memory table over `user.tsv` on exit. `--list-user` and `--show` already reflect the staged snapshot, so you can verify before restarting.
+
 ### 💾 Backup and migration
 
 `--export` packs the configuration, phrases and learned word counts into one JSON file; `--import` restores it on another machine. The default is **merge** (backup values win for known keys, phrases are appended with duplicates removed, matching word counts are overwritten); `--replace` restores the backup exactly. Word counts are first staged in `~/.local/share/qingwu/user.import.tsv` and merged on the next input-method start, then persisted immediately, so a running old instance cannot overwrite the import when it exits. Export reads the `user.tsv` already on disk; learning from the current session is written when the input method exits, so quit it first for a complete backup.
@@ -262,7 +274,7 @@ The tray's “Backup & restore ▸ Export config and dictionary… / Import conf
 
 ## 🧰 Tray settings
 
-`qingwu-tray` is an AppIndicator tray applet (started at login via `/etc/xdg/autostart/qingwu-tray.desktop`). It detects the running framework by DBus service name (`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`). **When the input method switches to Qingwu**, the system tray shows the 「青」 icon (a gray `EN` icon in English submode); the menu covers every setting. The tray UI is currently in Chinese; the labels below are translations:
+`qingwu-tray` is an AppIndicator tray applet (started at login via `/etc/xdg/autostart/qingwu-tray.desktop`). It detects the running framework by DBus service name (`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`). **When the input method switches to Qingwu**, the system tray shows the phoenix-feather icon (jade when active, muted gray-green when unfocused); the menu covers every setting. The tray UI is currently in Chinese; the labels below are translations:
 
 ```text
 Chinese / English toggle

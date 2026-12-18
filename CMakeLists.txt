@@ -67,8 +67,25 @@ endif()
 find_package(Fcitx5Core QUIET)
 set(QINGWU_FCITX5_FOUND ${Fcitx5Core_FOUND})
 # Optional: fcitx5's testfrontend module enables the in-process end-to-end
-# test of the fcitx5 addon (tools/qingwu_fcitx5_test.cpp).
+# test of the fcitx5 addon (tools/qingwu_fcitx5_test.cpp). Fcitx5 5.1 exports
+# an imported CMake target; older 5.0 packages ship the addon library and the
+# testfrontend/testing headers without Fcitx5ModuleConfig.cmake.
 find_package(Fcitx5Module QUIET COMPONENTS TestFrontend)
+set(QINGWU_FCITX5_TESTFRONTEND FALSE)
+if(TARGET Fcitx5::Module::TestFrontend)
+    set(QINGWU_FCITX5_TESTFRONTEND TRUE)
+elseif(QINGWU_ENABLE_FCITX5)
+    find_library(FCITX5_TESTFRONTEND_LIBRARY
+        NAMES testfrontend
+        PATHS
+            "/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}/fcitx5"
+            "/usr/lib/fcitx5"
+            "/usr/local/lib/fcitx5"
+        NO_DEFAULT_PATH)
+    if(FCITX5_TESTFRONTEND_LIBRARY)
+        set(QINGWU_FCITX5_TESTFRONTEND TRUE)
+    endif()
+endif()
 
 macro(qingwu_resolve_framework OPTION FOUND ERROR_HINT)
     if("${${OPTION}}" STREQUAL "AUTO")
@@ -345,6 +362,10 @@ if(BUILD_TESTING)
     add_test(NAME config_backup
         COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/backup_test.py"
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-config")
+    # List/remove/clear learned words, staged for the next engine start.
+    add_test(NAME user_dict
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/user_dict_test.py"
+                "${CMAKE_SOURCE_DIR}/scripts/qingwu-config")
     # Desktop-pet event channel (datagram delivery, no-op without a pet).
     add_test(NAME pet_notify COMMAND qingwu-pet-notify-test)
     # Tray light/dark following: pure selection logic, no display server.
@@ -364,7 +385,7 @@ if(BUILD_TESTING)
         set_tests_properties(pet_ui PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 
-    if(QINGWU_ENABLE_FCITX5 AND TARGET Fcitx5::Module::TestFrontend)
+    if(QINGWU_ENABLE_FCITX5 AND QINGWU_FCITX5_TESTFRONTEND)
         # End-to-end test of the real fcitx5 addon .so inside an in-process
         # fcitx5 Instance, driving keys through fcitx5's own testfrontend
         # addon and asserting commits / panel contents (same approach as
@@ -386,8 +407,11 @@ if(BUILD_TESTING)
             "[InputMethod]\nName=TestKB\nIcon=fcitx\nLabel=T\nLangCode=en\n"
             "Addon=testim\n")
         add_executable(qingwu-fcitx5-test tools/qingwu_fcitx5_test.cpp)
-        target_link_libraries(qingwu-fcitx5-test PRIVATE
-            Fcitx5::Core Fcitx5::Module::TestFrontend)
+        target_link_libraries(qingwu-fcitx5-test PRIVATE Fcitx5::Core)
+        if(TARGET Fcitx5::Module::TestFrontend)
+            target_link_libraries(qingwu-fcitx5-test PRIVATE
+                Fcitx5::Module::TestFrontend)
+        endif()
         if(Fcitx5Core_VERSION VERSION_GREATER_EQUAL 5.1.19)
             target_compile_features(qingwu-fcitx5-test PRIVATE cxx_std_20)
         endif()
