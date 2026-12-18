@@ -7,6 +7,7 @@
 // Fcitx key events / display primitives to and from that engine.
 #include <fcitx/candidate.h>
 #include <fcitx/fcitx.h>
+#include <fcitx/frontend.h>
 #include <fcitx/ime.h>
 #include <fcitx/instance.h>
 #include <fcitx/ui.h>
@@ -135,6 +136,38 @@ INPUT_RETURN_VALUE write_plain_commit(QingwuAddon* addon, const std::string& tex
     return static_cast<INPUT_RETURN_VALUE>(qingwu::kAsciiCommitResult);
 }
 
+// Paired punctuation commits text and then asks the front end to move the
+// caret left into the pair (or right over an existing closer). The standard
+// output-string path only carries text, so go through the core directly:
+// commit first, then forward Left/Right, which keeps the ordering explicit.
+INPUT_RETURN_VALUE write_commit_with_cursor(QingwuAddon* addon,
+                                            const qingwu::EngineResult& result) {
+    FcitxInputContext* ic = FcitxInstanceGetCurrentIC(addon->instance);
+    if (!result.commit.empty()) {
+        addon->pet.commit();
+        if (ic) {
+            FcitxInstanceCommitString(addon->instance, ic, result.commit.c_str());
+        } else {
+            return write_commit(addon, result.commit);
+        }
+    }
+    if (ic) {
+        for (std::size_t i = 0; i < result.cursor_left; ++i) {
+            FcitxInstanceForwardKey(addon->instance, ic, FCITX_PRESS_KEY,
+                                    FcitxKey_Left, 0);
+            FcitxInstanceForwardKey(addon->instance, ic, FCITX_RELEASE_KEY,
+                                    FcitxKey_Left, 0);
+        }
+        for (std::size_t i = 0; i < result.cursor_right; ++i) {
+            FcitxInstanceForwardKey(addon->instance, ic, FCITX_PRESS_KEY,
+                                    FcitxKey_Right, 0);
+            FcitxInstanceForwardKey(addon->instance, ic, FCITX_RELEASE_KEY,
+                                    FcitxKey_Right, 0);
+        }
+    }
+    return static_cast<INPUT_RETURN_VALUE>(qingwu::kStateChangeResult);
+}
+
 // Fill the preedit/aux messages. Called from GetCandWords, i.e. after fcitx
 // has already run FcitxInstanceCleanInputWindow(), so the messages are empty.
 void update_display(QingwuAddon* addon) {
@@ -196,7 +229,13 @@ static void* QingwuCreate(FcitxInstance* instance) {
             if (addon->engine.english()) {
                 return write_plain_commit(addon, result.commit);
             }
+            if (result.cursor_left || result.cursor_right) {
+                return write_commit_with_cursor(addon, result);
+            }
             return write_commit(addon, result.commit);
+        }
+        if (result.cursor_left || result.cursor_right) {
+            return write_commit_with_cursor(addon, result);
         }
         // English mode forwards any remaining (non-printable) key untouched;
         // never redraw the input window here or it stays open as a status box.

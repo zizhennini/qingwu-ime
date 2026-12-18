@@ -169,6 +169,16 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
     frontend->call<ITestFrontend::pushCommitExpectation>("，");
     type(instance, uuid, {","});
 
+    // ---- quick mode: v + digit category + selection ----
+    frontend->call<ITestFrontend::pushCommitExpectation>("，");
+    type(instance, uuid, {"v", "1", "1"});
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
+    // ---- paired punctuation: '(' commits （） and the matching ')' skips ----
+    frontend->call<ITestFrontend::pushCommitExpectation>("（）");
+    type(instance, uuid, {"(", ")"});
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
     // ---- punctuation flushes the pending composition ----
     // Engine behavior (identical on fcitx4): the unconfirmed spelling goes
     // out raw, followed by the punctuation sign.
@@ -310,6 +320,56 @@ static void run_tests_part2(Instance* instance, const ICUUID& uuid,
         CHECK(list->size() <= 7);
         CHECK(list->layoutHint() == CandidateLayoutHint::Vertical);
         frontend->call<ITestFrontend::keyEvent>(uuid, Key("Escape"), false);
+    }
+
+    // ---- shuangpin and fuzzy schemes work through the real front end ----
+    {
+        auto* addon = instance->addonManager().addon("qingwu", true);
+        const std::string config_file = config_dir + "/qingwu/config.json";
+        {
+            std::ofstream out(config_file, std::ios::trunc);
+            out << "{\"shuangpin\": \"xiaohe\"}";
+        }
+        addon->reloadConfig();
+        frontend->call<ITestFrontend::pushCommitExpectation>("你好");
+        type(instance, uuid, {"n", "i", "h", "c", "space"});
+        CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
+        {
+            std::ofstream out(config_file, std::ios::trunc);
+            out << "{\"fuzzy\": 1}";
+        }
+        addon->reloadConfig();
+        // z/zh fuzzy: zongguo resolves to 中国 (candidate 2).
+        frontend->call<ITestFrontend::pushCommitExpectation>("中国");
+        type(instance, uuid,
+             {"z", "o", "n", "g", "g", "u", "o", "2"});
+        CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
+        {
+            std::ofstream out(config_file, std::ios::trunc);
+            out << "{}";
+        }
+        addon->reloadConfig();
+    }
+
+    // ---- staged user-dictionary edit applies via reloadConfig ----
+    {
+        const std::string data_dir =
+            std::string(getenv("XDG_DATA_HOME")) + "/qingwu";
+        mkdir(data_dir.c_str(), 0755);
+        const std::string pending = data_dir + "/user.import.tsv";
+        {
+            std::ofstream out(pending, std::ios::trunc);
+            out << "#replace\n你好\t1\n";
+        }
+        auto* addon = instance->addonManager().addon("qingwu", true);
+        CHECK(addon);
+        addon->reloadConfig();
+        std::ifstream leftover(pending);
+        CHECK(!leftover.good());
+        std::ifstream saved(data_dir + "/user.tsv");
+        CHECK(saved.good());
     }
 
     // ---- deactivate / reactivate with Ctrl+Space ----

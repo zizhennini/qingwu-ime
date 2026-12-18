@@ -8,6 +8,7 @@
 // read from XDG_CONFIG_HOME at initialize()/reload time.
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <string>
 #include <sys/stat.h>
@@ -404,15 +405,180 @@ int main(int argc, char** argv) {
                   "tail spelling still resolves after partial selection");
     }
 
-    // ---- quotes keep independent open/close state -------------------------
+    // ---- quotes keep independent open/close state (auto-pair disabled) ----
     {
-        write_config(config_home, "{}");
+        write_config(config_home, "{\"paired_punctuation\": false}");
         qingwu::Engine engine;
         CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize quotes");
         CHECK_MSG(type_punct(engine, '\'') == "‘", "open single quote");
         CHECK_MSG(type_punct(engine, '"') == "“", "open double quote");
         CHECK_MSG(type_punct(engine, '\'') == "’", "close single quote");
         CHECK_MSG(type_punct(engine, '"') == "”", "close double quote");
+    }
+
+    // ---- paired punctuation: auto-close, caret moves, skip closer ---------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize pairing");
+
+        auto open = engine.process(ch('('));
+        CHECK_MSG(open.commit == "（）", "opener inserts the pair");
+        CHECK_MSG(open.cursor_left == 1 && open.consumed,
+                  "caret moves inside the pair");
+        auto close = engine.process(ch(')'));
+        CHECK_MSG(close.commit.empty() && close.cursor_right == 1 &&
+                      close.consumed,
+                  "matching closer skips over the existing bracket");
+        auto extra = engine.process(ch(')'));
+        CHECK_MSG(extra.commit == "）" && extra.cursor_right == 0,
+                  "another closer is committed normally");
+
+        // Nested pairs skip innermost first.
+        engine.reset();
+        CHECK_MSG(engine.process(ch('(')).commit == "（）", "outer pair");
+        CHECK_MSG(engine.process(ch('[')).commit == "【】", "inner pair");
+        auto inner = engine.process(ch(']'));
+        CHECK_MSG(inner.commit.empty() && inner.cursor_right == 1,
+                  "inner closer skipped");
+        auto outer = engine.process(ch(')'));
+        CHECK_MSG(outer.commit.empty() && outer.cursor_right == 1,
+                  "outer closer skipped");
+
+        // Quotes use the same open/skip path.
+        engine.reset();
+        auto quote = engine.process(ch('"'));
+        CHECK_MSG(quote.commit == "“”" && quote.cursor_left == 1,
+                  "double quote pair");
+        auto quote_skip = engine.process(ch('"'));
+        CHECK_MSG(quote_skip.commit.empty() && quote_skip.cursor_right == 1,
+                  "second quote key skips the closing quote");
+
+        // A pending raw spelling is flushed before the pair; the pair then
+        // becomes the composition cursor target.
+        engine.reset();
+        type(engine, "ni");
+        auto flushed = engine.process(ch('('));
+        CHECK_MSG(flushed.commit == "ni（）" && flushed.cursor_left == 1,
+                  "pair flushes the raw spelling first");
+        CHECK_MSG(engine.preedit().empty(), "pair clears the preedit");
+
+        // Idle cursor movement disarms the pending pair expectation.
+        engine.reset();
+        CHECK_MSG(engine.process(ch('[')).commit == "【】", "arm bracket");
+        qingwu::Key left;
+        left.kind = qingwu::KeyKind::kLeft;
+        engine.process(left);
+        auto mismatched = engine.process(ch(']'));
+        CHECK_MSG(mismatched.commit == "】" && mismatched.cursor_right == 0,
+                  "moving the caret disarms paired skipping");
+
+        // Turning the option off restores plain punctuation mapping.
+        write_config(config_home, "{\"paired_punctuation\": false}");
+        engine.reload_config();
+        auto plain = engine.process(ch('('));
+        CHECK_MSG(plain.commit == "（" && plain.cursor_left == 0,
+                  "paired punctuation can be disabled");
+    }
+
+    // ---- quick mode: v + digits for symbols, v + code for dates ----------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize quick");
+        type(engine, "v");
+        type_digit(engine, '1');
+        auto symbols = engine.visible_candidates();
+        CHECK_MSG(!symbols.empty() && symbols.front().text == "，",
+                  "v1 lists Chinese punctuation");
+        CHECK_MSG(type_digit(engine, '1') == "，", "digit selects a symbol");
+        CHECK_MSG(engine.preedit().empty(), "quick commit clears preedit");
+
+        type(engine, "v");
+        type_digit(engine, '2');
+        symbols = engine.visible_candidates();
+        CHECK_MSG(!symbols.empty() && symbols.front().text == "（",
+                  "v2 lists brackets");
+        qingwu::Key escape;
+        escape.kind = qingwu::KeyKind::kEscape;
+        engine.process(escape);
+        CHECK_MSG(engine.preedit().empty(), "escape cancels quick mode");
+
+        // Second page of a symbol category via paging keys.
+        type(engine, "v");
+        type_digit(engine, '1');
+        qingwu::Key down;
+        down.kind = qingwu::KeyKind::kPageDown;
+        engine.process(down);
+        auto page2 = engine.visible_candidates();
+        CHECK_MSG(!page2.empty() && page2.front().text != "，",
+                  "v1 pages past the first nine symbols");
+
+        // Date template renders the current local date.
+        std::time_t now = std::time(nullptr);
+        std::tm tm {};
+        localtime_r(&now, &tm);
+        char expected_date[32];
+        std::strftime(expected_date, sizeof(expected_date), "%Y-%m-%d", &tm);
+        engine.reset();
+        type(engine, "vrq");
+        auto dates = engine.visible_candidates();
+        CHECK_MSG(!dates.empty() && dates.front().text == expected_date,
+                  "vrq shows today's ISO date");
+        CHECK_MSG(type_space(engine) == expected_date, "space commits date");
+
+        // Backspace returns to the bare v prefix, then cancels.
+        engine.reset();
+        type(engine, "v");
+        type_digit(engine, '1');
+        qingwu::Key backspace;
+        backspace.kind = qingwu::KeyKind::kBackspace;
+        engine.process(backspace);
+        CHECK_MSG(engine.preedit() == "v" &&
+                      engine.visible_candidates().empty(),
+                  "backspace returns to bare v");
+    }
+
+    // ---- staged user dictionary edits apply on hot reload ----------------
+    {
+        write_config(config_home, "{}");
+        const std::string reload_dir = user_dir + "-reload";
+        ::mkdir(reload_dir.c_str(), 0755);
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, reload_dir), "initialize reload");
+        const std::string pending = reload_dir + "/user.import.tsv";
+        {
+            std::ofstream out(pending, std::ios::trunc);
+            out << "#replace\n上\t1000000\n";
+        }
+        engine.reload_config();
+        std::ifstream leftover(pending);
+        CHECK_MSG(!leftover.good(), "reload consumes staged dictionary");
+        type(engine, "sh");
+        const auto boosted = engine.visible_candidates();
+        CHECK_MSG(!boosted.empty() && boosted.front().text == "上",
+                  "reload applies staged frequency before retiring it");
+        std::ifstream saved(reload_dir + "/user.tsv");
+        std::string line;
+        CHECK_MSG(std::getline(saved, line) && line.find("上\t") != std::string::npos,
+                  "reload persists the merged dictionary");
+
+        // A #replace snapshot also clears words learned in memory before the
+        // reload, so --remove-user/--clear-user work without a restart.
+        engine.reset();
+        type(engine, "sh");
+        CHECK_MSG(engine.select_visible(0) == "上",
+                  "boosted word is top before clearing");
+        {
+            std::ofstream out(pending, std::ios::trunc);
+            out << "#replace\n";
+        }
+        engine.reload_config();
+        engine.reset();
+        type(engine, "sh");
+        const auto cleared = engine.visible_candidates();
+        CHECK_MSG(!cleared.empty() && cleared.front().text == "是",
+                  "reload clears learned counts");
     }
 
     // ---- English toggle keeps the pending composition ---------------------

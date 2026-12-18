@@ -131,6 +131,7 @@ DEFAULTS = {
     'enable_sentence': True,
     'enable_phrases': True,
     'default_english': False,
+    'paired_punctuation': True,
     'fuzzy': 0,
     'shuangpin': '',
     'layout': 'vertical',
@@ -157,6 +158,7 @@ BOOLEAN_KEYS = (
     ('enable_sentence', '组句'),
     ('enable_phrases', '自定义短语'),
     ('default_english', '默认英文'),
+    ('paired_punctuation', '标点成对'),
 )
 
 log = logging.getLogger('qingwu-tray')
@@ -1136,7 +1138,7 @@ class Tray:
             None, 0, Gtk.MessageType.QUESTION, Gtk.ButtonsType.OK_CANCEL,
             '导入配置与词库？')
         confirm.format_secondary_text(
-            '默认合并当前配置与短语，用户词频在下次启动输入法时生效。\n%s'
+            '默认合并当前配置与短语，用户词频会暂存并在运行中的输入法热加载或下次启动时生效。\n%s'
             % path)
         try:
             response = confirm.run()

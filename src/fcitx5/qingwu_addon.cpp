@@ -437,6 +437,16 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
     if (!result.commit.empty()) {
         pet_.commit();
         inputContext->commitString(result.commit);
+    }
+    // Paired punctuation asks for the caret to move into/over the pair after
+    // the commit (or without a commit when skipping an existing closer).
+    for (std::size_t i = 0; i < result.cursor_left; ++i) {
+        inputContext->forwardKey(Key(FcitxKey_Left));
+    }
+    for (std::size_t i = 0; i < result.cursor_right; ++i) {
+        inputContext->forwardKey(Key(FcitxKey_Right));
+    }
+    if (!result.commit.empty()) {
         // A partial selection (e.g. picking a single character) leaves the rest
         // of the spelling in the engine, so rebuild the panel instead of just
         // clearing it; updateUI() also tells clients the preedit changed.

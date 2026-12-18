@@ -37,6 +37,7 @@ DEFAULTS = {
     "enable_sentence": True,
     "enable_phrases": True,
     "default_english": False,
+    "paired_punctuation": True,
     "fuzzy": 0,
     "shuangpin": "",
     "layout": "vertical",
@@ -210,6 +211,7 @@ HELP = """可选配置项：
   enable_sentence      组句 0/1
   enable_phrases       自定义短语 0/1
   default_english      默认英文 0/1
+  paired_punctuation   中文标点成对自动补全（括号/引号，再按右半键跳过）0/1
   theme_follow_system  深浅色跟随系统 0/1（托盘皮肤菜单可勾选）
   theme_light          系统浅色时使用的皮肤 id（默认 qingwu-zhuying）
   theme_dark           系统深色时使用的皮肤 id（默认 qingwu）
@@ -225,13 +227,13 @@ HELP = """可选配置项：
   qingwu-config --export                   导出到当前目录 qingwu-backup-*.json
   qingwu-config --export 文件              导出到指定文件；- 表示标准输出
   qingwu-config --import 文件 [--replace]  导入；默认合并，--replace 整体替换
-  词频导入会暂存到 %s，下次启动输入法时合并
+  词频导入会暂存到 %s，运行中的输入法会热加载，否则下次启动时合并
 
 用户词库管理（词频自学习记录，保存在 %s）：
   qingwu-config --list-user                按使用次数列出已学习词条
   qingwu-config --remove-user 词语         移除一个已学习词条
   qingwu-config --clear-user               清空全部已学习词条
-  改动会暂存到 %s，下次启动输入法时生效，避免覆盖运行中未保存的词频
+  改动会暂存到 %s，运行中的输入法会热加载立即生效；未运行时下次启动生效
 """ % (", ".join(FUZZY_BITS),
        ", ".join(sorted(x for x in SHUANGPIN if x)),
        "/".join(LAYOUTS), phrases_path(), PHRASE_TEMPLATES,
@@ -258,7 +260,7 @@ def detect_framework():
 
 def reload_framework(framework):
     """写完配置后触发热加载：fcitx5 用 ReloadAddonConfig（插件另有 inotify
-    兜底），fcitx4 用 ReloadConfig。失败时提示手动重启。"""
+    兜底），fcitx4 用 ReloadConfig。失败时提示手动重启。返回是否成功。"""
     if framework == "fcitx5":
         try:
             import dbus as _dbus
@@ -268,10 +270,10 @@ def reload_framework(framework):
                 "org.fcitx.Fcitx.Controller1")
             ctrl.ReloadAddonConfig("qingwu")
             print("已通知 fcitx5 热加载配置。")
-            return
+            return True
         except Exception:
             print("热加载失败，请执行 fcitx5 -r 使配置生效。")
-            return
+            return False
     if framework == "fcitx4":
         try:
             import dbus as _dbus
@@ -281,19 +283,25 @@ def reload_framework(framework):
                 "org.fcitx.Fcitx.InputMethod")
             im.ReloadConfig()
             print("已通知 fcitx4 热加载配置。")
-            return
+            return True
         except Exception:
             print("热加载失败，请执行 fcitx -r 使配置生效。")
-            return
+            return False
     print("未能通过 DBus 通知输入法（缺少 python3-dbus 或框架未运行）；"
           "请执行 fcitx5 -r（Fcitx 4 为 fcitx -r）使配置生效。")
+    return False
 
 
 def maybe_reload():
-    """Tests set QINGWU_CONFIG_NO_RELOAD=1 so they never poke a live session."""
+    """Tests set QINGWU_CONFIG_NO_RELOAD=1 so they never poke a live session.
+    Returns True only when a running framework acknowledged the reload."""
     if os.environ.get("QINGWU_CONFIG_NO_RELOAD") == "1":
-        return
-    reload_framework(detect_framework())
+        return False
+    framework = detect_framework()
+    if not framework:
+        print("未检测到运行中的输入法；改动会在下次启动时生效。")
+        return False
+    return reload_framework(framework)
 
 
 def load():
@@ -527,9 +535,9 @@ def main():
     group.add_argument("--list-user", action="store_true",
                        help="按使用次数列出用户词库")
     group.add_argument("--remove-user", metavar="WORD",
-                       help="移除一个已学习词条（下次启动输入法时生效）")
+                       help="移除一个已学习词条（运行中热加载立即生效）")
     group.add_argument("--clear-user", action="store_true",
-                       help="清空用户词库（下次启动输入法时生效）")
+                       help="清空用户词库（运行中热加载立即生效）")
     parser.add_argument("--replace", action="store_true",
                         help="与 --import 搭配：整体替换而不是合并")
     args = parser.parse_args()
@@ -584,9 +592,12 @@ def main():
         print("已导入配置与 %d 条短语（%s）。" %
               (len(phrases), "替换" if args.replace else "合并"))
         if staged:
-            print("已暂存 %d 条用户词频，下次启动输入法时生效：%s" %
-                  (staged[1], staged[0]))
-        maybe_reload()
+            print("已暂存 %d 条用户词频：%s" % (staged[1], staged[0]))
+        if maybe_reload():
+            if staged:
+                print("词库改动已热加载生效。")
+        elif staged:
+            print("词库改动会在下次启动输入法时生效。")
         return 0
 
     if args.list_phrases:
@@ -644,15 +655,19 @@ def main():
             for index, (text, count) in enumerate(ordered, 1):
                 print("  %2d. %6d  %s" % (index, count, text))
         if os.path.exists(pending_user_dict_path()):
-            print("有词频变更待生效，下次启动输入法时应用：%s" %
+            print("有词频变更待生效（运行中的输入法热加载后应用）：%s" %
                   pending_user_dict_path())
         return 0
 
     if args.clear_user:
         removed = len(read_user_dict())
         stage_user_dict([], True)
-        print("已暂存清空用户词库（%d 条），下次启动输入法时生效。" % removed)
+        print("已暂存清空用户词库（%d 条）。" % removed)
         print("词频文件: %s" % user_dict_path())
+        if maybe_reload():
+            print("词库改动已热加载生效。")
+        else:
+            print("改动会在下次启动输入法时生效。")
         return 0
 
     if args.remove_user is not None:
@@ -665,9 +680,12 @@ def main():
         del words[word]
         ordered = sorted(words.items(), key=lambda item: (-item[1], item[0]))
         stage_user_dict(ordered, True)
-        print("已暂存移除用户词条：%s（剩余 %d 条），下次启动输入法时生效。" %
-              (word, len(ordered)))
+        print("已暂存移除用户词条：%s（剩余 %d 条）。" % (word, len(ordered)))
         print("词频文件: %s" % user_dict_path())
+        if maybe_reload():
+            print("词库改动已热加载生效。")
+        else:
+            print("改动会在下次启动输入法时生效。")
         return 0
 
     if args.show:
@@ -678,7 +696,7 @@ def main():
         print("用户词库: %d 条（%s）" % (len(read_user_dict()), user_dict_path()))
         if os.path.exists(pending_user_dict_path()):
             _, pending = parse_user_tsv(pending_user_dict_path())
-            print("待导入词频: %d 条，下次启动输入法时生效（%s）" %
+            print("待导入词频: %d 条，下次启动或热加载时生效（%s）" %
                   (len(pending), pending_user_dict_path()))
         return 0
 

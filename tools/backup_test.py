@@ -73,6 +73,8 @@ def main():
            "set theme_light")
         ok(run(config, env, "--set", "theme_dark", "qingwu-qingjian-dark"),
            "set theme_dark")
+        ok(run(config, env, "--set", "paired_punctuation", "0"),
+           "set paired_punctuation")
         ok(run(config, env, "--add-phrase", "zg", "中国"), "add phrase zg")
         ok(run(config, env, "--add-phrase", "rq", "今天是{date}"),
            "add phrase rq")
@@ -94,6 +96,8 @@ def main():
               "exported theme_light")
         check(data["config"]["theme_dark"] == "qingwu-qingjian-dark",
               "exported theme_dark")
+        check(data["config"]["paired_punctuation"] is False,
+              "exported paired_punctuation")
         check(["zg", "中国"] in data["phrases"], "exported phrase")
         check(data["user_dict"] == [["你好", 42], ["这个", 7]],
               "exported user dictionary")
@@ -135,6 +139,8 @@ def main():
               "merge keeps local theme_follow_system")
         check(merged["theme_light"] == "qingwu-qingjian-light",
               "merge keeps local theme_light")
+        check(merged["paired_punctuation"] is False,
+              "merge keeps local paired_punctuation")
         merged_phrases = phrases_file()
         check("zg\t中国" in merged_phrases and "new\t新" in merged_phrases,
               "merge keeps and appends phrases")
@@ -156,6 +162,8 @@ def main():
               "replace resets theme_follow_system")
         check(replaced["theme_light"] == "qingwu-zhuying",
               "replace resets theme_light")
+        check(replaced["paired_punctuation"] is True,
+              "replace resets paired_punctuation")
         replaced_phrases = phrases_file()
         check("new\t新" in replaced_phrases and
               "rq\t今天是{date}" not in replaced_phrases,

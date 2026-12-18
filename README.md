@@ -13,7 +13,8 @@
 > 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
-- ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语
+- ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期
+- ✍️ **标点成对与快捷输入**：括号引号自动补全并停在中部，再按右半键直接跳过；全拼下 `v1`–`v5` 取符号、`vrq` / `vsj` 取日期时间
 - 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、12 套主题（含 7 套青梧专属），鼠标点选与翻页
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
 
@@ -32,9 +33,11 @@
 | **模糊音** | 7 组可选：`z/zh`、`c/ch`、`s/sh`、`n/l`、`an/ang`、`en/eng`、`in/ing` |
 | **逐音节组句** | 一次输入整句拼音，按语言模型给出整句候选；也可先选单字继续输入 |
 | **自定义短语** | 编码直出长文本，支持 `{date}` / `{time}` / `{weekday}` 等模板，选词时展开；托盘或 `qingwu-config` 均可管理 |
+| **快捷符号 / 日期** | 全拼模式下以 `v` 开头：`v1`–`v5` 分类符号（中文标点、括号、数学、箭头图形、序号单位），`vrq` 日期、`vsj` 时间、`vrqsj` 日期时间、`vxq` 星期等；选择不计入词频自学习，双拼方案下停用 |
 | **编码内编辑** | `←` / `→` 移动光标，`Home` / `End` 跳到首尾，`Delete` 删除光标后字符 |
 | **大写锁定** | 中文模式下 Caps Lock 直接输出大写英文，`Shift+Caps Lock` 输出小写，已输入的拼音先上屏 |
 | **标点与全角** | 中文标点、全角字符可独立开关；`nihao，` 会把拼音原样上屏再跟标点 |
+| **标点成对** | 默认开启 `paired_punctuation`：输入 `(`、`[`、`{`、`<` 或引号时插入成对中文标点并把光标停在中部；再按匹配的右半键或引号直接右移跳过，不重复输入，可用配置关闭 |
 | **中英切换** | Fcitx 4 由引擎内置英文子模式处理；Fcitx 5 遵循框架全局的 `Shift` / `Ctrl+Space` |
 | **词频自学习** | 选词后自动调整词频，记录保存在 XDG 数据目录，卸载不丢 |
 
@@ -48,7 +51,7 @@
 ### 🖥️ 托盘与配置
 
 - 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示青羽图标（激活时青翠、失焦时青灰）
-- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文与皮肤
+- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文、标点成对与皮肤
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
 ### 🐱 桌面桌宠
@@ -206,6 +209,7 @@ qingwu-config --set theme_follow_system 1
 qingwu-config --set theme_light qingwu-zhuying
 qingwu-config --set theme_dark qingwu
 qingwu-config --set chinese_punctuation 1
+qingwu-config --set paired_punctuation 1  # 标点成对自动补全（默认 1）
 qingwu-config --add-phrase zg 中国
 qingwu-config --add-phrase rq "今天是{date}"
 qingwu-config --list-phrases
@@ -222,6 +226,7 @@ qingwu-config --list-phrases
 | `enable_initials` | 0 / 1 | `1` | 首字母简拼 |
 | `enable_sentence` | 0 / 1 | `1` | 逐音节组句 |
 | `enable_phrases` | 0 / 1 | `1` | 自定义短语 |
+| `paired_punctuation` | 0 / 1 | `1` | 中文标点成对自动补全（括号 / 引号） |
 | `default_english` | 0 / 1 | `0` | 仅 Fcitx 4 生效 |
 | `theme_follow_system` | 0 / 1 | `0` | 深浅色跟随系统（托盘执行） |
 | `theme_light` | 皮肤 id | `qingwu-zhuying` | 系统浅色时使用的皮肤 |
@@ -254,11 +259,11 @@ qingwu-config --remove-user 你好     # 移除一个词条
 qingwu-config --clear-user           # 清空全部学习记录
 ```
 
-移除与清空会先把结果快照暂存到 `~/.local/share/qingwu/user.import.tsv`，**下次启动输入法时生效**：运行中的引擎在退出时会保存内存里的旧词频，直接改 `user.tsv` 会被覆盖。`--list-user` 与 `--show` 读取的是合并暂存快照后的结果，可在重启前确认。
+移除与清空会先把结果快照暂存到 `~/.local/share/qingwu/user.import.tsv`，并**尝试通知运行中的输入法热加载立即生效**：引擎收到重载后把暂存快照应用到内存词频、落盘 `user.tsv` 并删除暂存文件；输入法未运行或通知失败时则保留暂存快照，在下次启动时应用。这样既能立即看到效果，也不会被旧进程退出时保存的内存旧词频覆盖。`--list-user` 与 `--show` 读取的是合并暂存快照后的结果，可在重启前确认。
 
 ### 💾 备份与迁移
 
-`--export` 把配置、短语与用户词频打包成一个 JSON；`--import` 在另一台机器上恢复，默认**合并**（同名配置项以备份为准、短语去重追加、词频覆盖同词计数），`--replace` 则整体替换。词频会先暂存为 `~/.local/share/qingwu/user.import.tsv`，在下次启动输入法时合并并立即落盘，避免运行中的旧进程退出时把导入结果覆盖掉。导出读取的是已落盘的 `user.tsv`；本次会话尚未保存的学习记录会在输入法退出时写入，想要完整备份可先退出输入法。
+`--export` 把配置、短语与用户词频打包成一个 JSON；`--import` 在另一台机器上恢复，默认**合并**（同名配置项以备份为准、短语去重追加、词频覆盖同词计数），`--replace` 则整体替换。词频同样先暂存为 `~/.local/share/qingwu/user.import.tsv`：运行中的输入法会热加载应用并立即落盘，未运行时在下次启动时合并并立即落盘，避免运行中的旧进程退出时把导入结果覆盖掉。导出读取的是已落盘的 `user.tsv`；本次会话尚未保存的学习记录会在输入法退出时写入，想要完整备份可先退出输入法。
 
 ```bash
 qingwu-config --export                       # 当前目录生成 qingwu-backup-<时间>.json
@@ -359,14 +364,16 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 
 | 测试 | 内容 |
 | --- | --- |
-| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、自定义短语与中英切换 |
-| `dictionary_*` / `shuangpin_*` | 词典索引、组句、简拼、小鹤方案加载与部分选词 |
-| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随键） |
+| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期、自定义短语、暂存词库热重载与中英切换 |
+| `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | 词典索引、组句、简拼、小鹤方案加载与部分选词、双拼转换及 `z/zh` 模糊音 |
+| `quick_symbols` / `paired_punctuation` | `v1` 符号分类与数字选词；`(` / `)` 成对提交与匹配跳过 |
+| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随与标点成对键） |
+| `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#replace` 暂存快照、待生效合并语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
 | `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、socket 与退出流程；缺 Gtk 时跳过 |
 | `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑；缺 Gtk / AppIndicator 时跳过 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
-| `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、Caps Lock、配置热加载（inotify 与 `reloadConfig` 两路径）、`Ctrl+Space` 去激活 / 再激活 |
+| `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、快捷符号、成对括号、Caps Lock、双拼与模糊音热切换、配置热加载（inotify 与 `reloadConfig` 两路径）、暂存用户词库热重载、`Ctrl+Space` 去激活 / 再激活 |
 
 全栈人工级验证（可选，需 Xvfb 与 xdotool，对用户会话零影响）：
 

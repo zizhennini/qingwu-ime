@@ -65,6 +65,30 @@ std::string trimmed(std::string value) {
     return value;
 }
 
+bool paired_opener(char ch, std::string* open, std::string* close) {
+    switch (ch) {
+        case '(': *open = "（"; *close = "）"; return true;
+        case '[': *open = "【"; *close = "】"; return true;
+        case '{': *open = "｛"; *close = "｝"; return true;
+        case '<': *open = "《"; *close = "》"; return true;
+        case '"': *open = "“"; *close = "”"; return true;
+        case '\'': *open = "‘"; *close = "’"; return true;
+        default: return false;
+    }
+}
+
+bool paired_closer(char ch, std::string* close) {
+    switch (ch) {
+        case ')': *close = "）"; return true;
+        case ']': *close = "】"; return true;
+        case '}': *close = "｝"; return true;
+        case '>': *close = "》"; return true;
+        case '"': *close = "”"; return true;
+        case '\'': *close = "’"; return true;
+        default: return false;
+    }
+}
+
 std::string utf8_to_fullwidth(char ch) {
     // Full-width ASCII starts at U+FF01 for '!' (0x21).
     if (ch < 0x21 || ch > 0x7e) return std::string(1, ch);
@@ -175,50 +199,56 @@ std::string Engine::expand_phrase(const std::string& text) const {
     return out;
 }
 
-void Engine::load_user_dict() {
-    user_freq_.clear();
+bool Engine::read_user_dict_file(const std::string& path) {
     // Both user.tsv and a staged import use "<text><TAB><count>"; a
     // "#replace" comment makes the file an authoritative snapshot instead of
-    // an overlay. Read through a lambda so the two files cannot drift apart.
-    auto read_into = [this](const std::string& path) {
-        std::ifstream in(path);
-        if (!in) return false;
-        std::string line;
-        while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            const std::size_t first = line.find_first_not_of(" \t");
-            if (first == std::string::npos) continue;
-            if (line[first] == '#') {
-                const std::string marker = trimmed(line.substr(first));
-                if (marker == "#replace" || marker == "#替换") {
-                    user_freq_.clear();
-                }
-                continue;
+    // an overlay. Operates on user_freq_ directly so reload_config() can apply
+    // an overlay on top of unsaved in-memory counts.
+    std::ifstream in(path);
+    if (!in) return false;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::size_t first = line.find_first_not_of(" \t");
+        if (first == std::string::npos) continue;
+        if (line[first] == '#') {
+            const std::string marker = trimmed(line.substr(first));
+            if (marker == "#replace" || marker == "#替换") {
+                user_freq_.clear();
             }
-            const std::size_t tab = line.find('\t');
-            if (tab == std::string::npos || tab == 0) continue;
-            try {
-                const long value = std::stol(line.substr(tab + 1));
-                if (value > 0 && value <= 2147483647L) {
-                    user_freq_[line.substr(0, tab)] =
-                        static_cast<std::int32_t>(value);
-                }
-            } catch (const std::exception&) {
-                // Ignore a malformed line; the rest of the dictionary is usable.
-            }
+            continue;
         }
-        return true;
-    };
-    read_into(join_path(user_dir_, "user.tsv"));
-    // qingwu-config --import stages an overlay here because the running
-    // addon's save() on exit would otherwise overwrite an imported user.tsv.
-    // Apply it once, then persist and delete it: persisting immediately means
-    // a crash before the next normal save cannot lose the imported counts.
+        const std::size_t tab = line.find('\t');
+        if (tab == std::string::npos || tab == 0) continue;
+        try {
+            const long value = std::stol(line.substr(tab + 1));
+            if (value > 0 && value <= 2147483647L) {
+                user_freq_[line.substr(0, tab)] =
+                    static_cast<std::int32_t>(value);
+            }
+        } catch (const std::exception&) {
+            // Ignore a malformed line; the rest of the dictionary is usable.
+        }
+    }
+    return true;
+}
+
+void Engine::apply_pending_user_dict() {
+    // qingwu-config stages an overlay here because the running addon's save()
+    // on exit would otherwise overwrite the edit. Apply it on top of the
+    // in-memory table, persist immediately and only then drop the overlay:
+    // a crash before the next normal save cannot lose the change, and the
+    // engine no longer overwrites it with stale counts on exit.
     const std::string pending = join_path(user_dir_, "user.import.tsv");
-    if (read_into(pending) && save()) {
-        // Only drop the overlay once the merged counts are safely on disk.
+    if (read_user_dict_file(pending) && save()) {
         std::remove(pending.c_str());
     }
+}
+
+void Engine::load_user_dict() {
+    user_freq_.clear();
+    read_user_dict_file(join_path(user_dir_, "user.tsv"));
+    apply_pending_user_dict();
 }
 
 bool Engine::initialize(const std::string& data_dir, const std::string& user_dir) {
@@ -243,6 +273,11 @@ void Engine::reload_config() {
     // file here makes "qingwu-config --add-phrase ... && fcitx5 -r" work like
     // every other option.
     load_phrases();
+    // A hot reload is also how user-dictionary edits (--remove-user,
+    // --clear-user, --import) and staged imports take effect without
+    // restarting the input method.
+    apply_pending_user_dict();
+    if (!config_.paired_punctuation) pending_closers_.clear();
     refresh_candidates();
 }
 
@@ -254,7 +289,12 @@ void Engine::reset_composition() {
     page_ = 0;
 }
 
-void Engine::reset() { reset_composition(); }
+void Engine::reset() {
+    reset_composition();
+    // Pending auto-paired closers belong to the application text at the old
+    // caret; never carry them across a focus/context reset.
+    pending_closers_.clear();
+}
 
 bool Engine::save() {
     if (user_dir_.empty()) return false;
@@ -417,10 +457,115 @@ std::string Engine::compose_syllables(const std::string& input) const {
     return out;
 }
 
+bool Engine::quick_mode_active() const {
+    // "v" is not a valid full-pinyin initial, so codes beginning with v are
+    // free for quick symbols / dates. Shuangpin maps v to an initial, so keep
+    // normal conversion there instead.
+    if (shuangpin_.valid() || raw_input_.empty() || raw_input_[0] != 'v') {
+        return false;
+    }
+    for (char c : raw_input_) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false;
+    }
+    return true;
+}
+
+void Engine::refresh_quick_candidates() {
+    candidates_.clear();
+    page_ = 0;
+    if (raw_input_.size() < 2) return;
+
+    const std::string code = raw_input_.substr(1);
+    std::vector<std::pair<std::string, std::string>> matches;
+
+    if (code.size() == 1 && code[0] >= '1' && code[0] <= '5') {
+        // Symbol categories: v1 punctuation, v2 brackets, v3 math,
+        // v4 arrows/shapes, v5 circled numbers/units.
+        static const std::vector<std::vector<std::string>> kCategories = {
+            {},
+            {"，", "。", "？", "！", "；", "：", "、", "……", "——", "《",
+             "》", "【", "】", "（", "）", "“", "”", "‘", "’", "·", "～",
+             "￥"},
+            {"（", "）", "【", "】", "《", "》", "「", "」", "『", "』",
+             "“", "”", "‘", "’", "〔", "〕", "〈", "〉", "〖", "〗"},
+            {"＋", "－", "×", "÷", "＝", "≠", "≈", "≤", "≥", "±", "∞",
+             "∑", "√", "°", "％", "‰", "½", "¼", "¾", "π"},
+            {"→", "←", "↑", "↓", "↔", "⇒", "⇐", "⇔", "★", "☆", "●",
+             "○", "◆", "◇", "■", "□", "▲", "△", "▼", "▽", "✓", "✗",
+             "♥", "♪"},
+            {"①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩", "⑴",
+             "⑵", "⑶", "⑷", "⑸", "㎏", "㎝", "㎞", "㎡", "℃", "℉", "€",
+             "£", "¥"},
+        };
+        for (const std::string& symbol : kCategories[code[0] - '0']) {
+            matches.emplace_back(symbol, code);
+        }
+    } else {
+        std::time_t now = std::time(nullptr);
+        std::tm tm {};
+        if (localtime_r(&now, &tm) != nullptr) {
+            auto format = [&tm](const char* pattern) {
+                char buffer[64];
+                if (std::strftime(buffer, sizeof(buffer), pattern, &tm) == 0) {
+                    return std::string{};
+                }
+                return std::string(buffer);
+            };
+            static const char* const kWeekdays[] = {"周日", "周一", "周二",
+                                                    "周三", "周四", "周五",
+                                                    "周六"};
+            struct QuickEntry {
+                const char* code;
+                std::string text;
+            };
+            const std::vector<QuickEntry> entries = {
+                {"rq", format("%Y-%m-%d")},
+                {"rqcn", format("%Y年%m月%d日")},
+                {"rqsj", format("%Y-%m-%d %H:%M")},
+                {"sj", format("%H:%M")},
+                {"xq", kWeekdays[tm.tm_wday % 7]},
+                {"n", format("%Y")},
+                {"y", format("%m")},
+                {"d", format("%d")},
+            };
+            for (const auto& entry : entries) {
+                const std::string key = entry.code;
+                if (!entry.text.empty() && key.rfind(code, 0) == 0) {
+                    matches.emplace_back(entry.text, key);
+                }
+            }
+            // Exact code first, then shortest prefix (vrq -> rq, rqcn, rqsj).
+            std::stable_sort(matches.begin(), matches.end(),
+                             [&code](const std::pair<std::string, std::string>& a,
+                                     const std::pair<std::string, std::string>& b) {
+                                 const bool a_exact = a.second == code;
+                                 const bool b_exact = b.second == code;
+                                 if (a_exact != b_exact) return a_exact;
+                                 return a.second.size() < b.second.size();
+                             });
+        }
+    }
+
+    for (const auto& item : matches) {
+        Candidate c;
+        c.text = item.first;
+        c.comment = "v" + item.second;
+        c.consumed = raw_input_.size();
+        c.raw_consumed = raw_input_.size();
+        c.kind = 5;
+        c.score = 0;
+        candidates_.push_back(std::move(c));
+    }
+}
+
 void Engine::refresh_candidates() {
     candidates_.clear();
     page_ = 0;
     if (input_.empty()) return;
+    if (quick_mode_active()) {
+        refresh_quick_candidates();
+        return;
+    }
 
     constexpr std::size_t kMaxCandidates = 120;
     // Cap prefix completions below one screen so single-character partial
@@ -583,7 +728,9 @@ std::string Engine::select_visible(std::size_t index) {
 std::string Engine::select_absolute(std::size_t absolute) {
     if (absolute >= candidates_.size()) return {};
     Candidate chosen = candidates_[absolute];
-    user_freq_[chosen.text] += 1;
+    // Quick symbols and dates are not pinyin words; keep them out of the
+    // learned dictionary so selecting today's date does not pollute user.tsv.
+    if (chosen.kind != 5) user_freq_[chosen.text] += 1;
 
     std::string remaining;
     if (chosen.consumed > 0 && chosen.consumed < input_.size()) {
@@ -703,6 +850,9 @@ EngineResult Engine::process(const Key& key) {
                 result.commit = " ";
                 break;
             default:
+                // Cursor-moving / editing keys in English mode invalidate
+                // any auto-paired closing bracket position.
+                pending_closers_.clear();
                 break;
         }
         if (!result.commit.empty()) result.consumed = true;
@@ -769,6 +919,41 @@ EngineResult Engine::process(const Key& key) {
                 result.display_changed = true;
                 break;
             }
+            // Paired punctuation: insert the closing partner right away and
+            // ask the front end to move the caret back between the two.
+            // Pressing the matching closing key later moves right over the
+            // partner that is already in the application instead of adding a
+            // duplicate (works for nested brackets and quotes).
+            const bool paired = config_.chinese_punctuation &&
+                                config_.paired_punctuation;
+            std::string pair_open;
+            std::string pair_close;
+            // A quote key can be both opener and closer; when the innermost
+            // auto-paired closer matches, skip it first before opening a new
+            // pair. (For "x" followed by " the raw spelling is flushed, then
+            // the caret moves over the quote already after it.)
+            if (paired && paired_closer(ch, &pair_close) &&
+                !pending_closers_.empty() &&
+                pending_closers_.back() == pair_close) {
+                pending_closers_.pop_back();
+                if (!raw_input_.empty()) result.commit = commit_raw();
+                result.cursor_right = 1;
+                result.consumed = true;
+                result.display_changed = true;
+                break;
+            }
+            if (paired && paired_opener(ch, &pair_open, &pair_close)) {
+                std::string text;
+                if (!raw_input_.empty()) text = commit_raw();
+                text += pair_open;
+                text += pair_close;
+                pending_closers_.push_back(pair_close);
+                result.commit = std::move(text);
+                result.consumed = true;
+                result.display_changed = true;
+                result.cursor_left = 1;
+                break;
+            }
             // Punctuation: commit the pending composition first, then the sign.
             std::string sign = english_punctuation(ch);
             if (!raw_input_.empty()) sign = commit_raw() + sign;
@@ -778,6 +963,18 @@ EngineResult Engine::process(const Key& key) {
             break;
         }
         case KeyKind::kDigit: {
+            // Quick mode: after a bare "v", the first digit picks a symbol
+            // category (v1..v5) instead of selecting a candidate.
+            if (quick_mode_active() && raw_input_.size() == 1 &&
+                key.ch >= '0' && key.ch <= '9') {
+                raw_input_.push_back(key.ch);
+                cursor_ = raw_input_.size();
+                rebuild_input();
+                refresh_candidates();
+                result.consumed = true;
+                result.display_changed = true;
+                break;
+            }
             const int digit = key.ch == '0' ? 9 : key.ch - '1';
             if (!candidates_.empty() && digit >= 0 &&
                 digit < static_cast<int>(page_size())) {
@@ -808,10 +1005,15 @@ EngineResult Engine::process(const Key& key) {
                 }
                 result.consumed = true;
                 result.display_changed = true;
+            } else {
+                // Backspace edits application text, so an auto-paired closer
+                // no longer sits right after the caret.
+                pending_closers_.clear();
             }
             break;
         }
         case KeyKind::kDelete: {
+            if (raw_input_.empty()) pending_closers_.clear();
             if (cursor_ < raw_input_.size()) {
                 raw_input_.erase(cursor_, 1);
                 rebuild_input();
@@ -828,6 +1030,8 @@ EngineResult Engine::process(const Key& key) {
                     result.display_changed = true;
                 }
                 result.consumed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }
@@ -838,6 +1042,8 @@ EngineResult Engine::process(const Key& key) {
                     result.display_changed = true;
                 }
                 result.consumed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }
@@ -848,6 +1054,8 @@ EngineResult Engine::process(const Key& key) {
                     result.display_changed = true;
                 }
                 result.consumed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }
@@ -858,6 +1066,8 @@ EngineResult Engine::process(const Key& key) {
                     result.display_changed = true;
                 }
                 result.consumed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }
@@ -866,6 +1076,8 @@ EngineResult Engine::process(const Key& key) {
                 reset_composition();
                 result.consumed = true;
                 result.display_changed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }
@@ -874,6 +1086,8 @@ EngineResult Engine::process(const Key& key) {
                 result.commit = commit_raw();
                 result.consumed = true;
                 result.display_changed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }
@@ -896,6 +1110,8 @@ EngineResult Engine::process(const Key& key) {
                 result.display_changed = true;
             } else if (!raw_input_.empty()) {
                 result.consumed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }
@@ -906,6 +1122,8 @@ EngineResult Engine::process(const Key& key) {
                 result.display_changed = true;
             } else if (!raw_input_.empty()) {
                 result.consumed = true;
+            } else {
+                pending_closers_.clear();
             }
             break;
         }

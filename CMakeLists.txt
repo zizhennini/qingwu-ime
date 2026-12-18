@@ -281,6 +281,27 @@ if(BUILD_TESTING)
                 --keys nihc --expect "你好")
     set_tests_properties(shuangpin_xiaohe PROPERTIES ENVIRONMENT
         "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/xiaohe")
+    # Fuzzy pinyin: z/zh on, "zongguo" resolves to 中国.
+    file(MAKE_DIRECTORY "${QINGWU_TEST_CONFIG}/fuzzy/qingwu")
+    file(WRITE "${QINGWU_TEST_CONFIG}/fuzzy/qingwu/config.json"
+         "{\"fuzzy\": 1}\n")
+    add_test(NAME fuzzy_z_zh
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys zongguo --expect "中国")
+    set_tests_properties(fuzzy_z_zh PROPERTIES ENVIRONMENT
+        "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/fuzzy")
+    # Quick mode: v1 lists symbols, the digit after v1 selects one.
+    add_test(NAME quick_symbols
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "v11" --expect-commit "，")
+    # Paired punctuation: "(" commits both brackets and moves the caret back;
+    # the matching ")" then skips over the closing bracket without a commit.
+    add_test(NAME paired_punctuation
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "()" --expect-commit "（）")
     # Regression: selecting a single character while a shuangpin syllable
     # expands to more letters than keys typed used to throw std::out_of_range.
     add_test(NAME shuangpin_partial_select

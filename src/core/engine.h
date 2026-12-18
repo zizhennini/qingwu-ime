@@ -62,6 +62,12 @@ struct EngineResult {
     bool consumed = false;
     std::string commit;         // text to send to the application
     bool display_changed = true;
+    // Cursor moves (in characters) the front end should send after committing.
+    // Used by paired punctuation: "（）" commits both brackets and moves left
+    // one character into the pair; a matching closing key moves right over
+    // the bracket that is already there.
+    std::size_t cursor_left = 0;
+    std::size_t cursor_right = 0;
 };
 
 class Engine {
@@ -113,6 +119,15 @@ private:
     void load_config();
     void load_phrases();
     std::string expand_phrase(const std::string& text) const;
+    // Reads one "<text><TAB><count>" user frequency file into user_freq_.
+    // A "#replace" marker clears the map first, making the file authoritative.
+    bool read_user_dict_file(const std::string& path);
+    // Applies a staged user.import.tsv on top of the in-memory table, saves it
+    // and deletes the overlay. Used at startup and by hot reload, so a running
+    // engine never exits with its stale table overwriting an edit.
+    void apply_pending_user_dict();
+    bool quick_mode_active() const;
+    void refresh_quick_candidates();
     // Config page_size clamped to a sane value: page_count() divides by it.
     std::size_t page_size() const;
     // Number of raw keys that make up the first `input_bytes` pinyin bytes.
@@ -136,6 +151,9 @@ private:
     bool english_ = false;
     bool single_quote_open_ = true;
     bool double_quote_open_ = true;
+    // Closing brackets/quotes inserted by paired punctuation, innermost last.
+    // A matching closing key skips over the character already in the app.
+    std::vector<std::string> pending_closers_;
     std::unordered_map<std::string, std::int32_t> user_freq_;
     // code -> texts, in file order. See scripts/qingwu-config --add-phrase.
     std::unordered_map<std::string, std::vector<std::string>> phrases_;

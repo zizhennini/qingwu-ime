@@ -13,7 +13,8 @@
 > 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
-- ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases
+- ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases / `v` quick symbols and dates
+- ✍️ **Paired punctuation and quick input**: brackets and quotes auto-close with the caret inside; the matching closing key skips ahead. In full pinyin, `v1`–`v5` pick symbol sets and `vrq` / `vsj` insert date and time
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
 
@@ -32,9 +33,11 @@
 | **Fuzzy pinyin** | 7 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `an/ang`, `en/eng`, `in/ing` |
 | **Sentence composition** | Type a whole sentence's pinyin at once and get sentence candidates from the language model; select one syllable to keep typing |
 | **Custom phrases** | Emit long text from a code, with `{date}` / `{time}` / `{weekday}` templates expanded on commit; manage from the tray or `qingwu-config` |
+| **Quick symbols / dates** | In full-pinyin mode a leading `v` opens built-ins: `v1`–`v5` list symbol categories (Chinese punctuation, brackets, math, arrows/shapes, circled numbers/units); `vrq` date, `vsj` time, `vrqsj` date-time, `vxq` weekday and more. Selections are not learned into the user dictionary; disabled in double-pinyin schemes |
 | **Cursor editing** | `←` / `→` move the cursor, `Home` / `End` jump to either end, `Delete` removes the character after it |
 | **Caps Lock** | In Chinese mode Caps Lock commits uppercase English; `Shift+Caps Lock` commits lowercase, flushing any pending pinyin first |
 | **Punctuation / full shape** | Chinese punctuation and full-width characters toggle independently; `nihao，` commits the raw pinyin and then the punctuation |
+| **Paired punctuation** | `paired_punctuation` (on by default): typing `(`, `[`, `{`, `<` or a quote inserts the paired Chinese punctuation and moves the caret inside; pressing the matching closing key or quote skips over the closing mark instead of duplicating it. Can be turned off in configuration |
 | **Chinese / English** | Fcitx 4 uses the engine's built-in English submode; Fcitx 5 follows the framework-global `Shift` / `Ctrl+Space` |
 | **Frequency learning** | Selection adjusts word frequencies, stored in the XDG data directory and kept across reinstalls |
 
@@ -48,7 +51,7 @@
 ### 🖥️ Tray and configuration
 
 - `qingwu-tray` starts at login and shows the phoenix-feather icon **only while Qingwu is active** (jade when active, muted gray-green when unfocused)
-- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English and themes
+- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English, paired punctuation and themes
 - It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
 
 ### 🐱 Desktop pet
@@ -206,6 +209,7 @@ qingwu-config --set theme_follow_system 1
 qingwu-config --set theme_light qingwu-zhuying
 qingwu-config --set theme_dark qingwu
 qingwu-config --set chinese_punctuation 1
+qingwu-config --set paired_punctuation 1  # paired punctuation auto-close (default 1)
 qingwu-config --add-phrase zg 中国
 qingwu-config --add-phrase rq "今天是{date}"
 qingwu-config --list-phrases
@@ -222,6 +226,7 @@ qingwu-config --list-phrases
 | `enable_initials` | 0 / 1 | `1` | First-letter initials |
 | `enable_sentence` | 0 / 1 | `1` | Syllable-by-syllable sentence composition |
 | `enable_phrases` | 0 / 1 | `1` | Custom phrases |
+| `paired_punctuation` | 0 / 1 | `1` | Auto-close paired Chinese punctuation (brackets / quotes) |
 | `default_english` | 0 / 1 | `0` | Fcitx 4 only |
 | `theme_follow_system` | 0 / 1 | `0` | Follow the desktop light/dark preference (handled by the tray) |
 | `theme_light` | skin id | `qingwu-zhuying` | Skin used when the desktop prefers light |
@@ -254,11 +259,11 @@ qingwu-config --remove-user 你好     # remove one learned word
 qingwu-config --clear-user           # clear the whole learned dictionary
 ```
 
-Removal and clearing stage an authoritative snapshot in `~/.local/share/qingwu/user.import.tsv` and take effect **the next time the input method starts**: a running engine would otherwise save its old in-memory table over `user.tsv` on exit. `--list-user` and `--show` already reflect the staged snapshot, so you can verify before restarting.
+Removal and clearing stage an authoritative snapshot in `~/.local/share/qingwu/user.import.tsv` and **try to hot-reload a running input method immediately**: when the engine receives the reload it applies the snapshot to its in-memory counts, persists `user.tsv` and deletes the staged file. If no input method is running (or the notification fails), the staged snapshot stays in place and is applied on the next start. This takes effect immediately while still preventing an old instance from overwriting the edit with its stale counts on exit. `--list-user` and `--show` already reflect the staged snapshot, so you can verify before restarting.
 
 ### 💾 Backup and migration
 
-`--export` packs the configuration, phrases and learned word counts into one JSON file; `--import` restores it on another machine. The default is **merge** (backup values win for known keys, phrases are appended with duplicates removed, matching word counts are overwritten); `--replace` restores the backup exactly. Word counts are first staged in `~/.local/share/qingwu/user.import.tsv` and merged on the next input-method start, then persisted immediately, so a running old instance cannot overwrite the import when it exits. Export reads the `user.tsv` already on disk; learning from the current session is written when the input method exits, so quit it first for a complete backup.
+`--export` packs the configuration, phrases and learned word counts into one JSON file; `--import` restores it on another machine. The default is **merge** (backup values win for known keys, phrases are appended with duplicates removed, matching word counts are overwritten); `--replace` restores the backup exactly. Word counts are again staged in `~/.local/share/qingwu/user.import.tsv`: a running input method hot-reloads, applies and persists them immediately; otherwise they are merged on the next start and persisted right away, so a running old instance cannot overwrite the import when it exits. Export reads the `user.tsv` already on disk; learning from the current session is written when the input method exits, so quit it first for a complete backup.
 
 ```bash
 qingwu-config --export                       # writes qingwu-backup-<time>.json in the current directory
@@ -359,14 +364,16 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 
 | Test | Coverage |
 | --- | --- |
-| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, custom phrases, Chinese/English switching |
-| `dictionary_*` / `shuangpin_*` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection |
-| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system keys |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates, custom phrases, staged dictionary hot reload, Chinese/English switching |
+| `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and `z/zh` fuzzy pinyin |
+| `quick_symbols` / `paired_punctuation` | `v1` symbol category and digit selection; `(` / `)` paired commit and matching-key skip |
+| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system and paired-punctuation keys |
+| `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`, `#replace` staged snapshots, pending-merge semantics and empty-dictionary messages |
 | `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
 | `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, socket and shutdown; skipped without Gtk |
 | `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
-| `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, Caps Lock, config hot reload (inotify and `reloadConfig` paths), `Ctrl+Space` deactivation/reactivation |
+| `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, quick symbols, paired brackets, Caps Lock, live double-pinyin and fuzzy-pinyin switching, config hot reload (inotify and `reloadConfig` paths), staged user-dictionary hot reload, `Ctrl+Space` deactivation/reactivation |
 
 Optional full-stack manual verification (needs Xvfb and xdotool; does not touch the user session):
 
