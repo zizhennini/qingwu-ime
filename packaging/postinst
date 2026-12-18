@@ -79,7 +79,7 @@ Fcitx5 下轻按 Shift（全局 AltTriggerKeys）或 Ctrl+Space 可切换中英�
   qingwu-zhuying（竹影）、qingwu-keycat（键猫）、qingwu-starport（星港）
 
 托盘设置（推荐）：登录后自动运行 qingwu-tray，切到青梧输入法时托盘出现
-「青」图标，菜单可直接改候选数、横竖排、双拼、模糊音、皮肤等，全部立即生效；
+「凤羽」图标（激活青翠、失焦青灰），菜单可直接改候选数、横竖排、双拼、模糊音、标点成对、皮肤等，全部立即生效；
 自动适配 fcitx4 / fcitx5：
     qingwu-tray --check         # 无界面检查当前框架 / 状态 / 配置 / 皮肤
     qingwu-tray --setup         # 可选：禁用框架自带托盘与搜狗 dbusmenu 插件
