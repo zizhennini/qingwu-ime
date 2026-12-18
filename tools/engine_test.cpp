@@ -579,6 +579,34 @@ int main(int argc, char** argv) {
         const auto cleared = engine.visible_candidates();
         CHECK_MSG(!cleared.empty() && cleared.front().text == "是",
                   "reload clears learned counts");
+
+        // Incremental #remove op: removes one learned word while keeping
+        // unsaved counts this session added for every other word.
+        engine.reset();
+        type(engine, "nihao");
+        CHECK_MSG(engine.select_visible(0) == "你好",
+                  "learn unsaved word before removal");
+        engine.reset();
+        type(engine, "sh");
+        CHECK_MSG(engine.select_visible(0) == "是",
+                  "learn another unsaved word");
+        {
+            std::ofstream out(pending, std::ios::trunc);
+            out << "#remove\t你好\n";
+        }
+        engine.reload_config();
+        std::ifstream consumed(pending);
+        CHECK_MSG(!consumed.good(), "reload consumes removal op");
+        std::ifstream saved_after(reload_dir + "/user.tsv");
+        std::string saved_line;
+        bool has_shi = false;
+        bool has_hello = false;
+        while (std::getline(saved_after, saved_line)) {
+            if (saved_line.rfind("是\t", 0) == 0) has_shi = true;
+            if (saved_line.rfind("你好\t", 0) == 0) has_hello = true;
+        }
+        CHECK_MSG(has_shi, "removal op keeps unsaved counts of other words");
+        CHECK_MSG(!has_hello, "removal op drops the requested word");
     }
 
     // ---- English toggle keeps the pending composition ---------------------

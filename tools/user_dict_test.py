@@ -2,8 +2,8 @@
 """Regression test for qingwu-config --list-user / --remove-user / --clear-user.
 
 Runs the real script against throwaway XDG directories with hot reload
-disabled. Word-frequency edits are staged in user.import.tsv because the
-running engine would otherwise save its old in-memory table on exit.
+disabled. Word-frequency edits are staged in user.import.tsv; removals use
+incremental #remove ops, clears use an authoritative empty #replace snapshot.
 """
 import json
 import os
@@ -73,12 +73,10 @@ def main():
         check(user_tsv.read_text(encoding="utf-8") == original,
               "user.tsv is not edited under a running engine")
         pending_lines = pending.read_text(encoding="utf-8").splitlines()
-        check(pending_lines and pending_lines[0] == "#replace",
-              "removal stages a #replace snapshot")
-        check(not any(line.startswith("你好\t") for line in pending_lines),
-              "pending snapshot drops the removed word")
-        check(any(line.startswith("这个\t") for line in pending_lines),
-              "pending snapshot keeps the other words")
+        check(pending_lines == ["#remove\t你好"],
+              "removal stages a single incremental #remove op")
+        check(not any(line.startswith("这个\t") for line in pending_lines),
+              "removal does not rewrite unrelated counts")
 
         listed = ok(run(config, env, "--list-user"), "list after remove")
         check("你好" not in listed.stdout, "removed word no longer listed")
@@ -95,6 +93,24 @@ def main():
         missing = run(config, env, "--remove-user", "不存在的词")
         check(missing.returncode != 0, "removing an absent word fails")
         check("没有" in missing.stderr, "absent word error message")
+
+        # Merging an import after a staged removal appends a set op; replaying
+        # the ops in order restores that word without touching other entries.
+        restore = root / "restore.json"
+        restore.write_text(json.dumps({
+            "format": "qingwu-backup",
+            "format_version": 1,
+            "config": {},
+            "phrases": [],
+            "user_dict": [["你好", 5]],
+        }, ensure_ascii=False), encoding="utf-8")
+        ok(run(config, env, "--import", str(restore)), "merge import restore")
+        listed = ok(run(config, env, "--list-user"), "list after restore")
+        check("你好" in listed.stdout and "5" in listed.stdout,
+              "later import op restores the removed word")
+        check(pending.read_text(encoding="utf-8").splitlines() ==
+              ["#remove\t你好", "你好\t5"],
+              "ops keep removal-then-import order")
 
         cleared = ok(run(config, env, "--clear-user"), "clear user")
         check("下次启动输入法时生效" in cleared.stdout, "clear is staged")

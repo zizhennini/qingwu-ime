@@ -259,7 +259,7 @@ qingwu-config --remove-user 你好     # 移除一个词条
 qingwu-config --clear-user           # 清空全部学习记录
 ```
 
-移除与清空会先把结果快照暂存到 `~/.local/share/qingwu/user.import.tsv`，并**尝试通知运行中的输入法热加载立即生效**：引擎收到重载后把暂存快照应用到内存词频、落盘 `user.tsv` 并删除暂存文件；输入法未运行或通知失败时则保留暂存快照，在下次启动时应用。这样既能立即看到效果，也不会被旧进程退出时保存的内存旧词频覆盖。`--list-user` 与 `--show` 读取的是合并暂存快照后的结果，可在重启前确认。
+移除、清空与导入都会先把改动暂存到 `~/.local/share/qingwu/user.import.tsv`，并**尝试通知运行中的输入法热加载立即生效**：引擎收到重载后把暂存改动应用到内存词频、落盘 `user.tsv` 并删除暂存文件；输入法未运行或通知失败时则保留暂存文件，在下次启动时应用。其中 `--remove-user` 只追加一条 `#remove` 增量指令，热加载时仅移除指定词条，**不会丢掉本次会话尚未保存的其他词频**；`--clear-user` 与 `--import --replace` 使用 `#replace` 权威快照。这样既能立即看到效果，也不会被旧进程退出时保存的内存旧词频覆盖。`--list-user` 与 `--show` 会按顺序重放暂存指令后的结果，可在重启前确认。
 
 ### 💾 备份与迁移
 
@@ -364,11 +364,11 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 
 | 测试 | 内容 |
 | --- | --- |
-| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期、自定义短语、暂存词库热重载与中英切换 |
+| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）与中英切换 |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | 词典索引、组句、简拼、小鹤方案加载与部分选词、双拼转换及 `z/zh` 模糊音 |
 | `quick_symbols` / `paired_punctuation` | `v1` 符号分类与数字选词；`(` / `)` 成对提交与匹配跳过 |
 | `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随与标点成对键） |
-| `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#replace` 暂存快照、待生效合并语义与空词库提示 |
+| `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
 | `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、socket 与退出流程；缺 Gtk 时跳过 |
 | `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑；缺 Gtk / AppIndicator 时跳过 |

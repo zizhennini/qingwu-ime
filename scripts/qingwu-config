@@ -78,9 +78,9 @@ def user_dict_path():
 
 
 def pending_user_dict_path():
-    """Engine merges this overlay on startup, then deletes it. Importing a
-    dictionary while fcitx is running would otherwise be clobbered by the old
-    instance's save(), so imports are staged here instead."""
+    """Engine applies these staged ops on startup or hot reload, persists
+    user.tsv, then deletes the file. Keeping edits staged means a running old
+    engine cannot overwrite them with its in-memory table on exit."""
     return os.path.join(data_dir(), "user.import.tsv")
 
 
@@ -133,22 +133,32 @@ def atomic_write(path, text):
     os.replace(tmp, path)
 
 
-def parse_user_tsv(path):
-    """Return (replace, [(text, count)]); malformed lines are skipped."""
-    replace = False
-    entries = []
+def parse_user_ops(path):
+    """Return ordered operations from a user dictionary or staging file:
+    ("replace", None), ("remove", text), or ("set", (text, count)).
+    Malformed lines are skipped; later operations apply on top of earlier
+    ones, so a #remove followed by a #set restores that word."""
+    ops = []
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()
     except OSError:
-        return replace, entries
+        return ops
     for line in lines:
         line = line.strip()
         if not line:
             continue
         if line.startswith("#"):
-            if line.replace(" ", "").lower() in ("#replace", "#替换"):
-                replace = True
+            compact = line.replace(" ", "").replace("\t", "").lower()
+            if compact in ("#replace", "#替换"):
+                ops.append(("replace", None))
+                continue
+            parts = line.split(None, 1)
+            if (len(parts) == 2 and
+                    parts[0].lower() in ("#remove", "#删除")):
+                word = parts[1].strip()
+                if word:
+                    ops.append(("remove", word))
             continue
         text, tab, count = line.rpartition("\t")
         if not tab:
@@ -159,45 +169,66 @@ def parse_user_tsv(path):
         except ValueError:
             continue
         if text and 1 <= number <= MAX_WORD_COUNT:
-            entries.append((text, number))
-    return replace, entries
+            ops.append(("set", (text, number)))
+    return ops
 
 
 def read_user_dict():
-    """user.tsv plus a staged import, resolved the way the engine will load it."""
+    """user.tsv plus staged edits, resolved the way the engine loads it."""
     merged = {}
     for path in (user_dict_path(), pending_user_dict_path()):
-        replace, entries = parse_user_tsv(path)
-        if replace:
-            merged.clear()
-        for text, count in entries:
-            merged[text] = count
+        for kind, value in parse_user_ops(path):
+            if kind == "replace":
+                merged.clear()
+            elif kind == "remove":
+                merged.pop(value, None)
+            else:
+                text, count = value
+                merged[text] = count
     return merged
 
 
-def stage_user_dict(entries, replace):
-    """Write the startup overlay; the engine applies and deletes it. Merge
-    imports accumulate with an earlier staged import so importing twice before
-    a restart cannot drop the first batch. Returns (path, count) or None."""
-    if not replace:
-        prior_replace, prior = parse_user_tsv(pending_user_dict_path())
-        if prior:
-            merged = {}
-            for text, count in prior:
-                merged[text] = count
-            for text, count in entries:
-                merged[text] = count
-            entries = list(merged.items())
-            # A previous --replace stays authoritative for its snapshot.
-            replace = prior_replace
-    if not entries and not replace:
-        return None
+def user_op_lines(ops):
+    lines = []
+    for kind, value in ops:
+        if kind == "replace":
+            lines.append("#replace\n")
+        elif kind == "remove":
+            lines.append("#remove\t%s\n" % value)
+        else:
+            text, count = value
+            lines.append("%s\t%d\n" % (text, count))
+    return lines
+
+
+def stage_user_ops(ops, reset=False):
+    """Stage ordered dictionary operations in user.import.tsv; the engine
+    applies them, saves user.tsv and deletes the file. `reset` replaces the
+    staging file (used by --clear-user and --import --replace); otherwise new
+    operations append after earlier removals/imports so their order is kept.
+    Returns the staging path when the file was written, else None."""
+    ops = list(ops)
     path = pending_user_dict_path()
-    lines = ["#replace\n"] if replace else []
-    for text, count in entries:
-        lines.append("%s\t%d\n" % (text, count))
-    atomic_write(path, "".join(lines))
-    return path, len(entries)
+    if reset:
+        if not ops:
+            ops = [("replace", None)]
+        # --clear-user is exactly an authoritative empty snapshot.
+        if ops == [("replace", None)]:
+            atomic_write(path, "#replace\n")
+        else:
+            atomic_write(path, "".join(user_op_lines(ops)))
+        return path
+    if not ops:
+        return None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            prior = f.read()
+    except OSError:
+        prior = ""
+    if prior and not prior.endswith("\n"):
+        prior += "\n"
+    atomic_write(path, prior + "".join(user_op_lines(ops)))
+    return path
 
 
 HELP = """可选配置项：
@@ -588,11 +619,17 @@ def main():
             phrases = merged[:MAX_BACKUP_PHRASES]
         save_config(config)
         write_phrases(phrases)
-        staged = stage_user_dict(words, args.replace)
+        if args.replace:
+            ops = [("replace", None)] + [
+                ("set", (text, count)) for text, count in words]
+            staged = stage_user_ops(ops, reset=True)
+        else:
+            ops = [("set", (text, count)) for text, count in words]
+            staged = stage_user_ops(ops)
         print("已导入配置与 %d 条短语（%s）。" %
               (len(phrases), "替换" if args.replace else "合并"))
         if staged:
-            print("已暂存 %d 条用户词频：%s" % (staged[1], staged[0]))
+            print("已暂存 %d 条用户词频：%s" % (len(words), staged))
         if maybe_reload():
             if staged:
                 print("词库改动已热加载生效。")
@@ -661,7 +698,7 @@ def main():
 
     if args.clear_user:
         removed = len(read_user_dict())
-        stage_user_dict([], True)
+        stage_user_ops([("replace", None)], reset=True)
         print("已暂存清空用户词库（%d 条）。" % removed)
         print("词频文件: %s" % user_dict_path())
         if maybe_reload():
@@ -677,10 +714,12 @@ def main():
         words = read_user_dict()
         if word not in words:
             raise SystemExit("用户词库里没有：%s" % word)
-        del words[word]
-        ordered = sorted(words.items(), key=lambda item: (-item[1], item[0]))
-        stage_user_dict(ordered, True)
-        print("已暂存移除用户词条：%s（剩余 %d 条）。" % (word, len(ordered)))
+        # Append a single removal op instead of an authoritative snapshot:
+        # applying it on hot reload keeps counts learned in the current
+        # session for every other word.
+        stage_user_ops([("remove", word)])
+        print("已暂存移除用户词条：%s（剩余 %d 条）。" %
+              (word, len(words) - 1))
         print("词频文件: %s" % user_dict_path())
         if maybe_reload():
             print("词库改动已热加载生效。")
@@ -695,9 +734,11 @@ def main():
         print("自定义短语: %d 条（%s）" % (len(read_phrases()), phrases_path()))
         print("用户词库: %d 条（%s）" % (len(read_user_dict()), user_dict_path()))
         if os.path.exists(pending_user_dict_path()):
-            _, pending = parse_user_tsv(pending_user_dict_path())
+            pending_ops = parse_user_ops(pending_user_dict_path())
+            pending_changes = sum(
+                1 for kind, _ in pending_ops if kind in ("set", "remove"))
             print("待导入词频: %d 条，下次启动或热加载时生效（%s）" %
-                  (len(pending), pending_user_dict_path()))
+                  (pending_changes, pending_user_dict_path()))
         return 0
 
     if args.reset:

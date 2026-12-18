@@ -215,6 +215,20 @@ bool Engine::read_user_dict_file(const std::string& path) {
             const std::string marker = trimmed(line.substr(first));
             if (marker == "#replace" || marker == "#替换") {
                 user_freq_.clear();
+                continue;
+            }
+            // Incremental removal op ("#remove<TAB>word"): applying it to the
+            // live table keeps counts this session learned for other words.
+            static const std::string kRemovePrefixes[] = {"#remove", "#删除"};
+            for (const std::string& prefix : kRemovePrefixes) {
+                const std::size_t len = prefix.size();
+                if (marker.compare(0, len, prefix) == 0 &&
+                    marker.size() > len &&
+                    (marker[len] == ' ' || marker[len] == '\t')) {
+                    const std::string word = trimmed(marker.substr(len + 1));
+                    if (!word.empty()) user_freq_.erase(word);
+                    break;
+                }
             }
             continue;
         }
@@ -234,11 +248,12 @@ bool Engine::read_user_dict_file(const std::string& path) {
 }
 
 void Engine::apply_pending_user_dict() {
-    // qingwu-config stages an overlay here because the running addon's save()
-    // on exit would otherwise overwrite the edit. Apply it on top of the
-    // in-memory table, persist immediately and only then drop the overlay:
-    // a crash before the next normal save cannot lose the change, and the
-    // engine no longer overwrites it with stale counts on exit.
+    // qingwu-config stages ordered edits here (imports, #remove ops or an
+    // authoritative #replace) because the running addon's save() on exit would
+    // otherwise overwrite them. Apply on top of the in-memory table, persist
+    // immediately and only then drop the file: a crash before the next normal
+    // save cannot lose the edit, and the engine no longer overwrites it with
+    // stale counts on exit.
     const std::string pending = join_path(user_dir_, "user.import.tsv");
     if (read_user_dict_file(pending) && save()) {
         std::remove(pending.c_str());

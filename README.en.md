@@ -259,7 +259,7 @@ qingwu-config --remove-user 你好     # remove one learned word
 qingwu-config --clear-user           # clear the whole learned dictionary
 ```
 
-Removal and clearing stage an authoritative snapshot in `~/.local/share/qingwu/user.import.tsv` and **try to hot-reload a running input method immediately**: when the engine receives the reload it applies the snapshot to its in-memory counts, persists `user.tsv` and deletes the staged file. If no input method is running (or the notification fails), the staged snapshot stays in place and is applied on the next start. This takes effect immediately while still preventing an old instance from overwriting the edit with its stale counts on exit. `--list-user` and `--show` already reflect the staged snapshot, so you can verify before restarting.
+Removal, clearing and imports all stage their changes in `~/.local/share/qingwu/user.import.tsv` and **try to hot-reload a running input method immediately**: when the engine receives the reload it applies the staged edits to its in-memory counts, persists `user.tsv` and deletes the staged file. If no input method is running (or the notification fails), the staged file stays in place and is applied on the next start. `--remove-user` appends a single `#remove` directive, so a hot reload only drops the named word and **keeps counts learned during the current session for every other word**; `--clear-user` and `--import --replace` use an authoritative `#replace` snapshot. This takes effect immediately while still preventing an old instance from overwriting the edit with its stale counts on exit. `--list-user` and `--show` replay the staged directives in order, so you can verify before restarting.
 
 ### 💾 Backup and migration
 
@@ -364,11 +364,11 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 
 | Test | Coverage |
 | --- | --- |
-| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates, custom phrases, staged dictionary hot reload, Chinese/English switching |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), Chinese/English switching |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and `z/zh` fuzzy pinyin |
 | `quick_symbols` / `paired_punctuation` | `v1` symbol category and digit selection; `(` / `)` paired commit and matching-key skip |
 | `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system and paired-punctuation keys |
-| `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`, `#replace` staged snapshots, pending-merge semantics and empty-dictionary messages |
+| `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`, incremental `#remove` directives and `#replace` snapshots, ordered replay after removal plus merge import, pending semantics and empty-dictionary messages |
 | `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
 | `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, socket and shutdown; skipped without Gtk |
