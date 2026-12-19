@@ -23,10 +23,11 @@ public:
     // First letters of the segmented syllables ("nihao" -> "nh").
     std::string initials(const std::string& input) const;
 
-    // Additional spellings produced by the enabled fuzzy groups. The original
-    // spelling is always the first element. Capped so lookups stay bounded.
-    static std::vector<std::string> fuzzy_variants(const std::string& input,
-                                                   std::uint32_t mask);
+    // Additional spellings produced by the enabled fuzzy groups, segmented per
+    // syllable with bounded combinations. The original spelling is always the
+    // first element.
+    std::vector<std::string> fuzzy_variants(const std::string& input,
+                                            std::uint32_t mask) const;
 
 private:
     std::set<std::string> syllables_;

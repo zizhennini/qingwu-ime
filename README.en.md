@@ -30,7 +30,7 @@
 | --- | --- |
 | **Full pinyin / initials** | Complete pinyin and first-letter initials, with prefix completion while typing |
 | **Double pinyin** | Xiaohe, Ziranma, Microsoft, Sogou and ABC schemes, switchable at any time |
-| **Fuzzy pinyin** | 7 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `an/ang`, `en/eng`, `in/ing` |
+| **Fuzzy pinyin** | 7 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `an/ang`, `en/eng`, `in/ing`; every syllable combination is generated and initials/finals stay in their own positions |
 | **Sentence composition** | Type a whole sentence's pinyin at once and get sentence candidates from the language model; select one syllable to keep typing |
 | **Custom phrases** | Emit long text from a code, with `{date}` / `{time}` / `{weekday}` templates expanded on commit; manage from the tray or `qingwu-config` |
 | **Quick symbols / dates** | In full-pinyin mode a leading `v` opens built-ins: `v1`–`v5` list symbol categories (Chinese punctuation, brackets, math, arrows/shapes, circled numbers/units); `vrq` date, `vsj` time, `vrqsj` date-time, `vxq` weekday and more. Selections are not learned into the user dictionary; disabled in double-pinyin schemes |
@@ -364,7 +364,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 
 | Test | Coverage |
 | --- | --- |
-| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), Chinese/English switching |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and all-syllable fuzzy combinations, Chinese/English switching |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and `z/zh` fuzzy pinyin |
 | `quick_symbols` / `paired_punctuation` | `v1` symbol category and digit selection; `(` / `)` paired commit and matching-key skip |
 | `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system and paired-punctuation keys |

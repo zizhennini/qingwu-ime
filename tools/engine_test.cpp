@@ -6,6 +6,7 @@
 // easily: shuangpin loading/reloading, partial candidate selection and the
 // page-size guard. Each scenario gets its own Engine because the config is
 // read from XDG_CONFIG_HOME at initialize()/reload time.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -115,6 +116,48 @@ int main(int argc, char** argv) {
         CHECK_MSG(best.text == "全面建设小康社会", "long code text");
     }
 
+    // ---- syllable split and fuzzy variants ---------------------------------
+    {
+        qingwu::PinyinTable table;
+        CHECK_MSG(table.load(data_dir + "/qingwu.syllables"),
+                  "load syllable table");
+        using Parts = std::vector<std::string>;
+        const Parts ni_h{"ni", "h"};
+        const Parts zhong_g{"zhong", "g"};
+        const Parts zho{"zho"};
+        CHECK_MSG(table.split("nih") == ni_h,
+                  "split keeps complete leading syllables before a partial tail");
+        CHECK_MSG(table.split("zhongg") == zhong_g,
+                  "split keeps zhong before an incomplete final syllable");
+        CHECK_MSG(table.split("zho") == zho,
+                  "split keeps an incomplete first syllable whole");
+
+        auto has = [](const std::vector<std::string>& list,
+                      const std::string& value) {
+            return std::find(list.begin(), list.end(), value) != list.end();
+        };
+        const auto variants =
+            table.fuzzy_variants("sisi", qingwu::kFuzzySSh);
+        CHECK_MSG(!variants.empty() && variants.front() == "sisi",
+                  "fuzzy variants keep the original first");
+        CHECK_MSG(has(variants, "shishi") && has(variants, "shisi") &&
+                      has(variants, "sishi"),
+                  "fuzzy combines every syllable instead of one replacement");
+        bool doubled_h = false;
+        for (const auto& value : variants) {
+            if (value.find("hh") != std::string::npos) doubled_h = true;
+        }
+        CHECK_MSG(!doubled_h, "fuzzy never corrupts zh/ch/sh into doubled h");
+        CHECK_MSG(variants.size() <= 12, "fuzzy variants stay bounded");
+
+        const auto nl = table.fuzzy_variants("zhongguo", qingwu::kFuzzyNL);
+        CHECK_MSG(nl.size() == 1 && nl.front() == "zhongguo",
+                  "n/l only changes syllable initials, not a final n");
+        const auto zz = table.fuzzy_variants("zhongguo", qingwu::kFuzzyZZh);
+        CHECK_MSG(zz.size() == 2 && has(zz, "zongguo"),
+                  "z/zh rewrites the whole initial once");
+    }
+
     // ---- full pinyin still works ------------------------------------------
     write_config(config_home, "{}");
     {
@@ -123,6 +166,23 @@ int main(int argc, char** argv) {
         type(engine, "nihao");
         CHECK_MSG(contains(engine.visible_candidates(), "你好"), "full pinyin");
         CHECK_MSG(type_space(engine) == "你好", "space selects 你好");
+    }
+
+    // ---- fuzzy pinyin across every syllable and partial-tail editing ------
+    {
+        write_config(config_home, "{\"fuzzy\": 4}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir),
+                  "initialize fuzzy s/sh");
+        type(engine, "sisi");
+        CHECK_MSG(contains(engine.candidates(), "事实"),
+                  "s/sh fuzzy maps both syllables of sisi to shishi");
+        engine.reset();
+        type(engine, "zhongg");
+        CHECK_MSG(engine.preedit() == "zhongg",
+                  "incomplete trailing syllable stays in the preedit");
+        CHECK_MSG(contains(engine.candidates(), "中"),
+                  "complete leading syllable still offers its single characters");
     }
 
     // ---- supplementary lexicon, low-frequency words and rare characters --

@@ -586,7 +586,7 @@ void Engine::refresh_candidates() {
     // Cap prefix completions below one screen so single-character partial
     // candidates stay reachable on page one for the 9-item default window.
     constexpr std::size_t kPrefixCandidates = 8;
-    const auto variants = PinyinTable::fuzzy_variants(input_, config_.fuzzy);
+    const auto variants = pinyin_.fuzzy_variants(input_, config_.fuzzy);
 
     // 0. User phrases ("qingwu-config --add-phrase zg 中国") win over the
     //    dictionary: an explicit mapping is the user's own preference, exactly

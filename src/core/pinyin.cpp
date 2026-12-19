@@ -6,11 +6,89 @@
 #include "config.h"
 
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <json.hpp>
 
 namespace qingwu {
+namespace {
+
+bool starts_with(const std::string& value, const char* prefix) {
+    return value.compare(0, std::strlen(prefix), prefix) == 0;
+}
+
+bool ends_with(const std::string& value, const char* suffix) {
+    const std::size_t len = std::strlen(suffix);
+    return value.size() >= len &&
+           value.compare(value.size() - len, len, suffix) == 0;
+}
+
+void append_unique(std::vector<std::string>& values, std::string value) {
+    if (std::find(values.begin(), values.end(), value) == values.end()) {
+        values.push_back(std::move(value));
+    }
+}
+
+// Alternative spellings of one syllable (or an unfinished trailing piece)
+// under the fuzzy groups. Initials are rewritten as whole units ("zh" <-> "z",
+// never z inside zh), n/l only changes the initial, and the an/ang, en/eng and
+// in/ing rules only touch the final; combinations of an initial and a final
+// change are kept together.
+std::vector<std::string> fuzzy_piece_variants(const std::string& piece,
+                                              std::uint32_t mask) {
+    std::vector<std::string> variants{piece};
+    if (piece.empty()) return variants;
+    if (mask & kFuzzyZZh) {
+        if (starts_with(piece, "zh")) {
+            append_unique(variants, "z" + piece.substr(2));
+        } else if (starts_with(piece, "z")) {
+            append_unique(variants, "zh" + piece.substr(1));
+        }
+    }
+    if (mask & kFuzzyCCh) {
+        if (starts_with(piece, "ch")) {
+            append_unique(variants, "c" + piece.substr(2));
+        } else if (starts_with(piece, "c")) {
+            append_unique(variants, "ch" + piece.substr(1));
+        }
+    }
+    if (mask & kFuzzySSh) {
+        if (starts_with(piece, "sh")) {
+            append_unique(variants, "s" + piece.substr(2));
+        } else if (starts_with(piece, "s")) {
+            append_unique(variants, "sh" + piece.substr(1));
+        }
+    }
+    if (mask & kFuzzyNL) {
+        if (starts_with(piece, "n")) {
+            append_unique(variants, "l" + piece.substr(1));
+        } else if (starts_with(piece, "l")) {
+            append_unique(variants, "n" + piece.substr(1));
+        }
+    }
+    auto add_final = [&](const char* long_final, const char* short_final) {
+        const std::size_t base_count = variants.size();
+        for (std::size_t i = 0; i < base_count; ++i) {
+            const std::string base = variants[i];
+            if (ends_with(base, long_final)) {
+                const std::size_t len = std::strlen(long_final);
+                append_unique(variants,
+                              base.substr(0, base.size() - len) + short_final);
+            } else if (ends_with(base, short_final)) {
+                const std::size_t len = std::strlen(short_final);
+                append_unique(variants,
+                              base.substr(0, base.size() - len) + long_final);
+            }
+        }
+    };
+    if (mask & kFuzzyAnAng) add_final("ang", "an");
+    if (mask & kFuzzyEnEng) add_final("eng", "en");
+    if (mask & kFuzzyInIng) add_final("ing", "in");
+    return variants;
+}
+
+}  // namespace
 
 bool PinyinTable::load(const std::string& path) {
     std::ifstream in(path);
@@ -27,9 +105,11 @@ bool PinyinTable::load(const std::string& path) {
 
 std::vector<std::string> PinyinTable::split(const std::string& input) const {
     const std::size_t n = input.size();
+    if (n == 0) return {};
+    // choice[end] = length of the last syllable on the best (fewest pieces)
+    // segmentation reaching `end`, or -1 while `end` is unreachable.
     std::vector<int> choice(n + 1, -1);
     std::vector<int> parts(n + 1, 0);
-    if (n == 0) return {};
     choice[0] = 0;
     parts[0] = 0;
     for (std::size_t i = 0; i < n; ++i) {
@@ -44,26 +124,22 @@ std::vector<std::string> PinyinTable::split(const std::string& input) const {
             }
         }
     }
+    // A trailing partial syllable ("nih", "zhongg") cannot be matched, but
+    // the complete syllables before it still should be: walk back from the
+    // longest reachable prefix, then keep the unfinished suffix as one piece.
+    std::size_t end = n;
+    while (end > 0 && choice[end] < 0) --end;
+    if (end == 0) return {input};
     std::vector<std::string> result;
-    if (choice[n] < 0) {
-        // Incomplete trailing syllable: keep the leading complete ones.
-        std::size_t i = 0;
-        while (i < n && choice[i] >= 0) {
-            const int len = choice[i];
-            if (len <= 0) break;
-            result.push_back(input.substr(i, len));
-            i += len;
-        }
-        if (i < n) result.push_back(input.substr(i));
-        return result;
-    }
-    std::size_t i = n;
-    while (i > 0) {
+    for (std::size_t i = end; i > 0;) {
         const int len = choice[i];
-        result.push_back(input.substr(i - len, len));
-        i -= len;
+        if (len <= 0) return {input};
+        result.push_back(input.substr(i - static_cast<std::size_t>(len),
+                                      static_cast<std::size_t>(len)));
+        i -= static_cast<std::size_t>(len);
     }
     std::reverse(result.begin(), result.end());
+    if (end < n) result.push_back(input.substr(end));
     return result;
 }
 
@@ -76,39 +152,33 @@ std::string PinyinTable::initials(const std::string& input) const {
 }
 
 std::vector<std::string> PinyinTable::fuzzy_variants(const std::string& input,
-                                                     std::uint32_t mask) {
+                                                     std::uint32_t mask) const {
+    // Split into syllables first so each fuzzy rule applies to the right part
+    // of a syllable, then take the bounded combination of per-syllable
+    // alternatives ("sisi" with s/sh yields "shishi", not just one change).
     std::vector<std::string> variants{input};
-    if (mask == 0) return variants;
+    if (mask == 0 || input.empty()) return variants;
     constexpr std::size_t kMaxVariants = 12;
-    auto expand = [&](const std::string& from, const std::string& to) {
-        std::vector<std::string> extra;
-        for (const auto& v : variants) {
-            std::string replaced = v;
-            std::size_t pos = 0;
-            while ((pos = replaced.find(from, pos)) != std::string::npos) {
-                std::string candidate = replaced;
-                candidate.replace(pos, from.size(), to);
-                if (std::find(variants.begin(), variants.end(), candidate) ==
-                        variants.end() &&
-                    std::find(extra.begin(), extra.end(), candidate) == extra.end()) {
-                    extra.push_back(std::move(candidate));
+    std::vector<std::string> built{""};
+    for (const std::string& piece : split(input)) {
+        const auto alternatives = fuzzy_piece_variants(piece, mask);
+        std::vector<std::string> next;
+        next.reserve(std::min(kMaxVariants,
+                              built.size() * alternatives.size()));
+        for (const std::string& prefix : built) {
+            for (const std::string& alt : alternatives) {
+                if (next.size() >= kMaxVariants) break;
+                std::string candidate = prefix + alt;
+                if (std::find(next.begin(), next.end(), candidate) ==
+                    next.end()) {
+                    next.push_back(std::move(candidate));
                 }
-                pos += from.size();
             }
+            if (next.size() >= kMaxVariants) break;
         }
-        for (auto& e : extra) {
-            if (variants.size() >= kMaxVariants) break;
-            variants.push_back(std::move(e));
-        }
-    };
-    if (mask & kFuzzyZZh) { expand("zh", "z"); expand("z", "zh"); }
-    if (mask & kFuzzyCCh) { expand("ch", "c"); expand("c", "ch"); }
-    if (mask & kFuzzySSh) { expand("sh", "s"); expand("s", "sh"); }
-    if (mask & kFuzzyNL) { expand("n", "l"); expand("l", "n"); }
-    if (mask & kFuzzyAnAng) { expand("ang", "an"); expand("an", "ang"); }
-    if (mask & kFuzzyEnEng) { expand("eng", "en"); expand("en", "eng"); }
-    if (mask & kFuzzyInIng) { expand("ing", "in"); expand("in", "ing"); }
-    return variants;
+        built = std::move(next);
+    }
+    return built.empty() ? variants : built;
 }
 
 bool ShuangpinTable::load(const std::string& schema_path) {
