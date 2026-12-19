@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "core/engine.h"
+#include "core/toolbox.h"
 
 namespace {
 
@@ -1077,6 +1078,239 @@ int main(int argc, char** argv) {
         type(toggle_engine, "zhongguo");
         CHECK_MSG(toggle_engine.visible_candidates().front().text == "中国",
                   "reload disables traditional output");
+    }
+
+    // ---- local toolbox: calculator, RMB, Unicode, UUID ---------------------
+    {
+        CHECK_MSG(qingwu::evaluate_calculator("12+3*4") == "24",
+                  "calculator respects multiplication precedence");
+        CHECK_MSG(qingwu::evaluate_calculator("(1+2)^3") == "27",
+                  "calculator parentheses and power");
+        CHECK_MSG(qingwu::evaluate_calculator("10-3-2") == "5",
+                  "calculator subtraction is left-associative");
+        CHECK_MSG(qingwu::evaluate_calculator("50%") == "0.5",
+                  "calculator postfix percent");
+        CHECK_MSG(qingwu::evaluate_calculator("2^3^2") == "512",
+                  "calculator power is right-associative");
+        CHECK_MSG(qingwu::evaluate_calculator("2^-2") == "0.25",
+                  "calculator allows signed exponent");
+        CHECK_MSG(qingwu::evaluate_calculator("-2^2") == "-4",
+                  "calculator unary minus wraps power");
+        CHECK_MSG(qingwu::evaluate_calculator("0.1+0.2") == "0.3",
+                  "calculator avoids binary float noise");
+        CHECK_MSG(qingwu::evaluate_calculator("1/3") == "0.333333333333",
+                  "calculator rounds to twelve significant digits");
+        CHECK_MSG(qingwu::evaluate_calculator("1/0").empty(),
+                  "calculator rejects division by zero");
+        CHECK_MSG(qingwu::evaluate_calculator("2+").empty() &&
+                      qingwu::evaluate_calculator("(1+2").empty() &&
+                      qingwu::evaluate_calculator("2**3").empty() &&
+                      qingwu::evaluate_calculator("abc").empty() &&
+                      qingwu::evaluate_calculator("1e3").empty(),
+                  "calculator rejects malformed expressions");
+        CHECK_MSG(qingwu::evaluate_calculator("0-0") == "0",
+                  "calculator normalises negative zero");
+
+        CHECK_MSG(qingwu::rmb_uppercase("1234.56") ==
+                      "壹仟贰佰叁拾肆元伍角陆分",
+                  "RMB uppercase integer and fraction");
+        CHECK_MSG(qingwu::rmb_uppercase("0") == "零元整",
+                  "RMB uppercase zero");
+        CHECK_MSG(qingwu::rmb_uppercase("0.05") == "伍分" &&
+                      qingwu::rmb_uppercase("0.50") == "伍角" &&
+                      qingwu::rmb_uppercase(".5") == "伍角",
+                  "RMB uppercase zero integer part");
+        CHECK_MSG(qingwu::rmb_uppercase("1.05") == "壹元零伍分",
+                  "RMB uppercase zero jiao");
+        CHECK_MSG(qingwu::rmb_uppercase("1001.01") == "壹仟零壹元零壹分",
+                  "RMB uppercase internal zeros");
+        CHECK_MSG(qingwu::rmb_uppercase("100010") == "壹拾万零壹拾元整",
+                  "RMB uppercase zero across wan boundary");
+        CHECK_MSG(qingwu::rmb_uppercase("100000001") == "壹亿零壹元整",
+                  "RMB uppercase zero across yi boundary");
+        CHECK_MSG(qingwu::rmb_uppercase("1000001000") == "壹拾亿零壹仟元整",
+                  "RMB uppercase zero wan group between yi and qian");
+        CHECK_MSG(qingwu::rmb_uppercase("999999999999.99") ==
+                      "玖仟玖佰玖拾玖亿玖仟玖佰玖拾玖万玖仟玖佰玖拾玖元玖角玖分",
+                  "RMB uppercase twelve integer digits");
+        CHECK_MSG(qingwu::rmb_uppercase("1234567890123").empty() &&
+                      qingwu::rmb_uppercase("1.234").empty() &&
+                      qingwu::rmb_uppercase("1..2").empty() &&
+                      qingwu::rmb_uppercase("12.").empty() &&
+                      qingwu::rmb_uppercase(".").empty() &&
+                      qingwu::rmb_uppercase("abc").empty(),
+                  "RMB uppercase rejects malformed amounts");
+
+        CHECK_MSG(qingwu::unicode_character("4e2d") == "中",
+                  "Unicode hex to character");
+        CHECK_MSG(qingwu::unicode_character("0x1f600") == "😀" &&
+                      qingwu::unicode_character("u+4e2d") == "中" &&
+                      qingwu::unicode_character("0041") == "A",
+                  "Unicode accepts optional prefixes and leading zeros");
+        CHECK_MSG(qingwu::unicode_character("d800").empty() &&
+                      qingwu::unicode_character("110000").empty() &&
+                      qingwu::unicode_character("7f").empty() &&
+                      qingwu::unicode_character("xyz").empty() &&
+                      qingwu::unicode_character("").empty(),
+                  "Unicode rejects surrogates, out-of-range and control codes");
+
+        const std::string uuid = qingwu::random_uuid_v4();
+        CHECK_MSG(uuid.size() == 36 && uuid[8] == '-' && uuid[13] == '-' &&
+                      uuid[18] == '-' && uuid[23] == '-',
+                  "UUID has RFC 4122 hyphen layout");
+        CHECK_MSG(uuid[14] == '4' &&
+                      (uuid[19] == '8' || uuid[19] == '9' ||
+                       uuid[19] == 'a' || uuid[19] == 'b'),
+                  "UUID sets version 4 and variant bits");
+        bool uuid_hex = true;
+        for (std::size_t i = 0; i < uuid.size(); ++i) {
+            if (i == 8 || i == 13 || i == 18 || i == 23) continue;
+            const char c = uuid[i];
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+                uuid_hex = false;
+            }
+        }
+        CHECK_MSG(uuid_hex && qingwu::random_uuid_v4() != uuid,
+                  "UUID is lowercase hex and freshly generated");
+
+        write_phrases(config_home, "");
+        write_config(config_home, "{}");
+        const std::string toolbox_user = user_dir + "-toolbox";
+        ::mkdir(toolbox_user.c_str(), 0755);
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, toolbox_user),
+                  "initialize toolbox engine");
+
+        type(engine, "vjs12+3");
+        CHECK_MSG(engine.calculator_active(), "calculator mode is active");
+        CHECK_MSG(engine.preedit() == "vjs12+3", "calculator preedit");
+        CHECK_MSG(engine.visible_candidates().size() == 1 &&
+                      engine.visible_candidates().front().text == "15",
+                  "calculator shows live result");
+        // A digit after a result has appeared must extend the expression.
+        type(engine, "4");
+        CHECK_MSG(engine.preedit() == "vjs12+34",
+                  "calculator digit extends expression instead of selecting");
+        CHECK_MSG(engine.visible_candidates().front().text == "46",
+                  "calculator recomputes after appended digit");
+        qingwu::Key backspace;
+        backspace.kind = qingwu::KeyKind::kBackspace;
+        engine.process(backspace);
+        CHECK_MSG(engine.visible_candidates().front().text == "15",
+                  "calculator backspace recomputes");
+        const auto equals_result = engine.process(ch('='));
+        CHECK_MSG(equals_result.commit == "15" && engine.preedit().empty(),
+                  "calculator '=' commits the result");
+        CHECK_MSG(!engine.calculator_active(),
+                  "calculator mode ends after '='");
+
+        type(engine, "vcalc2^8");
+        const auto calc_alias = engine.process(ch('='));
+        CHECK_MSG(calc_alias.commit == "256",
+                  "vcalc alias commits evaluated result");
+
+        type(engine, "vjs10-3");
+        CHECK_MSG(type_space(engine) == "7",
+                  "calculator space selects the result candidate");
+
+        type(engine, "vjs8/0");
+        CHECK_MSG(engine.visible_candidates().empty() &&
+                      engine.preedit() == "vjs8/0",
+                  "calculator keeps invalid division in composition");
+        const auto invalid_equals = engine.process(ch('='));
+        CHECK_MSG(invalid_equals.commit.empty() &&
+                      engine.preedit() == "vjs8/0",
+                  "calculator '=' ignores an invalid expression");
+        qingwu::Key escape;
+        escape.kind = qingwu::KeyKind::kEscape;
+        engine.process(escape);
+
+        type(engine, "vrmb1234.56");
+        CHECK_MSG(engine.visible_candidates().size() == 1 &&
+                      engine.visible_candidates().front().text ==
+                          "壹仟贰佰叁拾肆元伍角陆分",
+                  "RMB quick tool previews uppercase amount");
+        CHECK_MSG(type_space(engine) == "壹仟贰佰叁拾肆元伍角陆分",
+                  "RMB quick tool commits uppercase amount");
+
+        type(engine, "vuni4e2d");
+        CHECK_MSG(engine.visible_candidates().front().text == "中",
+                  "Unicode quick tool previews character");
+        CHECK_MSG(type_space(engine) == "中",
+                  "Unicode quick tool commits character");
+        type(engine, "vuniu+1f600");
+        CHECK_MSG(engine.visible_candidates().front().text == "😀",
+                  "Unicode quick tool accepts streamed u+ prefix");
+        CHECK_MSG(type_space(engine) == "😀",
+                  "Unicode quick tool commits emoji");
+
+        type(engine, "vuuid");
+        const auto uuid_preview = engine.visible_candidates();
+        CHECK_MSG(uuid_preview.size() == 1 && uuid_preview.front().text.size() == 36,
+                  "UUID quick tool previews one UUID");
+        engine.reload_config();
+        CHECK_MSG(engine.visible_candidates().size() == 1 &&
+                      engine.visible_candidates().front().text ==
+                          uuid_preview.front().text,
+                  "UUID quick tool keeps the same candidate across a refresh");
+        CHECK_MSG(type_space(engine) == uuid_preview.front().text,
+                  "UUID quick tool commits the previewed value");
+
+        CHECK_MSG(engine.save(), "save toolbox session");
+        std::ifstream toolbox_saved(toolbox_user + "/user.tsv");
+        std::string toolbox_line;
+        bool polluted = false;
+        while (std::getline(toolbox_saved, toolbox_line)) {
+            if (!toolbox_line.empty()) polluted = true;
+        }
+        CHECK_MSG(!polluted,
+                  "toolbox results are not recorded in user frequencies");
+    }
+
+    // ---- take first/last character from the first candidate ----------------
+    {
+        write_phrases(config_home, "");
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir),
+                  "initialize word-character engine");
+        type(engine, "nihao");
+        CHECK_MSG(engine.visible_candidates().front().text == "你好",
+                  "word-character uses first candidate");
+        const auto first = engine.process(ch('['));
+        CHECK_MSG(first.commit == "你" && engine.preedit().empty(),
+                  "[ commits the first character of the word");
+        type(engine, "nihao");
+        const auto last = engine.process(ch(']'));
+        CHECK_MSG(last.commit == "好" && engine.preedit().empty(),
+                  "] commits the last character of the word");
+
+        type(engine, "zhongguo");
+        CHECK_MSG(engine.process(ch('[')).commit == "中",
+                  "[ takes the first character of 中国");
+        type(engine, "zhongguo");
+        CHECK_MSG(engine.process(ch(']')).commit == "国",
+                  "] takes the last character of 中国");
+
+        // A single-character candidate keeps the old paired bracket behavior.
+        type(engine, "ni");
+        CHECK_MSG(engine.visible_candidates().front().text == "你",
+                  "single-character candidate setup");
+        const auto fallback = engine.process(ch('['));
+        CHECK_MSG(fallback.commit == "ni【】" && fallback.cursor_left == 1,
+                  "single-character candidate falls back to paired brackets");
+
+        // Traditional phrase context is kept before splitting (頭髮 -> 髮).
+        write_config(config_home, "{\"traditional\": true}");
+        engine.reload_config();
+        type(engine, "toufa");
+        CHECK_MSG(engine.visible_candidates().front().text == "頭髮",
+                  "traditional word-character candidate");
+        CHECK_MSG(engine.process(ch(']')).commit == "髮",
+                  "] takes the converted last character");
+        type(engine, "toufa");
+        CHECK_MSG(engine.process(ch('[')).commit == "頭",
+                  "[ takes the converted first character");
     }
 
     if (failures) {

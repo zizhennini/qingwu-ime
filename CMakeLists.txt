@@ -159,6 +159,7 @@ add_library(qingwu-core STATIC
     src/core/dictionary.cpp
     src/core/pinyin.cpp
     src/core/traditional.cpp
+    src/core/toolbox.cpp
     src/core/engine.cpp
     src/core/pet_notify.cpp
 )
@@ -338,6 +339,26 @@ if(BUILD_TESTING)
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys "v11" --expect-commit "，")
+    # Local toolbox: calculator accepts operators and '=' commits the result;
+    # RMB, Unicode and UUID quick codes produce no dictionary frequency data.
+    add_test(NAME quick_toolbox_calc
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "vjs12+3*4=" --expect-commit "24")
+    add_test(NAME quick_toolbox_rmb
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "vrmb1234.56\\S"
+                --expect-commit "壹仟贰佰叁拾肆元伍角陆分")
+    add_test(NAME quick_toolbox_unicode
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "vuni4e2d\\S" --expect-commit "中")
+    # Take first / last character from the first multi-character candidate.
+    add_test(NAME word_char_extract
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "nihao]" --expect-commit "好")
     # Paired punctuation: "(" commits both brackets and moves the caret back;
     # the matching ")" then skips over the closing bracket without a commit.
     add_test(NAME paired_punctuation

@@ -51,7 +51,8 @@ std::string installed_data_dir() {
     return override_dir && *override_dir ? override_dir : QINGWU_DATA_DIR;
 }
 
-qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english) {
+qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english,
+                     bool calculator_active) {
     qingwu::Key key;
     key.ctrl = (state & FcitxKeyState_Ctrl) != 0;
     key.alt = (state & FcitxKeyState_Alt) != 0;
@@ -80,6 +81,11 @@ qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english) {
         // Numpad digits pick candidates just like the top-row digits.
         key.kind = qingwu::KeyKind::kDigit;
         key.ch = static_cast<char>('0' + (sym - FcitxKey_KP_0));
+    } else if (calculator_active &&
+               (sym == FcitxKey_minus || sym == FcitxKey_equal)) {
+        // Inside the calculator '-' and '=' are operators, not paging keys.
+        key.kind = qingwu::KeyKind::kChar;
+        key.ch = sym == FcitxKey_minus ? '-' : '=';
     } else {
         switch (sym) {
             case FcitxKey_BackSpace: key.kind = qingwu::KeyKind::kBackspace; break;
@@ -219,7 +225,8 @@ static void* QingwuCreate(FcitxInstance* instance) {
             return IRV_TO_PROCESS;
         }
         if (addon->shift_down) addon->shift_used = true;
-        qingwu::Key key = make_key(sym, state, addon->engine.english());
+        qingwu::Key key = make_key(sym, state, addon->engine.english(),
+                                   addon->engine.calculator_active());
         key.caps_lock = (state & FcitxKeyState_CapsLock) != 0;
         const auto result = addon->engine.process(key);
         if (result.consumed || !result.commit.empty()) {

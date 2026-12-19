@@ -196,6 +196,64 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
     type(instance, uuid, {"v", "9", "1"});
     CHECK(ic->inputPanel().clientPreedit().toString().empty());
 
+    // ---- local toolbox: calculator keeps '-' and '=' as operators ----------
+    // Outside the calculator FcitxKey_minus/equal stay page keys, so this also
+    // checks that the front end only redirects them while the calculator runs.
+    type(instance, uuid, {"v", "j", "s", "8"});
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_minus), false);
+    type(instance, uuid, {"3"});
+    CHECK(ic->inputPanel().clientPreedit().toString() == "vjs8-3");
+    CHECK(first_candidate(ic) == "5");
+    frontend->call<ITestFrontend::pushCommitExpectation>("5");
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_equal), false);
+    CHECK(!ic->inputPanel().candidateList());
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
+    frontend->call<ITestFrontend::pushCommitExpectation>(
+        "壹仟贰佰叁拾肆元伍角陆分");
+    type(instance, uuid, {"v", "r", "m", "b", "1", "2", "3", "4"});
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_period), false);
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_5), false);
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_6), false);
+    CHECK(first_candidate(ic) == "壹仟贰佰叁拾肆元伍角陆分");
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key("space"), false);
+    CHECK(!ic->inputPanel().candidateList());
+
+    frontend->call<ITestFrontend::pushCommitExpectation>("中");
+    type(instance, uuid, {"v", "u", "n", "i", "4", "e", "2", "d", "space"});
+    CHECK(!ic->inputPanel().candidateList());
+
+    type(instance, uuid, {"v", "u", "u", "i", "d"});
+    {
+        const std::string generated = first_candidate(ic);
+        CHECK(generated.size() == 36 && generated[14] == '4');
+        frontend->call<ITestFrontend::pushCommitExpectation>(generated);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("space"), false);
+        CHECK(!ic->inputPanel().candidateList());
+    }
+
+    // Page keys still page when no calculator expression is active.
+    type(instance, uuid, {"n", "i"});
+    {
+        const std::string before = first_candidate(ic);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_equal), false);
+        const std::string after = first_candidate(ic);
+        CHECK(after != before);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_minus), false);
+        CHECK(first_candidate(ic) == before);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("Escape"), false);
+    }
+
+    // ---- take first/last character from the first multi-character word ----
+    frontend->call<ITestFrontend::pushCommitExpectation>("你");
+    type(instance, uuid, {"n", "i", "h", "a", "o"});
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_bracketleft), false);
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
+    frontend->call<ITestFrontend::pushCommitExpectation>("好");
+    type(instance, uuid, {"n", "i", "h", "a", "o"});
+    frontend->call<ITestFrontend::keyEvent>(uuid, Key(FcitxKey_bracketright), false);
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
     // ---- paired punctuation: '(' commits （） and the matching ')' skips ----
     frontend->call<ITestFrontend::pushCommitExpectation>("（）");
     type(instance, uuid, {"(", ")"});

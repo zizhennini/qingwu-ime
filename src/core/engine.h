@@ -104,6 +104,9 @@ public:
     void set_page(int page);
     bool english() const { return english_; }
     void set_english(bool value) { english_ = value; }
+    // True while a calculator expression is being composed. Front ends use
+    // this to pass '-' and '=' to the engine as characters instead of paging.
+    bool calculator_active() const;
     const Config& config() const { return config_; }
     Config& mutable_config() { return config_; }
     void reload_config();
@@ -153,6 +156,9 @@ private:
     std::string input_;         // normalized pinyin used for lookups
     std::size_t cursor_ = 0;    // caret offset in raw_input_ (0..size)
     std::vector<Candidate> candidates_;
+    // Cache for the "vuuid" candidate so a config reload or redraw does not
+    // silently replace a UUID the user is about to commit.
+    std::string quick_uuid_;
     int page_ = 0;
     bool english_ = false;
     bool single_quote_open_ = true;

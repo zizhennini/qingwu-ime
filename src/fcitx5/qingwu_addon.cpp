@@ -81,7 +81,7 @@ std::string config_dir_path() {
 // Translates a normalized Fcitx 5 key into the engine's Key. The mapping is
 // identical to make_key() in the Fcitx 4 front end, so both front ends feed
 // the engine with the same key stream (replayable via tools/query.cpp).
-qingwu::Key make_key(const Key& key) {
+qingwu::Key make_key(const Key& key, const qingwu::Engine& engine) {
     qingwu::Key result;
     const KeyStates states = key.states();
     result.ctrl = states.test(KeyState::Ctrl);
@@ -136,16 +136,30 @@ qingwu::Key make_key(const Key& key) {
             case FcitxKey_KP_Space:
                 result.kind = qingwu::KeyKind::kSpace;
                 break;
+            case FcitxKey_minus:
+                if (engine.calculator_active()) {
+                    result.kind = qingwu::KeyKind::kChar;
+                    result.ch = '-';
+                } else {
+                    result.kind = qingwu::KeyKind::kPageUp;
+                }
+                break;
+            case FcitxKey_equal:
+                if (engine.calculator_active()) {
+                    result.kind = qingwu::KeyKind::kChar;
+                    result.ch = '=';
+                } else {
+                    result.kind = qingwu::KeyKind::kPageDown;
+                }
+                break;
             case FcitxKey_Prior:
             case FcitxKey_KP_Prior:
             case FcitxKey_Up:
-            case FcitxKey_minus:
                 result.kind = qingwu::KeyKind::kPageUp;
                 break;
             case FcitxKey_Next:
             case FcitxKey_KP_Next:
             case FcitxKey_Down:
-            case FcitxKey_equal:
                 result.kind = qingwu::KeyKind::kPageDown;
                 break;
             default:
@@ -423,7 +437,7 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
         }
     }
 
-    qingwu::Key key = make_key(event.key());
+    qingwu::Key key = make_key(event.key(), engine_);
     // KeyEvent::key() is normalized to Ctrl/Alt/Shift/Super and therefore
     // drops Caps Lock; the raw event still carries it.
     key.caps_lock = event.rawKey().states().test(KeyState::CapsLock);

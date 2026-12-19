@@ -3,6 +3,8 @@
 // GPL-3.0-only.
 #include "engine.h"
 
+#include "toolbox.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -89,6 +91,46 @@ bool paired_closer(char ch, std::string* close) {
     }
 }
 
+bool utf8_first_last(const std::string& text, std::string* first,
+                     std::string* last) {
+    std::size_t pos = 0;
+    std::size_t count = 0;
+    unsigned char first_lead = 0;
+    unsigned char last_lead = 0;
+    while (pos < text.size()) {
+        const unsigned char lead = static_cast<unsigned char>(text[pos]);
+        std::size_t len = 1;
+        if (lead < 0x80) {
+            len = 1;
+        } else if (lead >= 0xc2 && lead <= 0xdf) {
+            len = 2;
+        } else if (lead >= 0xe0 && lead <= 0xef) {
+            len = 3;
+        } else if (lead >= 0xf0 && lead <= 0xf4) {
+            len = 4;
+        } else {
+            return false;
+        }
+        if (pos + len > text.size()) return false;
+        for (std::size_t i = 1; i < len; ++i) {
+            if ((static_cast<unsigned char>(text[pos + i]) & 0xc0) != 0x80) {
+                return false;
+            }
+        }
+        if (count == 0) {
+            first_lead = lead;
+            *first = text.substr(pos, len);
+        }
+        last_lead = lead;
+        *last = text.substr(pos, len);
+        ++count;
+        pos += len;
+    }
+    // Only multi-character candidates whose first and last characters are
+    // non-ASCII CJK/full-width text take part in "take character from word".
+    return count >= 2 && first_lead >= 0x80 && last_lead >= 0x80;
+}
+
 std::string utf8_to_fullwidth(char ch) {
     // Full-width ASCII starts at U+FF01 for '!' (0x21).
     if (ch < 0x21 || ch > 0x7e) return std::string(1, ch);
@@ -110,6 +152,82 @@ const char* const kQuickDateCodes[] = {
     "rq", "rqcn", "rqsj", "sj", "xq", "n", "y", "d",
     "zt", "jt",   "mt",   "ht", "qt",
 };
+
+// Local toolbox codes after the leader "v". Calculator ("vjs" / "vcalc") and
+// RMB ("vrmb") and Unicode ("vuni") take an inline tail; UUID ("vuuid") is a
+// complete code whose candidate is generated when it is typed.
+bool quick_tool_letter_prefix(const std::string& code) {
+    static const char* const kCodes[] = {"js", "calc", "rmb", "uni", "uuid"};
+    for (const char* full : kCodes) {
+        const std::string key(full);
+        if (code.size() <= key.size() &&
+            key.compare(0, code.size(), code) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool calc_code_tail(const std::string& code, std::string* tail) {
+    static const char* const kCodes[] = {"js", "calc"};
+    for (const char* full : kCodes) {
+        const std::string prefix(full);
+        if (code.size() < prefix.size() ||
+            code.compare(0, prefix.size(), prefix) != 0) {
+            continue;
+        }
+        const std::string rest = code.substr(prefix.size());
+        for (char c : rest) {
+            if (!is_calculator_expression_char(c)) return false;
+        }
+        if (tail) *tail = rest;
+        return true;
+    }
+    return false;
+}
+
+bool rmb_code_tail(const std::string& code, std::string* tail) {
+    const std::string prefix("rmb");
+    if (code.size() < prefix.size() ||
+        code.compare(0, prefix.size(), prefix) != 0) {
+        return false;
+    }
+    const std::string rest = code.substr(prefix.size());
+    for (char c : rest) {
+        if (!is_rmb_amount_char(c)) return false;
+    }
+    if (tail) *tail = rest;
+    return true;
+}
+
+bool quick_hex_digit(char ch) {
+    return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
+           (ch >= 'A' && ch <= 'F');
+}
+
+bool unicode_code_tail(const std::string& code, std::string* tail) {
+    const std::string prefix("uni");
+    if (code.size() < prefix.size() ||
+        code.compare(0, prefix.size(), prefix) != 0) {
+        return false;
+    }
+    const std::string rest = code.substr(prefix.size());
+    if (!rest.empty() && rest != "u") {
+        std::string hex = rest;
+        if (hex.size() >= 2 &&
+            (hex.compare(0, 2, "0x") == 0 || hex.compare(0, 2, "u+") == 0)) {
+            hex.erase(0, 2);
+        } else if (hex[0] == 'u') {
+            return false;
+        }
+        if (hex.size() > 6) return false;
+        for (char c : hex) {
+            if (!quick_hex_digit(c)) return false;
+        }
+    }
+    if (tail) *tail = rest;
+    return true;
+}
 
 bool quick_code_prefix(const std::string& code) {
     if (code.empty()) return true;  // bare "v" still arms v1..v9
@@ -354,6 +472,7 @@ void Engine::reset_composition() {
     input_.clear();
     cursor_ = 0;
     candidates_.clear();
+    quick_uuid_.clear();
     page_ = 0;
 }
 
@@ -549,10 +668,20 @@ bool Engine::quick_mode_active() const {
     if (shuangpin_.valid() || raw_input_.empty() || raw_input_[0] != 'v') {
         return false;
     }
-    for (char c : raw_input_) {
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false;
+    const std::string code = raw_input_.substr(1);
+    if (quick_code_prefix(code)) return true;
+    if (calc_code_tail(code, nullptr) || rmb_code_tail(code, nullptr) ||
+        unicode_code_tail(code, nullptr)) {
+        return true;
     }
-    return quick_code_prefix(raw_input_.substr(1));
+    return quick_tool_letter_prefix(code);
+}
+
+bool Engine::calculator_active() const {
+    if (shuangpin_.valid() || raw_input_.empty() || raw_input_[0] != 'v') {
+        return false;
+    }
+    return calc_code_tail(raw_input_.substr(1), nullptr);
 }
 
 void Engine::refresh_quick_candidates() {
@@ -561,7 +690,46 @@ void Engine::refresh_quick_candidates() {
     if (raw_input_.size() < 2) return;
 
     const std::string code = raw_input_.substr(1);
+    if (code != "uuid") quick_uuid_.clear();
     std::vector<std::pair<std::string, std::string>> matches;
+
+    {
+        std::string tail;
+        std::string tool_text;
+        std::string tool_comment;
+        bool tool_mode = false;
+        if (calc_code_tail(code, &tail)) {
+            tool_mode = true;
+            tool_comment = "=";
+            if (!tail.empty()) tool_text = evaluate_calculator(tail);
+        } else if (rmb_code_tail(code, &tail)) {
+            tool_mode = true;
+            tool_comment = "RMB";
+            if (!tail.empty()) tool_text = rmb_uppercase(tail);
+        } else if (unicode_code_tail(code, &tail)) {
+            tool_mode = true;
+            tool_comment = "Unicode";
+            if (!tail.empty()) tool_text = unicode_character(tail);
+        } else if (code == "uuid") {
+            tool_mode = true;
+            tool_comment = "UUID v4";
+            if (quick_uuid_.empty()) quick_uuid_ = random_uuid_v4();
+            tool_text = quick_uuid_;
+        }
+        if (tool_mode) {
+            if (!tool_text.empty()) {
+                Candidate c;
+                c.text = std::move(tool_text);
+                c.comment = std::move(tool_comment);
+                c.consumed = raw_input_.size();
+                c.raw_consumed = raw_input_.size();
+                c.kind = 5;
+                c.score = 0;
+                candidates_.push_back(std::move(c));
+            }
+            return;
+        }
+    }
 
     if (code.size() == 1 && code[0] >= '1' && code[0] <= '9') {
         // Symbol categories: v1 punctuation, v2 brackets, v3 math,
@@ -966,6 +1134,16 @@ EngineResult Engine::process(const Key& key) {
         return result;
     }
 
+    auto append_composition_char = [this](char ch) {
+        if (raw_input_.size() >= kMaxInput) return false;
+        if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+        raw_input_.insert(cursor_, 1, ch);
+        ++cursor_;
+        rebuild_input();
+        refresh_candidates();
+        return true;
+    };
+
     switch (key.kind) {
         case KeyKind::kChar: {
             const char ch = key.ch;
@@ -1014,6 +1192,67 @@ EngineResult Engine::process(const Key& key) {
                 result.consumed = true;
                 result.display_changed = true;
                 break;
+            }
+            if (quick_mode_active() && raw_input_.size() > 1) {
+                const std::string code = raw_input_.substr(1);
+                std::string tail;
+                if (calc_code_tail(code, &tail)) {
+                    if (ch == '=') {
+                        const std::string value =
+                            tail.empty() ? std::string{}
+                                         : evaluate_calculator(tail);
+                        if (!value.empty()) {
+                            reset_composition();
+                            result.commit = output_text(value);
+                            result.display_changed = true;
+                        }
+                        result.consumed = true;
+                        break;
+                    }
+                    if (is_calculator_expression_char(ch)) {
+                        append_composition_char(ch);
+                        result.consumed = true;
+                        result.display_changed = true;
+                        break;
+                    }
+                } else if (rmb_code_tail(code, &tail)) {
+                    if (is_rmb_amount_char(ch)) {
+                        append_composition_char(ch);
+                        result.consumed = true;
+                        result.display_changed = true;
+                        break;
+                    }
+                } else if (unicode_code_tail(code, &tail)) {
+                    if (ch == '+' || (ch >= '0' && ch <= '9')) {
+                        append_composition_char(ch);
+                        result.consumed = true;
+                        result.display_changed = true;
+                        break;
+                    }
+                }
+            }
+            if ((ch == '[' || ch == ']') && !raw_input_.empty() &&
+                !quick_mode_active() && !candidates_.empty()) {
+                // Take the first ("[") or last ("]") character of the first
+                // visible multi-character candidate. Convert before splitting
+                // so phrases such as 头发 -> 頭髮 keep their context.
+                const std::size_t index =
+                    static_cast<std::size_t>(page_) * page_size();
+                if (index < candidates_.size()) {
+                    const std::string shown =
+                        output_text(candidates_[index].text);
+                    std::string first;
+                    std::string last;
+                    if (utf8_first_last(shown, &first, &last)) {
+                        std::string picked = ch == '[' ? std::move(first)
+                                                        : std::move(last);
+                        reset_composition();
+                        result.commit = std::move(picked);
+                        result.consumed = true;
+                        result.display_changed = true;
+                        break;
+                    }
+                }
             }
             if (ch == '\'' && !raw_input_.empty()) {
                 // Syllable separator, common for "xi'an".
@@ -1081,6 +1320,19 @@ EngineResult Engine::process(const Key& key) {
                 result.consumed = true;
                 result.display_changed = true;
                 break;
+            }
+            // Toolbox expressions keep digits in the composition instead of
+            // treating them as candidate selection keys.
+            if (quick_mode_active() && raw_input_.size() > 1) {
+                const std::string code = raw_input_.substr(1);
+                std::string tail;
+                if (calc_code_tail(code, &tail) || rmb_code_tail(code, &tail) ||
+                    unicode_code_tail(code, &tail)) {
+                    append_composition_char(key.ch);
+                    result.consumed = true;
+                    result.display_changed = true;
+                    break;
+                }
             }
             if (!candidates_.empty()) {
                 // Only candidates actually visible on this page can be
