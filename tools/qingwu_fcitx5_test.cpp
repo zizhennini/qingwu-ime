@@ -113,6 +113,23 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
         CHECK(!ic->inputPanel().candidateList());
     }
 
+    // ---- out-of-range digits keep the composition alive ----
+    // With page_size 9, "0" addresses the unshown 10th slot; it must not
+    // flush "ni0" into the application.
+    type(instance, uuid, {"n", "i"});
+    {
+        auto list = ic->inputPanel().candidateList();
+        CHECK(list && list->size() == 9);
+        CHECK(ic->inputPanel().clientPreedit().toString() == "ni");
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("0"), false);
+        CHECK(ic->inputPanel().candidateList());
+        CHECK(ic->inputPanel().clientPreedit().toString() == "ni");
+        const std::string first = first_candidate(ic);
+        frontend->call<ITestFrontend::pushCommitExpectation>(first);
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("1"), false);
+        CHECK(!ic->inputPanel().candidateList());
+    }
+
     // ---- arrow keys edit the composition before the caret ----
     frontend->call<ITestFrontend::pushCommitExpectation>("你好");
     type(instance, uuid, {"n", "i", "h", "a", "o"});

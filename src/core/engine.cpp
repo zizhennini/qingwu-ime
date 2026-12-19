@@ -100,6 +100,29 @@ std::string utf8_to_fullwidth(char ch) {
     return out;
 }
 
+// Date/time/unit quick codes available after the leader "v" in full pinyin.
+// quick_mode_active() only claims prefixes of these codes (and the bare "v" /
+// "v1".."v5" categories), so other v-starting codes can still resolve custom
+// phrases instead of producing an empty quick-symbol list.
+const char* const kQuickDateCodes[] = {"rq", "rqcn", "rqsj", "sj",
+                                       "xq", "n",    "y",    "d"};
+
+bool quick_code_prefix(const std::string& code) {
+    if (code.empty()) return true;  // bare "v" still arms v1..v5
+    if (code.size() == 1 && code[0] >= '1' && code[0] <= '5') return true;
+    for (char c : code) {
+        if (c < 'a' || c > 'z') return false;
+    }
+    for (const char* full : kQuickDateCodes) {
+        const std::string key(full);
+        if (key.size() >= code.size() &&
+            key.compare(0, code.size(), code) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 void Engine::load_config() {
@@ -473,16 +496,17 @@ std::string Engine::compose_syllables(const std::string& input) const {
 }
 
 bool Engine::quick_mode_active() const {
-    // "v" is not a valid full-pinyin initial, so codes beginning with v are
+    // "v" is not a valid full-pinyin initial, so valid quick prefixes are
     // free for quick symbols / dates. Shuangpin maps v to an initial, so keep
-    // normal conversion there instead.
+    // normal conversion there instead. Invalid v-prefixed codes (for example
+    // "vip") fall through to user phrases and the normal pipeline.
     if (shuangpin_.valid() || raw_input_.empty() || raw_input_[0] != 'v') {
         return false;
     }
     for (char c : raw_input_) {
         if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false;
     }
-    return true;
+    return quick_code_prefix(raw_input_.substr(1));
 }
 
 void Engine::refresh_quick_candidates() {
@@ -990,17 +1014,31 @@ EngineResult Engine::process(const Key& key) {
                 result.display_changed = true;
                 break;
             }
-            const int digit = key.ch == '0' ? 9 : key.ch - '1';
-            if (!candidates_.empty() && digit >= 0 &&
-                digit < static_cast<int>(page_size())) {
-                const std::string text =
-                    select_visible(static_cast<std::size_t>(digit));
-                if (!text.empty()) {
-                    result.commit = text;
-                    result.consumed = true;
-                    result.display_changed = true;
-                    break;
+            if (!candidates_.empty()) {
+                // Only candidates actually visible on this page can be
+                // selected: a digit beyond a short final page (or "0" when
+                // page_size < 10) is ignored instead of flushing the pending
+                // spelling plus the digit as raw text.
+                const int digit = key.ch == '0' ? 9 : key.ch - '1';
+                const std::size_t base =
+                    static_cast<std::size_t>(page_) * page_size();
+                if (digit >= 0 && base <= candidates_.size()) {
+                    const std::size_t slot = static_cast<std::size_t>(digit);
+                    if (slot < page_size() &&
+                        slot < candidates_.size() - base) {
+                        const std::string text = select_visible(slot);
+                        if (!text.empty()) {
+                            result.commit = text;
+                            result.consumed = true;
+                            result.display_changed = true;
+                            break;
+                        }
+                    }
                 }
+                // Out-of-range selection digit: consume it and keep the
+                // composition and candidates on screen.
+                result.consumed = true;
+                break;
             }
             // No candidates: digits go straight to the application.
             const bool had_input = !raw_input_.empty();

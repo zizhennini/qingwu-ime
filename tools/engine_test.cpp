@@ -541,9 +541,59 @@ int main(int argc, char** argv) {
                   "paired punctuation can be disabled");
     }
 
+    // ---- digit selection stays inside the visible page --------------------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir),
+                  "initialize digit boundaries");
+        type(engine, "ni");
+        const auto before = engine.visible_candidates();
+        CHECK_MSG(before.size() == 9, "default page shows nine candidates");
+        // "0" means the 10th slot, which page_size 9 never displays.
+        CHECK_MSG(type_digit(engine, '0').empty(),
+                  "0 with page_size 9 does not commit raw pinyin plus 0");
+        CHECK_MSG(engine.preedit() == "ni",
+                  "out-of-range digit keeps the composition");
+        CHECK_MSG(engine.visible_candidates().size() == before.size(),
+                  "out-of-range digit keeps the candidate page");
+        CHECK_MSG(type_digit(engine, '9') == before[8].text,
+                  "in-range digit still selects from the page");
+
+        // Short final page: only its visible candidates are selectable.
+        write_config(config_home, "{\"page_size\": 3}");
+        qingwu::Engine short_page;
+        CHECK_MSG(short_page.initialize(data_dir, user_dir),
+                  "initialize short page");
+        type(short_page, "nihao");
+        CHECK_MSG(short_page.page_count() > 1, "nihao has multiple pages");
+        short_page.set_page(short_page.page_count() - 1);
+        const auto tail = short_page.visible_candidates();
+        CHECK_MSG(tail.size() == 2, "last page of nihao has two candidates");
+        CHECK_MSG(type_digit(short_page, '3').empty(),
+                  "digit past the last visible candidate is ignored");
+        CHECK_MSG(short_page.preedit() == "nihao" &&
+                      short_page.visible_candidates().size() == 2,
+                  "ignored digit keeps preedit and page");
+        CHECK_MSG(type_digit(short_page, '2') == tail[1].text,
+                  "visible digit on short page still selects");
+
+        // page_size 10 exposes the 10th slot on "0".
+        write_config(config_home, "{\"page_size\": 10}");
+        qingwu::Engine ten;
+        CHECK_MSG(ten.initialize(data_dir, user_dir),
+                  "initialize page size ten");
+        type(ten, "ni");
+        const auto ten_page = ten.visible_candidates();
+        CHECK_MSG(ten_page.size() == 10, "page_size 10 shows ten candidates");
+        CHECK_MSG(type_digit(ten, '0') == ten_page[9].text,
+                  "0 selects the tenth candidate when ten are shown");
+    }
+
     // ---- quick mode: v + digits for symbols, v + code for dates ----------
     {
         write_config(config_home, "{}");
+        write_phrases(config_home, "vip\t会员\n");
         qingwu::Engine engine;
         CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize quick");
         type(engine, "v");
@@ -597,6 +647,38 @@ int main(int argc, char** argv) {
         CHECK_MSG(engine.preedit() == "v" &&
                       engine.visible_candidates().empty(),
                   "backspace returns to bare v");
+
+        // A v-prefixed code that is not a built-in quick prefix falls through
+        // to custom phrases instead of being swallowed by quick mode.
+        engine.reset();
+        type(engine, "vip");
+        const auto phrase_candidates = engine.visible_candidates();
+        CHECK_MSG(!phrase_candidates.empty() &&
+                      phrase_candidates.front().text == "会员",
+                  "v-prefixed custom phrase is not hijacked by quick mode");
+        CHECK_MSG(type_space(engine) == "会员",
+                  "v-prefixed phrase commits");
+
+        // Reserved quick prefixes remain quick, and unknown codes commit raw.
+        engine.reset();
+        type(engine, "vx");
+        CHECK_MSG(!engine.visible_candidates().empty() &&
+                      engine.visible_candidates().front().comment == "vxq",
+                  "vx stays a reserved weekday quick prefix");
+        engine.reset();
+        type(engine, "vni");
+        CHECK_MSG(engine.preedit() == "vni" &&
+                      engine.visible_candidates().empty(),
+                  "non-quick v code has no quick candidates");
+        CHECK_MSG(type_space(engine) == "vni",
+                  "non-quick v code falls back to raw commit");
+        engine.reset();
+        type(engine, "v");
+        type_digit(engine, '6');
+        CHECK_MSG(engine.preedit() == "v6" &&
+                      engine.visible_candidates().empty(),
+                  "unsupported v6 category falls back to normal pipeline");
+        CHECK_MSG(type_space(engine) == "v6", "unsupported v6 commits raw");
     }
 
     // ---- staged user dictionary edits apply on hot reload ----------------
