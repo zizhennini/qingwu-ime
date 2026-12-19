@@ -102,14 +102,18 @@ std::string utf8_to_fullwidth(char ch) {
 
 // Date/time/unit quick codes available after the leader "v" in full pinyin.
 // quick_mode_active() only claims prefixes of these codes (and the bare "v" /
-// "v1".."v5" categories), so other v-starting codes can still resolve custom
-// phrases instead of producing an empty quick-symbol list.
-const char* const kQuickDateCodes[] = {"rq", "rqcn", "rqsj", "sj",
-                                       "xq", "n",    "y",    "d"};
+// "v1".."v9" categories), so other v-starting codes can still resolve custom
+// phrases instead of producing an empty quick-symbol list. The "zt"/"jt"/
+// "mt"/"ht"/"qt" entries are yesterday/today/tomorrow/the day after/the day
+// before relative to the current local date.
+const char* const kQuickDateCodes[] = {
+    "rq", "rqcn", "rqsj", "sj", "xq", "n", "y", "d",
+    "zt", "jt",   "mt",   "ht", "qt",
+};
 
 bool quick_code_prefix(const std::string& code) {
-    if (code.empty()) return true;  // bare "v" still arms v1..v5
-    if (code.size() == 1 && code[0] >= '1' && code[0] <= '5') return true;
+    if (code.empty()) return true;  // bare "v" still arms v1..v9
+    if (code.size() == 1 && code[0] >= '1' && code[0] <= '9') return true;
     for (char c : code) {
         if (c < 'a' || c > 'z') return false;
     }
@@ -121,6 +125,25 @@ bool quick_code_prefix(const std::string& code) {
         }
     }
     return false;
+}
+
+std::string local_date_with_offset(int days) {
+    std::time_t now = std::time(nullptr);
+    std::tm tm {};
+    if (localtime_r(&now, &tm) == nullptr) return {};
+    // Anchor at local noon and let mktime() normalize month/year/DST before
+    // formatting: calendar dates never overflow at a midnight DST jump.
+    tm.tm_hour = 12;
+    tm.tm_min = 0;
+    tm.tm_sec = 0;
+    tm.tm_isdst = -1;
+    tm.tm_mday += days;
+    if (mktime(&tm) == static_cast<std::time_t>(-1)) return {};
+    char buffer[32];
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &tm) == 0) {
+        return {};
+    }
+    return std::string(buffer);
 }
 
 }  // namespace
@@ -517,9 +540,10 @@ void Engine::refresh_quick_candidates() {
     const std::string code = raw_input_.substr(1);
     std::vector<std::pair<std::string, std::string>> matches;
 
-    if (code.size() == 1 && code[0] >= '1' && code[0] <= '5') {
+    if (code.size() == 1 && code[0] >= '1' && code[0] <= '9') {
         // Symbol categories: v1 punctuation, v2 brackets, v3 math,
-        // v4 arrows/shapes, v5 circled numbers/units.
+        // v4 arrows/shapes, v5 circled numbers/units, v6 common marks,
+        // v7 Greek letters, v8 box drawing/blocks, v9 common emoji.
         static const std::vector<std::vector<std::string>> kCategories = {
             {},
             {"，", "。", "？", "！", "；", "：", "、", "……", "——", "《",
@@ -535,6 +559,21 @@ void Engine::refresh_quick_candidates() {
             {"①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩", "⑴",
              "⑵", "⑶", "⑷", "⑸", "㎏", "㎝", "㎞", "㎡", "℃", "℉", "€",
              "£", "¥"},
+            {"©", "®", "™", "§", "¶", "※", "†", "‡", "•", "◦", "№",
+             "℡", "℅", "☑", "☐", "☺", "☹", "♠", "♣", "♦", "♤", "♡",
+             "♢", "♧"},
+            {"α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "ι", "κ", "λ",
+             "μ", "ν", "ξ", "ο", "π", "ρ", "σ", "τ", "υ", "φ", "χ",
+             "ψ", "ω", "Α", "Β", "Γ", "Δ", "Ε", "Ζ", "Η", "Θ", "Ι",
+             "Κ", "Λ", "Μ", "Ν", "Ξ", "Ο", "Π", "Ρ", "Σ", "Τ", "Υ",
+             "Φ", "Χ", "Ψ", "Ω"},
+            {"─", "│", "┌", "┐", "└", "┘", "├", "┤", "┬", "┴", "┼",
+             "═", "║", "╔", "╗", "╚", "╝", "╠", "╣", "╦", "╩", "╬",
+             "░", "▒", "▓", "█", "▀", "▄", "▌", "▐", "◢", "◣", "◤",
+             "◥", "▣", "▤", "▥", "▦", "▧"},
+            {"😀", "😁", "😂", "🤣", "😊", "😍", "😘", "😎", "🤔", "😅",
+             "😭", "😡", "👍", "👎", "👏", "🙏", "🎉", "❤️", "🔥", "✨",
+             "💯", "🌹", "🍺", "☕"},
         };
         for (const std::string& symbol : kCategories[code[0] - '0']) {
             matches.emplace_back(symbol, code);
@@ -566,6 +605,11 @@ void Engine::refresh_quick_candidates() {
                 {"n", format("%Y")},
                 {"y", format("%m")},
                 {"d", format("%d")},
+                {"zt", local_date_with_offset(-1)},
+                {"jt", local_date_with_offset(0)},
+                {"mt", local_date_with_offset(1)},
+                {"ht", local_date_with_offset(2)},
+                {"qt", local_date_with_offset(-2)},
             };
             for (const auto& entry : entries) {
                 const std::string key = entry.code;

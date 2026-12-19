@@ -190,6 +190,11 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
     frontend->call<ITestFrontend::pushCommitExpectation>("，");
     type(instance, uuid, {"v", "1", "1"});
     CHECK(ic->inputPanel().clientPreedit().toString().empty());
+    frontend->call<ITestFrontend::pushCommitExpectation>("α");
+    type(instance, uuid, {"v", "7", "1"});
+    frontend->call<ITestFrontend::pushCommitExpectation>("😀");
+    type(instance, uuid, {"v", "9", "1"});
+    CHECK(ic->inputPanel().clientPreedit().toString().empty());
 
     // ---- paired punctuation: '(' commits （） and the matching ')' skips ----
     frontend->call<ITestFrontend::pushCommitExpectation>("（）");

@@ -14,7 +14,7 @@
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
 - ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases / `v` quick symbols and dates
-- ✍️ **Paired punctuation and quick input**: brackets and quotes auto-close with the caret inside; the matching closing key skips ahead. In full pinyin, `v1`–`v5` pick symbol sets and `vrq` / `vsj` insert date and time
+- ✍️ **Paired punctuation and quick input**: brackets and quotes auto-close with the caret inside; the matching closing key skips ahead. In full pinyin, `v1`–`v9` pick symbol sets (including Greek letters, box drawing and emoji) and `vrq` / `vsj` / `vzt` insert date and time
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
 
@@ -33,7 +33,7 @@
 | **Fuzzy pinyin** | 7 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `an/ang`, `en/eng`, `in/ing`; every syllable combination is generated and initials/finals stay in their own positions |
 | **Sentence composition** | Type a whole sentence's pinyin at once and get sentence candidates from the language model; select one syllable to keep typing |
 | **Custom phrases** | Emit long text from a code, with `{date}` / `{time}` / `{weekday}` templates expanded on commit; manage from the tray or `qingwu-config` |
-| **Quick symbols / dates** | In full-pinyin mode a leading `v` opens built-ins: `v1`–`v5` list symbol categories (Chinese punctuation, brackets, math, arrows/shapes, circled numbers/units); `vrq` date, `vsj` time, `vrqsj` date-time, `vxq` weekday and more. Only built-in quick prefixes trigger it, so other `v`-starting codes still work as custom phrases. Selections are not learned into the user dictionary; disabled in double-pinyin schemes |
+| **Quick symbols / dates** | In full-pinyin mode a leading `v` opens built-ins: `v1`–`v9` list symbol categories (Chinese punctuation, brackets, math, arrows/shapes, circled numbers/units, common marks, Greek letters, box drawing/blocks, emoji); `vrq` date, `vsj` time, `vrqsj` date-time, `vxq` weekday, `vzt` yesterday, `vjt` today, `vmt` tomorrow, `vht` day after tomorrow, `vqt` day before yesterday and more. Only built-in quick prefixes trigger it, so other `v`-starting codes still work as custom phrases. Selections are not learned into the user dictionary; disabled in double-pinyin schemes |
 | **Cursor editing** | `←` / `→` move the cursor, `Home` / `End` jump to either end, `Delete` removes the character after it |
 | **Caps Lock** | In Chinese mode Caps Lock commits uppercase English; `Shift+Caps Lock` commits lowercase, flushing any pending pinyin first |
 | **Punctuation / full shape** | Chinese punctuation and full-width characters toggle independently; `nihao，` commits the raw pinyin and then the punctuation |
@@ -236,7 +236,7 @@ Only `qingwu-config` or manual editing writes the config; the engine never write
 
 ### ✍️ Custom phrases
 
-Phrases live in `~/.config/qingwu/phrases.tsv`, one “code<TAB>text” per line; the code may contain 1–16 letters. The same code may appear on several lines and is shown in file order. Once the full code is typed, phrases are pinned to the first candidates; extra spaces, duplicate entries and invalid lines are ignored. A code starting with `v` also works as long as it is not a built-in quick code or one of its prefixes (for example `vip`); reserved prefixes such as `vx` and `vn` stay owned by quick mode.
+Phrases live in `~/.config/qingwu/phrases.tsv`, one “code<TAB>text” per line; the code may contain 1–16 letters. The same code may appear on several lines and is shown in file order. Once the full code is typed, phrases are pinned to the first candidates; extra spaces, duplicate entries and invalid lines are ignored. A code starting with `v` also works as long as it is not a built-in quick code or one of its prefixes (for example `vip`); reserved prefixes such as `vx`, `vn` and `vzt` stay owned by quick mode.
 
 ```bash
 qingwu-config --add-phrase zg 中国          # typing zg makes 中国 the first candidate
@@ -364,7 +364,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 
 | Test | Coverage |
 | --- | --- |
-| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (including `v`-prefixed custom phrase fallback), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and all-syllable fuzzy combinations, Chinese/English switching |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (`v1`–`v9` categories, emoji paging, relative dates, `v`-prefixed custom phrase fallback), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and all-syllable fuzzy combinations, Chinese/English switching |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and `z/zh` fuzzy pinyin |
 | `quick_symbols` / `paired_punctuation` | `v1` symbol category and digit selection; `(` / `)` paired commit and matching-key skip |
 | `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system and paired-punctuation keys |

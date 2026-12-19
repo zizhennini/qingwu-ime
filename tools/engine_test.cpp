@@ -624,6 +624,48 @@ int main(int argc, char** argv) {
         CHECK_MSG(!page2.empty() && page2.front().text != "，",
                   "v1 pages past the first nine symbols");
 
+        // Additional symbol categories v6..v9: common marks, Greek letters,
+        // box drawing/blocks and emoji.
+        struct CategoryCase {
+            char digit;
+            const char* first;
+            const char* label;
+        };
+        const CategoryCase categories[] = {
+            {'6', "©", "v6 lists common marks"},
+            {'7', "α", "v7 lists Greek letters"},
+            {'8', "─", "v8 lists box drawing"},
+            {'9', "😀", "v9 lists emoji"},
+        };
+        for (const auto& item : categories) {
+            engine.reset();
+            type(engine, "v");
+            type_digit(engine, item.digit);
+            const auto list = engine.visible_candidates();
+            CHECK_MSG(!list.empty() && list.front().text == item.first,
+                      item.label);
+            CHECK_MSG(!list.empty() &&
+                          list.front().comment ==
+                              std::string("v") + item.digit,
+                      "new category comment shows its v code");
+            CHECK_MSG(type_digit(engine, '1') == item.first,
+                      "digit selects from the new category");
+            CHECK_MSG(engine.preedit().empty(),
+                      "new category commit clears preedit");
+        }
+        // Emoji spans multiple pages with the default nine-item page.
+        engine.reset();
+        type(engine, "v");
+        type_digit(engine, '9');
+        qingwu::Key emoji_down;
+        emoji_down.kind = qingwu::KeyKind::kPageDown;
+        engine.process(emoji_down);
+        const auto emoji_page2 = engine.visible_candidates();
+        CHECK_MSG(!emoji_page2.empty() && emoji_page2.front().text == "😅",
+                  "v9 pages to the next emoji");
+        CHECK_MSG(type_digit(engine, '1') == "😅",
+                  "emoji from page two commits");
+
         // Date template renders the current local date.
         std::time_t now = std::time(nullptr);
         std::tm tm {};
@@ -636,6 +678,49 @@ int main(int argc, char** argv) {
         CHECK_MSG(!dates.empty() && dates.front().text == expected_date,
                   "vrq shows today's ISO date");
         CHECK_MSG(type_space(engine) == expected_date, "space commits date");
+
+        // Relative date quick codes: yesterday/today/tomorrow/+2/-2.
+        auto offset_date = [](int days) {
+            std::time_t base = std::time(nullptr);
+            std::tm part {};
+            localtime_r(&base, &part);
+            part.tm_hour = 12;
+            part.tm_min = 0;
+            part.tm_sec = 0;
+            part.tm_isdst = -1;
+            part.tm_mday += days;
+            mktime(&part);
+            char buffer[32];
+            std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &part);
+            return std::string(buffer);
+        };
+        struct RelativeCase {
+            const char* code;
+            int offset;
+            const char* label;
+        };
+        const RelativeCase relatives[] = {
+            {"vzt", -1, "vzt shows yesterday"},
+            {"vjt", 0, "vjt shows today"},
+            {"vmt", 1, "vmt shows tomorrow"},
+            {"vht", 2, "vht shows the day after tomorrow"},
+            {"vqt", -2, "vqt shows the day before yesterday"},
+        };
+        for (const auto& item : relatives) {
+            engine.reset();
+            type(engine, item.code);
+            const auto list = engine.visible_candidates();
+            const std::string expected = offset_date(item.offset);
+            CHECK_MSG(!list.empty() && list.front().text == expected,
+                      item.label);
+            CHECK_MSG(!list.empty() &&
+                          list.front().comment == std::string(item.code),
+                      "relative date comment shows its v code");
+            CHECK_MSG(type_space(engine) == expected,
+                      "relative date commits expected value");
+            CHECK_MSG(engine.preedit().empty(),
+                      "relative date commit clears preedit");
+        }
 
         // Backspace returns to the bare v prefix, then cancels.
         engine.reset();
@@ -672,13 +757,6 @@ int main(int argc, char** argv) {
                   "non-quick v code has no quick candidates");
         CHECK_MSG(type_space(engine) == "vni",
                   "non-quick v code falls back to raw commit");
-        engine.reset();
-        type(engine, "v");
-        type_digit(engine, '6');
-        CHECK_MSG(engine.preedit() == "v6" &&
-                      engine.visible_candidates().empty(),
-                  "unsupported v6 category falls back to normal pipeline");
-        CHECK_MSG(type_space(engine) == "v6", "unsupported v6 commits raw");
     }
 
     // ---- staged user dictionary edits apply on hot reload ----------------
