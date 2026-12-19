@@ -16,6 +16,7 @@
 - ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 10 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期
 - ✍️ **标点成对与快捷输入**：括号引号自动补全并停在中部，再按右半键直接跳过；全拼下 `v1`–`v9` 取符号 / 希腊字母 / 制表符 / Emoji，`vrq` / `vsj` / `vzt` 取日期时间
 - 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、12 套主题（含 7 套青梧专属），鼠标点选与翻页
+- 🔤 **简繁输出可切换**：开启 `traditional` 后候选预览与上屏统一按 OpenCC 规则转为繁体，词频学习仍按简体记录；映射数据随包附带，可离线使用
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
 
 > 青梧由 [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux) 继续开发而来，词库与产品行为参考 Windows 版 [知意输入法](https://github.com/dd1000001000/zhiyi_ime)。完整的上游与参考项目见文末 [「参考项目与致谢」](#-参考项目与致谢)。
@@ -40,6 +41,7 @@
 | **标点成对** | 默认开启 `paired_punctuation`：输入 `(`、`[`、`{`、`<` 或引号时插入成对中文标点并把光标停在中部；再按匹配的右半键或引号直接右移跳过，不重复输入，可用配置关闭 |
 | **中英切换** | Fcitx 4 由引擎内置英文子模式处理；Fcitx 5 遵循框架全局的 `Shift` / `Ctrl+Space` |
 | **词频自学习** | 选词后自动调整词频，记录保存在 XDG 数据目录，卸载不丢 |
+| **繁体中文输出** | 可选开关 `traditional`（默认关闭）：候选预览与上屏统一转换为繁体，词组优先（如 `头发→頭髮`、`发展→發展`、`软件→軟件`、`周日→週日`），英文、标点与 Emoji 原样保留；候选排序、去重与词频学习仍使用简体，切换开关即时生效。转换使用随包附带的 OpenCC 简转繁字符 / 词组映射表（Apache-2.0） |
 
 ### 🎨 候选窗
 
@@ -51,7 +53,7 @@
 ### 🖥️ 托盘与配置
 
 - 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示青羽图标（激活时青翠、失焦时青灰）
-- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文、标点成对与皮肤
+- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文、标点成对、繁体中文与皮肤
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
 ### 🐱 桌面桌宠
@@ -210,6 +212,7 @@ qingwu-config --set theme_light qingwu-zhuying
 qingwu-config --set theme_dark qingwu
 qingwu-config --set chinese_punctuation 1
 qingwu-config --set paired_punctuation 1  # 标点成对自动补全（默认 1）
+qingwu-config --set traditional 1       # 繁体中文输出（默认 0，候选预览与上屏转繁体）
 qingwu-config --add-phrase zg 中国
 qingwu-config --add-phrase rq "今天是{date}"
 qingwu-config --list-phrases
@@ -227,6 +230,7 @@ qingwu-config --list-phrases
 | `enable_sentence` | 0 / 1 | `1` | 逐音节组句 |
 | `enable_phrases` | 0 / 1 | `1` | 自定义短语 |
 | `paired_punctuation` | 0 / 1 | `1` | 中文标点成对自动补全（括号 / 引号） |
+| `traditional` | 0 / 1 | `0` | 繁体中文输出：候选预览与上屏按 OpenCC 映射转换，词频仍按简体记录 |
 | `default_english` | 0 / 1 | `0` | 仅 Fcitx 4 生效 |
 | `theme_follow_system` | 0 / 1 | `0` | 深浅色跟随系统（托盘执行） |
 | `theme_light` | 皮肤 id | `qingwu-zhuying` | 系统浅色时使用的皮肤 |
@@ -289,6 +293,7 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 双拼       ▸  全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
 模糊音     ▸  10 组复选
 中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  自定义短语 ✓  默认英文 ✓
+标点成对 ✓  繁体中文 ☐
 编辑自定义短语…
 备份与恢复 ▸  导出配置与词库… / 导入配置与词库…
 皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 12 套）
@@ -364,16 +369,17 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 
 | 测试 | 内容 |
 | --- | --- |
-| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、中英切换 |
+| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、繁体转换（词组优先、非中文保留、预览 / 提交 / 短语模板、词频仍按简体保存、热切换）、中英切换 |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | 词典索引、组句、简拼、小鹤方案加载与部分选词、双拼转换，以及 `z/zh`、`f/h`、`ian/iang`、`uan/uang` 模糊音端到端 |
 | `quick_symbols` / `paired_punctuation` | `v1` 符号分类与数字选词；`(` / `)` 成对提交与匹配跳过 |
-| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、标点成对键与 10 位模糊音掩码） |
+| `traditional_output` / `traditional_phrase` | 开启 `traditional` 后端到端验证候选预览与提交转为繁体（`中国→中國`），以及词组优先映射（`头发→頭髮`） |
+| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、标点成对、繁体中文键与 10 位模糊音掩码，拒绝非布尔繁体值） |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
 | `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、socket 与退出流程；缺 Gtk 时跳过 |
 | `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑；缺 Gtk / AppIndicator 时跳过 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
-| `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、快捷符号、成对括号、Caps Lock、双拼与模糊音热切换、配置热加载（inotify 与 `reloadConfig` 两路径）、暂存用户词库热重载、`Ctrl+Space` 去激活 / 再激活 |
+| `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、快捷符号、成对括号、Caps Lock、双拼与模糊音热切换、繁体输出热切换（候选列表与提交）、配置热加载（inotify 与 `reloadConfig` 两路径）、暂存用户词库热重载、`Ctrl+Space` 去激活 / 再激活 |
 
 全栈人工级验证（可选，需 Xvfb 与 xdotool，对用户会话零影响）：
 
@@ -480,11 +486,12 @@ qingwu-ime/
 | [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme) / [Everforest](https://github.com/sainnhe/everforest) / [Rosé Pine](https://github.com/rose-pine/rose-pine-theme) | 「青梧星港 / 苔原 / 樱雾」的配色思路参考（MIT，未直接复用资源） |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | 生成皮肤 / 托盘图标时使用的字体（SIL OFL-1.1，仅构建期使用） |
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | 为上游 `code=100` 词组标注完整拼音（MIT，仅生成 `data/qingwu-full.tsv.gz` 时使用，不随包分发代码） |
+| [OpenCC](https://github.com/BYVoid/OpenCC) | 可选繁体输出使用的简转繁字符 / 词组映射数据（Apache-2.0，见 `vendor/licenses/data/OpenCC-Apache-2.0.txt`） |
 
 ---
 
 ## 📄 许可证
 
-本移植沿用上游的 **GPL-3.0-only**；词库数据来自 rime-ice（GPL-3.0-only），全量词组的拼音标注使用了 pypinyin（MIT，见 `vendor/licenses/data/pypinyin-MIT.txt`），完整声明见 `vendor/licenses/`、上游 `NOTICE` 与 `THIRD_PARTY_NOTICES.txt`。Fcitx 4 / Fcitx 5 头文件与链接桩来自系统软件源，仅用于构建，不随 deb 分发。
+本移植沿用上游的 **GPL-3.0-only**；词库数据来自 rime-ice（GPL-3.0-only），全量词组的拼音标注使用了 pypinyin（MIT，见 `vendor/licenses/data/pypinyin-MIT.txt`），可选繁体输出使用 OpenCC 1.1.3 的简转繁映射数据（Apache-2.0，见 `vendor/licenses/data/OpenCC-Apache-2.0.txt`），完整声明见 `vendor/licenses/`、上游 `NOTICE` 与 `THIRD_PARTY_NOTICES.txt`。Fcitx 4 / Fcitx 5 头文件与链接桩来自系统软件源，仅用于构建，不随 deb 分发。
 
 皮肤部分取自 [qingjian](https://github.com/qingjian-team/qingjian)（GPL-3.0-or-later，见 `scripts/generate_skin.py` 与 `scripts/generate_fcitx5_themes.py` 文件头及第三方声明）。

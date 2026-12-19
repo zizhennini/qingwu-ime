@@ -148,6 +148,11 @@ std::string local_date_with_offset(int days) {
 
 }  // namespace
 
+void Engine::load_traditional_converter() {
+    if (!config_.traditional || traditional_.loaded()) return;
+    traditional_.load(join_path(data_dir_, "opencc"));
+}
+
 void Engine::load_config() {
     config_.load(config_file_path());
     if (config_.shuangpin.empty()) {
@@ -317,6 +322,7 @@ bool Engine::initialize(const std::string& data_dir, const std::string& user_dir
     user_dir_ = user_dir.empty() ? user_data_dir() : user_dir;
     ensure_dir(user_dir_);
     load_config();
+    load_traditional_converter();
     // default_english describes the startup mode only; a later reload must not
     // yank the user out of English (or Chinese) mid-session.
     english_ = config_.default_english;
@@ -339,6 +345,7 @@ void Engine::reload_config() {
     // restarting the input method.
     apply_pending_user_dict();
     if (!config_.paired_punctuation) pending_closers_.clear();
+    load_traditional_converter();
     refresh_candidates();
 }
 
@@ -428,12 +435,28 @@ void Engine::rebuild_input() {
     input_ = shuangpin_.valid() ? shuangpin_.convert(keys) : keys;
 }
 
+std::string Engine::output_text(const std::string& text) const {
+    if (!config_.traditional) return text;
+    return traditional_.convert(text);
+}
+
 std::vector<Candidate> Engine::visible_candidates() const {
     std::vector<Candidate> result;
     const std::size_t begin = static_cast<std::size_t>(page_) * page_size();
     if (begin >= candidates_.size()) return result;
     const std::size_t end = std::min(candidates_.size(), begin + page_size());
     result.assign(candidates_.begin() + begin, candidates_.begin() + end);
+    if (config_.traditional) {
+        for (auto& candidate : result) candidate.text = output_text(candidate.text);
+    }
+    return result;
+}
+
+std::vector<Candidate> Engine::display_candidates() const {
+    std::vector<Candidate> result = candidates_;
+    if (config_.traditional) {
+        for (auto& candidate : result) candidate.text = output_text(candidate.text);
+    }
     return result;
 }
 
@@ -843,8 +866,9 @@ std::string Engine::select_absolute(std::size_t absolute) {
     }
     // The window previews the template ("今天是{date}"); the committed text is
     // expanded once, at selection time, so a long-lived composition cannot
-    // store a stale timestamp.
-    return expand_phrase(chosen.text);
+    // store a stale timestamp. Traditional output is applied after expansion
+    // so context-sensitive mappings (for example 周日 -> 週日) stay correct.
+    return output_text(expand_phrase(chosen.text));
 }
 
 std::string Engine::commit_raw() {

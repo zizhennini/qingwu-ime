@@ -38,6 +38,7 @@ DEFAULTS = {
     "enable_phrases": True,
     "default_english": False,
     "paired_punctuation": True,
+    "traditional": False,
     "fuzzy": 0,
     "shuangpin": "",
     "layout": "vertical",
@@ -244,6 +245,7 @@ HELP = """可选配置项：
   enable_phrases       自定义短语 0/1
   default_english      默认英文 0/1
   paired_punctuation   中文标点成对自动补全（括号/引号，再按右半键跳过）0/1
+  traditional          繁体中文输出（候选预览与上屏转为繁体，词频仍按简体记录）0/1
   theme_follow_system  深浅色跟随系统 0/1（托盘皮肤菜单可勾选）
   theme_light          系统浅色时使用的皮肤 id（默认 qingwu-zhuying）
   theme_dark           系统深色时使用的皮肤 id（默认 qingwu）

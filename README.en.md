@@ -16,6 +16,7 @@
 - ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 10 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases / `v` quick symbols and dates
 - ✍️ **Paired punctuation and quick input**: brackets and quotes auto-close with the caret inside; the matching closing key skips ahead. In full pinyin, `v1`–`v9` pick symbol sets (including Greek letters, box drawing and emoji) and `vrq` / `vsj` / `vzt` insert date and time
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
+- 🔤 **Simplified / traditional output**: enable `traditional` to convert candidate previews and commits to traditional Chinese using bundled OpenCC mappings, while frequency learning stays keyed by simplified words
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
 
 > Qingwu continues the [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux). Its dictionary and product behavior follow the Windows [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime). See [Acknowledgements](#-acknowledgements) for the full upstream and reference list.
@@ -40,6 +41,7 @@
 | **Paired punctuation** | `paired_punctuation` (on by default): typing `(`, `[`, `{`, `<` or a quote inserts the paired Chinese punctuation and moves the caret inside; pressing the matching closing key or quote skips over the closing mark instead of duplicating it. Can be turned off in configuration |
 | **Chinese / English** | Fcitx 4 uses the engine's built-in English submode; Fcitx 5 follows the framework-global `Shift` / `Ctrl+Space` |
 | **Frequency learning** | Selection adjusts word frequencies, stored in the XDG data directory and kept across reinstalls |
+| **Traditional output** | Optional `traditional` switch (off by default): candidate previews and commits are converted to traditional Chinese with phrase-first OpenCC rules (for example `头发→頭髮`, `发展→發展`, `软件→軟件`, `周日→週日`), while Latin text, punctuation and emoji stay untouched. Ranking, deduplication and frequency learning keep using simplified text, and the switch applies immediately. Uses bundled OpenCC character/phrase mappings (Apache-2.0) |
 
 ### 🎨 Candidate window
 
@@ -51,7 +53,7 @@
 ### 🖥️ Tray and configuration
 
 - `qingwu-tray` starts at login and shows the phoenix-feather icon **only while Qingwu is active** (jade when active, muted gray-green when unfocused)
-- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English, paired punctuation and themes
+- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English, paired punctuation, traditional Chinese and themes
 - It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
 
 ### 🐱 Desktop pet
@@ -210,6 +212,7 @@ qingwu-config --set theme_light qingwu-zhuying
 qingwu-config --set theme_dark qingwu
 qingwu-config --set chinese_punctuation 1
 qingwu-config --set paired_punctuation 1  # paired punctuation auto-close (default 1)
+qingwu-config --set traditional 1       # traditional Chinese output (default 0)
 qingwu-config --add-phrase zg 中国
 qingwu-config --add-phrase rq "今天是{date}"
 qingwu-config --list-phrases
@@ -227,6 +230,7 @@ qingwu-config --list-phrases
 | `enable_sentence` | 0 / 1 | `1` | Syllable-by-syllable sentence composition |
 | `enable_phrases` | 0 / 1 | `1` | Custom phrases |
 | `paired_punctuation` | 0 / 1 | `1` | Auto-close paired Chinese punctuation (brackets / quotes) |
+| `traditional` | 0 / 1 | `0` | Traditional Chinese output: previews and commits use OpenCC mappings; frequency learning stays simplified |
 | `default_english` | 0 / 1 | `0` | Fcitx 4 only |
 | `theme_follow_system` | 0 / 1 | `0` | Follow the desktop light/dark preference (handled by the tray) |
 | `theme_light` | skin id | `qingwu-zhuying` | Skin used when the desktop prefers light |
@@ -364,16 +368,17 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 
 | Test | Coverage |
 | --- | --- |
-| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (`v1`–`v9` categories, emoji paging, relative dates, `v`-prefixed custom phrase fallback), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and 10 fuzzy groups (initial/final split, whole-final matching, initial-only tails, 24-variant cap), Chinese/English switching |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (`v1`–`v9` categories, emoji paging, relative dates, `v`-prefixed custom phrase fallback), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and 10 fuzzy groups (initial/final split, whole-final matching, initial-only tails, 24-variant cap), traditional conversion (phrase priority, non-Chinese preserved, preview / commit / phrase templates, simplified frequency storage, live toggle), Chinese/English switching |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and end-to-end `z/zh`, `f/h`, `ian/iang` and `uan/uang` fuzzy pinyin |
 | `quick_symbols` / `paired_punctuation` | `v1` symbol category and digit selection; `(` / `)` paired commit and matching-key skip |
-| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system, paired-punctuation and ten-bit fuzzy mask keys |
+| `traditional_output` / `traditional_phrase` | End-to-end traditional preview and commit with `traditional` enabled (`中国→中國`), plus phrase-first mapping (`头发→頭髮`) |
+| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including follow-system, paired-punctuation, traditional and ten-bit fuzzy mask keys, with non-boolean traditional values rejected |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`, incremental `#remove` directives and `#replace` snapshots, ordered replay after removal plus merge import, pending semantics and empty-dictionary messages |
 | `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
 | `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, socket and shutdown; skipped without Gtk |
 | `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
-| `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, quick symbols, paired brackets, Caps Lock, live double-pinyin and fuzzy-pinyin switching, config hot reload (inotify and `reloadConfig` paths), staged user-dictionary hot reload, `Ctrl+Space` deactivation/reactivation |
+| `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, quick symbols, paired brackets, Caps Lock, live double-pinyin and fuzzy-pinyin switching, traditional output live toggle (candidate list and commits), config hot reload (inotify and `reloadConfig` paths), staged user-dictionary hot reload, `Ctrl+Space` deactivation/reactivation |
 
 Optional full-stack manual verification (needs Xvfb and xdotool; does not touch the user session):
 
@@ -480,11 +485,12 @@ Qingwu stands on these open-source projects; thanks to their authors and communi
 | [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme) / [Everforest](https://github.com/sainnhe/everforest) / [Rosé Pine](https://github.com/rose-pine/rose-pine-theme) | Color-reference inspiration for “Qingwu Starport / Moss / Sakura Mist” (MIT, no assets reused) |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | Font used to generate skins / tray icons (SIL OFL-1.1, build time only) |
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | Full-pinyin readings for upstream `code=100` phrases (MIT, used only to generate `data/qingwu-full.tsv.gz`; no code redistributed) |
+| [OpenCC](https://github.com/BYVoid/OpenCC) | Simplified-to-traditional character/phrase mapping data for optional traditional output (Apache-2.0, see `vendor/licenses/data/OpenCC-Apache-2.0.txt`) |
 
 ---
 
 ## 📄 License
 
-This port keeps the upstream **GPL-3.0-only** license; dictionary data comes from rime-ice (GPL-3.0-only), and full-phrase pinyin annotations used pypinyin (MIT, see `vendor/licenses/data/pypinyin-MIT.txt`). See `vendor/licenses/`, the upstream `NOTICE` and `THIRD_PARTY_NOTICES.txt` for full notices. Fcitx 4 / Fcitx 5 headers and link stubs come from system packages and are used for building only; they are not distributed in the deb.
+This port keeps the upstream **GPL-3.0-only** license; dictionary data comes from rime-ice (GPL-3.0-only), full-phrase pinyin annotations used pypinyin (MIT, see `vendor/licenses/data/pypinyin-MIT.txt`), and optional traditional output uses OpenCC 1.1.3 simplified-to-traditional mappings (Apache-2.0, see `vendor/licenses/data/OpenCC-Apache-2.0.txt`). See `vendor/licenses/`, the upstream `NOTICE` and `THIRD_PARTY_NOTICES.txt` for full notices. Fcitx 4 / Fcitx 5 headers and link stubs come from system packages and are used for building only; they are not distributed in the deb.
 
 Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingjian) (GPL-3.0-or-later; see the headers of `scripts/generate_skin.py` and `scripts/generate_fcitx5_themes.py` and the third-party notices).

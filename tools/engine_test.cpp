@@ -987,6 +987,98 @@ int main(int argc, char** argv) {
         CHECK_MSG(saved.good(), "import persisted to user.tsv");
     }
 
+    // ---- traditional output: conversion tables, preview, commit, learning --
+    {
+        qingwu::TraditionalConverter converter;
+        CHECK_MSG(converter.convert("头发") == "头发",
+                  "unloaded converter leaves text unchanged");
+        CHECK_MSG(converter.load(data_dir + "/opencc"),
+                  "load OpenCC character and phrase tables");
+        CHECK_MSG(converter.loaded(), "converter reports loaded");
+        CHECK_MSG(converter.convert("头发发展软件汉字中国周日下午") ==
+                      "頭髮發展軟件漢字中國週日下午",
+                  "phrase mappings win over per-character fallback");
+        CHECK_MSG(converter.convert("里面") == "裏面",
+                  "phrase map for 里面");
+        CHECK_MSG(converter.convert("Linux,头发!😀abc，测试") ==
+                      "Linux,頭髮!😀abc，測試",
+                  "ASCII, punctuation and emoji stay untouched");
+        CHECK_MSG(converter.convert("") == "", "empty input converts to empty");
+
+        const std::string trad_user = user_dir + "-traditional";
+        ::mkdir(trad_user.c_str(), 0755);
+        write_phrases(config_home, "rq\t周日是{date}\n");
+        write_config(config_home, "{\"traditional\": true}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, trad_user),
+                  "initialize traditional engine");
+        type(engine, "zhongguo");
+        const auto preview = engine.visible_candidates();
+        CHECK_MSG(!preview.empty() && preview.front().text == "中國",
+                  "traditional candidate preview");
+        CHECK_MSG(!engine.candidates().empty() &&
+                      engine.candidates().front().text == "中国",
+                  "internal candidate text stays simplified");
+        CHECK_MSG(type_space(engine) == "中國", "traditional commit");
+
+        // A custom phrase previews the template in traditional script; its
+        // date is expanded only at selection time and converted afterwards.
+        qingwu::Engine phrase_engine;
+        CHECK_MSG(phrase_engine.initialize(data_dir, trad_user),
+                  "initialize traditional phrases");
+        type(phrase_engine, "rq");
+        const auto phrase_preview = phrase_engine.visible_candidates();
+        CHECK_MSG(!phrase_preview.empty() &&
+                      phrase_preview.front().text == "週日是{date}",
+                  "traditional phrase template preview");
+        const std::string phrase_commit = type_space(phrase_engine);
+        CHECK_MSG(phrase_commit.rfind("週日是20", 0) == 0 &&
+                      phrase_commit.find('{') == std::string::npos,
+                  "traditional phrase template expands on commit");
+
+        // Frequency learning keys off the simplified internal candidate.
+        CHECK_MSG(engine.save(), "save traditional session");
+        std::ifstream saved(trad_user + "/user.tsv");
+        bool saved_simplified = false;
+        bool saved_traditional = false;
+        std::string line;
+        while (std::getline(saved, line)) {
+            if (line.rfind("中国\t", 0) == 0) saved_simplified = true;
+            if (line.rfind("中國\t", 0) == 0) saved_traditional = true;
+        }
+        CHECK_MSG(saved_simplified && !saved_traditional,
+                  "user frequency is stored under the simplified word");
+
+        // Punctuation and raw ASCII commits are not run through OpenCC.
+        qingwu::Engine raw_engine;
+        CHECK_MSG(raw_engine.initialize(data_dir, trad_user),
+                  "initialize traditional raw commits");
+        CHECK_MSG(type_punct(raw_engine, ',') == "，",
+                  "Chinese punctuation is unchanged in traditional mode");
+        type(raw_engine, "abc");
+        qingwu::Key return_key;
+        return_key.kind = qingwu::KeyKind::kReturn;
+        CHECK_MSG(raw_engine.process(return_key).commit == "abc",
+                  "literal Latin input is unchanged in traditional mode");
+
+        // Live reload switches output script both ways without a restart.
+        qingwu::Engine toggle_engine;
+        write_config(config_home, "{}");
+        CHECK_MSG(toggle_engine.initialize(data_dir, user_dir),
+                  "initialize toggle engine");
+        write_config(config_home, "{\"traditional\": true}");
+        toggle_engine.reload_config();
+        type(toggle_engine, "zhongguo");
+        CHECK_MSG(toggle_engine.visible_candidates().front().text == "中國",
+                  "reload enables traditional output");
+        type_space(toggle_engine);
+        write_config(config_home, "{}");
+        toggle_engine.reload_config();
+        type(toggle_engine, "zhongguo");
+        CHECK_MSG(toggle_engine.visible_candidates().front().text == "中国",
+                  "reload disables traditional output");
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d engine assertion(s) failed\n", failures);
         return 1;

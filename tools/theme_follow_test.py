@@ -129,6 +129,11 @@ def main():
         print("skipped: cannot import tray: %s" % error, file=sys.stderr)
         return 77
 
+    check(tray.DEFAULTS.get("traditional") is False,
+          "tray defaults traditional output to off")
+    check(("traditional", "繁体中文") in tray.BOOLEAN_KEYS,
+          "tray exposes the traditional Chinese toggle")
+
     config = dict(tray.DEFAULTS)
     check(tray.follow_theme(config, True) is None,
           "follow disabled ignores dark preference")

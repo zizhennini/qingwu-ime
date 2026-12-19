@@ -75,6 +75,8 @@ def main():
            "set theme_dark")
         ok(run(config, env, "--set", "paired_punctuation", "0"),
            "set paired_punctuation")
+        ok(run(config, env, "--set", "traditional", "1"),
+           "set traditional")
         ok(run(config, env, "--set", "fuzzy", "ian_iang"),
            "set fuzzy by group name")
         check(config_file()["fuzzy"] == 256,
@@ -108,6 +110,8 @@ def main():
               "exported theme_dark")
         check(data["config"]["paired_punctuation"] is False,
               "exported paired_punctuation")
+        check(data["config"]["traditional"] is True,
+              "exported traditional")
         check(data["config"]["fuzzy"] == 896,
               "exported ten-bit fuzzy mask")
         check(["zg", "中国"] in data["phrases"], "exported phrase")
@@ -123,6 +127,8 @@ def main():
         check(config_file()["layout"] == "horizontal", "imported layout")
         check(config_file()["fuzzy"] == 896,
               "imported ten-bit fuzzy mask")
+        check(config_file()["traditional"] is True,
+              "imported traditional")
         check("zg\t中国" in phrases_file(), "imported phrase")
         pending = data_home / "qingwu" / "user.import.tsv"
         check(pending.is_file(), "pending dictionary created")
@@ -155,6 +161,8 @@ def main():
               "merge keeps local theme_light")
         check(merged["paired_punctuation"] is False,
               "merge keeps local paired_punctuation")
+        check(merged["traditional"] is True,
+              "merge keeps local traditional")
         check(merged["fuzzy"] == 896,
               "merge keeps local ten-bit fuzzy mask")
         merged_phrases = phrases_file()
@@ -180,6 +188,8 @@ def main():
               "replace resets theme_light")
         check(replaced["paired_punctuation"] is True,
               "replace resets paired_punctuation")
+        check(replaced["traditional"] is False,
+              "replace resets traditional")
         check(replaced["fuzzy"] == 0,
               "replace resets fuzzy")
         replaced_phrases = phrases_file()
@@ -222,6 +232,20 @@ def main():
         check(bad.returncode != 0, "import rejects fuzzy above 1023")
         check(config_file()["fuzzy"] == 1023,
               "invalid import leaves fuzzy unchanged")
+        before_traditional = config_file()["traditional"]
+        bad_traditional = out / "bad-traditional.json"
+        bad_traditional.write_text(json.dumps({
+            "format": "qingwu-backup",
+            "format_version": 1,
+            "config": {"traditional": "yes"},
+            "phrases": [],
+            "user_dict": [],
+        }), encoding="utf-8")
+        bad = run(config, env, "--import", str(bad_traditional))
+        check(bad.returncode != 0,
+              "import rejects non-boolean traditional value")
+        check(config_file()["traditional"] is before_traditional,
+              "invalid traditional import leaves config unchanged")
 
         # Invalid input must fail without touching the profile.
         bad = run(config, env, "--import", "-", stdin='{"format":"nope"}')

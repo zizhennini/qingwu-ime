@@ -387,7 +387,7 @@ void QingwuAddon::updateUI(InputContext* inputContext) {
         // nothing. The engine still owns keyboard paging; keyEvent() mirrors
         // the list's current page back before Engine::process().
         std::size_t index = 0;
-        for (const auto& candidate : engine_.candidates()) {
+        for (const auto& candidate : engine_.display_candidates()) {
             list->append(std::make_unique<QingwuCandidateWord>(this, index,
                                                               candidate.text));
             ++index;

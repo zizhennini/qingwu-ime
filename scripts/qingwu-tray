@@ -121,7 +121,7 @@ IM_NAMES = {'qingwu': '青梧输入法', 'qingjian': '青简', 'sogoupinyin': '�
 ICON_CN = 'qingwu-tray-cn.png'
 ICON_EN = 'qingwu-tray-en.png'
 
-# 前 10 项与 src/core/config.{h,cpp} 的字段一一对应；theme_* 仅托盘使用，
+# 引擎配置项与 src/core/config.{h,cpp} 的字段保持同步；theme_* 仅托盘使用，
 # 引擎会忽略它们（但 qingwu-config 会把它们写进同一份 config.json）
 DEFAULTS = {
     'page_size': 9,
@@ -132,6 +132,7 @@ DEFAULTS = {
     'enable_phrases': True,
     'default_english': False,
     'paired_punctuation': True,
+    'traditional': False,
     'fuzzy': 0,
     'shuangpin': '',
     'layout': 'vertical',
@@ -162,6 +163,7 @@ BOOLEAN_KEYS = (
     ('enable_phrases', '自定义短语'),
     ('default_english', '默认英文'),
     ('paired_punctuation', '标点成对'),
+    ('traditional', '繁体中文'),
 )
 
 log = logging.getLogger('qingwu-tray')

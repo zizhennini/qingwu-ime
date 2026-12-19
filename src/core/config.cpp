@@ -43,6 +43,7 @@ bool Config::load(const std::string& path) {
         get_if(j, "enable_phrases", next.enable_phrases);
         get_if(j, "default_english", next.default_english);
         get_if(j, "paired_punctuation", next.paired_punctuation);
+        get_if(j, "traditional", next.traditional);
         get_if(j, "fuzzy", next.fuzzy);
         get_if(j, "shuangpin", next.shuangpin);
         get_if(j, "layout", next.layout);
@@ -65,6 +66,7 @@ bool Config::save(const std::string& path) const {
         {"enable_phrases", enable_phrases},
         {"default_english", default_english},
         {"paired_punctuation", paired_punctuation},
+        {"traditional", traditional},
         {"fuzzy", fuzzy},
         {"shuangpin", shuangpin},
         {"layout", layout},

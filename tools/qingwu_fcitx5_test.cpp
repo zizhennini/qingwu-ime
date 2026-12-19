@@ -385,6 +385,38 @@ static void run_tests_part2(Instance* instance, const ICUUID& uuid,
         addon->reloadConfig();
     }
 
+    // ---- traditional output hot switch through the real candidate list ----
+    {
+        auto* addon = instance->addonManager().addon("qingwu", true);
+        const std::string config_file = config_dir + "/qingwu/config.json";
+        {
+            std::ofstream out(config_file, std::ios::trunc);
+            out << "{\"traditional\": true}";
+        }
+        addon->reloadConfig();
+        type(instance, uuid, {"z", "h", "o", "n", "g", "g", "u", "o"});
+        CHECK(first_candidate(ic) == "中國");
+        frontend->call<ITestFrontend::pushCommitExpectation>("中國");
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("space"), false);
+        CHECK(!ic->inputPanel().candidateList());
+
+        // Phrase table context: 头发 -> 頭髮, not 頭發.
+        type(instance, uuid, {"t", "o", "u", "f", "a"});
+        CHECK(first_candidate(ic) == "頭髮");
+        frontend->call<ITestFrontend::pushCommitExpectation>("頭髮");
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("space"), false);
+        CHECK(!ic->inputPanel().candidateList());
+
+        {
+            std::ofstream out(config_file, std::ios::trunc);
+            out << "{}";
+        }
+        addon->reloadConfig();
+        type(instance, uuid, {"t", "o", "u", "f", "a"});
+        CHECK(first_candidate(ic) == "头发");
+        frontend->call<ITestFrontend::keyEvent>(uuid, Key("Escape"), false);
+    }
+
     // ---- staged user-dictionary edit applies via reloadConfig ----
     {
         const std::string data_dir =

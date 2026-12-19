@@ -15,6 +15,7 @@
 #include "config.h"
 #include "dictionary.h"
 #include "pinyin.h"
+#include "traditional.h"
 
 namespace qingwu {
 
@@ -91,7 +92,9 @@ public:
     // raw_input_ is ASCII (letters plus the '\'' separator), so this is also
     // the character position the front ends need for their cursor markers.
     std::size_t cursor() const { return cursor_; }
+    // Current page / all candidates with the configured output script applied.
     std::vector<Candidate> visible_candidates() const;
+    std::vector<Candidate> display_candidates() const;
     const std::vector<Candidate>& candidates() const { return candidates_; }
     std::size_t candidate_count() const { return candidates_.size(); }
     int page() const { return page_; }
@@ -114,6 +117,8 @@ private:
     std::string compose_syllables(const std::string& input) const;
     std::string english_punctuation(char ch);
     std::string commit_raw();
+    std::string output_text(const std::string& text) const;
+    void load_traditional_converter();
     void reset_composition();
     void load_user_dict();
     void load_config();
@@ -141,6 +146,7 @@ private:
     PinyinTable pinyin_;
     ShuangpinTable shuangpin_;
     Config config_;
+    TraditionalConverter traditional_;
     std::string data_dir_;
     std::string user_dir_;
     std::string raw_input_;     // keys as typed (shown in the preedit)

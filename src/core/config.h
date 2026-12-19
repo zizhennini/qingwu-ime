@@ -31,6 +31,7 @@ struct Config {
     bool enable_phrases = true;
     bool default_english = false;
     bool paired_punctuation = true;
+    bool traditional = false;
     std::uint32_t fuzzy = 0;
     // "", "xiaohe", "ziranma", "microsoft", "sogou", "abc"
     std::string shuangpin;

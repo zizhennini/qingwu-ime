@@ -113,6 +113,14 @@ message(STATUS "Qingwu IME front ends: Fcitx4=${QINGWU_ENABLE_FCITX4} Fcitx5=${Q
 
 # ---- Runtime dictionaries, generated from the upstream SQLite word list ----
 set(QINGWU_GENERATED_DATA "${CMAKE_BINARY_DIR}/data")
+set(QINGWU_OPENCC_DATA_DIR "${QINGWU_GENERATED_DATA}/opencc")
+file(MAKE_DIRECTORY "${QINGWU_OPENCC_DATA_DIR}")
+foreach(QINGWU_OPENCC_FILE STCharacters.txt STPhrases.txt)
+    configure_file(
+        "${CMAKE_SOURCE_DIR}/vendor/data/opencc/${QINGWU_OPENCC_FILE}"
+        "${QINGWU_OPENCC_DATA_DIR}/${QINGWU_OPENCC_FILE}"
+        COPYONLY)
+endforeach()
 set(QINGWU_DICT_FILES
     "${QINGWU_GENERATED_DATA}/qingwu.dict.bin"
     "${QINGWU_GENERATED_DATA}/qingwu.initials.bin"
@@ -150,6 +158,7 @@ add_library(qingwu-core STATIC
     src/core/config.cpp
     src/core/dictionary.cpp
     src/core/pinyin.cpp
+    src/core/traditional.cpp
     src/core/engine.cpp
     src/core/pet_notify.cpp
 )
@@ -309,6 +318,21 @@ if(BUILD_TESTING)
                 --keys guan --expect "光")
     set_tests_properties(fuzzy_f_h fuzzy_ian_iang fuzzy_uan_uang PROPERTIES
         ENVIRONMENT "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/fuzzy-ext")
+    # Traditional output: preview and commit use OpenCC's character/phrase
+    # tables; context-sensitive phrases win over per-character mapping.
+    file(MAKE_DIRECTORY "${QINGWU_TEST_CONFIG}/traditional/qingwu")
+    file(WRITE "${QINGWU_TEST_CONFIG}/traditional/qingwu/config.json"
+         "{\"traditional\": true}\n")
+    add_test(NAME traditional_output
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "zhongguo\\S" --expect "中國" --expect-commit "中國")
+    add_test(NAME traditional_phrase
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys "toufa\\S" --expect "頭髮" --expect-commit "頭髮")
+    set_tests_properties(traditional_output traditional_phrase PROPERTIES
+        ENVIRONMENT "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/traditional")
     # Quick mode: v1 lists symbols, the digit after v1 selects one.
     add_test(NAME quick_symbols
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
@@ -501,6 +525,10 @@ if(QINGWU_ENABLE_FCITX5)
 endif()
 install(FILES ${QINGWU_DICT_FILES}
         DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/data")
+install(FILES
+            "${CMAKE_SOURCE_DIR}/vendor/data/opencc/STCharacters.txt"
+            "${CMAKE_SOURCE_DIR}/vendor/data/opencc/STPhrases.txt"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/data/opencc")
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/vendor/schemas/"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/data/schemas"
         FILES_MATCHING PATTERN "*.json")

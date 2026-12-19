@@ -58,3 +58,8 @@ Qingwu additions:
   https://github.com/mozillazg/python-pinyin. The generated data is merged at
   build time; pypinyin itself is not bundled. See THIRD_PARTY_NOTICES.txt and
   data/licenses/pypinyin-MIT.txt.
+- vendor/data/opencc/STCharacters.txt and STPhrases.txt are Simplified-to-
+  Traditional mappings exported from OpenCC 1.1.3
+  (https://github.com/BYVoid/OpenCC, Apache-2.0, Copyright (c) Carbo Kuo and
+  OpenCC contributors) for the optional traditional Chinese output mode.
+  See THIRD_PARTY_NOTICES.txt and data/licenses/OpenCC-Apache-2.0.txt.
