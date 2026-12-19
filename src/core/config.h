@@ -17,6 +17,9 @@ enum FuzzyBit : std::uint32_t {
     kFuzzyAnAng = 1u << 4,
     kFuzzyEnEng = 1u << 5,
     kFuzzyInIng = 1u << 6,
+    kFuzzyFH = 1u << 7,
+    kFuzzyIanIang = 1u << 8,
+    kFuzzyUanUang = 1u << 9,
 };
 
 struct Config {

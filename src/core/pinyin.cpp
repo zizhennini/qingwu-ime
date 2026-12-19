@@ -18,74 +18,94 @@ bool starts_with(const std::string& value, const char* prefix) {
     return value.compare(0, std::strlen(prefix), prefix) == 0;
 }
 
-bool ends_with(const std::string& value, const char* suffix) {
-    const std::size_t len = std::strlen(suffix);
-    return value.size() >= len &&
-           value.compare(value.size() - len, len, suffix) == 0;
-}
-
 void append_unique(std::vector<std::string>& values, std::string value) {
     if (std::find(values.begin(), values.end(), value) == values.end()) {
         values.push_back(std::move(value));
     }
 }
 
-// Alternative spellings of one syllable (or an unfinished trailing piece)
-// under the fuzzy groups. Initials are rewritten as whole units ("zh" <-> "z",
-// never z inside zh), n/l only changes the initial, and the an/ang, en/eng and
-// in/ing rules only touch the final; combinations of an initial and a final
-// change are kept together.
-std::vector<std::string> fuzzy_piece_variants(const std::string& piece,
-                                              std::uint32_t mask) {
-    std::vector<std::string> variants{piece};
-    if (piece.empty()) return variants;
-    if (mask & kFuzzyZZh) {
-        if (starts_with(piece, "zh")) {
-            append_unique(variants, "z" + piece.substr(2));
-        } else if (starts_with(piece, "z")) {
-            append_unique(variants, "zh" + piece.substr(1));
+struct SyllableParts {
+    std::string initial;
+    std::string final;
+};
+
+// Split a complete syllable or unfinished tail at its initial. Longer
+// initials must be tried first so "zho" is zh + o, never z + ho.
+SyllableParts split_initial_final(const std::string& piece) {
+    static const char* const kInitials[] = {
+        "zh", "ch", "sh", "b",  "p", "m", "f", "d", "t", "n", "l", "g",
+        "k",  "h",  "j",  "q",  "x", "r", "z", "c", "s", "y", "w",
+    };
+    for (const char* initial : kInitials) {
+        if (starts_with(piece, initial)) {
+            const std::size_t len = std::strlen(initial);
+            return {std::string(initial), piece.substr(len)};
         }
     }
-    if (mask & kFuzzyCCh) {
-        if (starts_with(piece, "ch")) {
-            append_unique(variants, "c" + piece.substr(2));
-        } else if (starts_with(piece, "c")) {
-            append_unique(variants, "ch" + piece.substr(1));
-        }
-    }
-    if (mask & kFuzzySSh) {
-        if (starts_with(piece, "sh")) {
-            append_unique(variants, "s" + piece.substr(2));
-        } else if (starts_with(piece, "s")) {
-            append_unique(variants, "sh" + piece.substr(1));
-        }
-    }
-    if (mask & kFuzzyNL) {
-        if (starts_with(piece, "n")) {
-            append_unique(variants, "l" + piece.substr(1));
-        } else if (starts_with(piece, "l")) {
-            append_unique(variants, "n" + piece.substr(1));
-        }
-    }
-    auto add_final = [&](const char* long_final, const char* short_final) {
-        const std::size_t base_count = variants.size();
-        for (std::size_t i = 0; i < base_count; ++i) {
-            const std::string base = variants[i];
-            if (ends_with(base, long_final)) {
-                const std::size_t len = std::strlen(long_final);
-                append_unique(variants,
-                              base.substr(0, base.size() - len) + short_final);
-            } else if (ends_with(base, short_final)) {
-                const std::size_t len = std::strlen(short_final);
-                append_unique(variants,
-                              base.substr(0, base.size() - len) + long_final);
-            }
+    return {std::string(), piece};
+}
+
+std::vector<std::string> fuzzy_initial_variants(const std::string& initial,
+                                                std::uint32_t mask) {
+    std::vector<std::string> variants{initial};
+    if (initial.empty()) return variants;
+    auto swap_initial = [&](const char* from, const char* to) {
+        if (initial == from) {
+            append_unique(variants, to);
+        } else if (initial == to) {
+            append_unique(variants, from);
         }
     };
-    if (mask & kFuzzyAnAng) add_final("ang", "an");
-    if (mask & kFuzzyEnEng) add_final("eng", "en");
-    if (mask & kFuzzyInIng) add_final("ing", "in");
+    if (mask & kFuzzyZZh) swap_initial("zh", "z");
+    if (mask & kFuzzyCCh) swap_initial("ch", "c");
+    if (mask & kFuzzySSh) swap_initial("sh", "s");
+    if (mask & kFuzzyNL) swap_initial("n", "l");
+    if (mask & kFuzzyFH) swap_initial("f", "h");
     return variants;
+}
+
+// Final rules match the whole final, so an/ang never touches ian/iang or
+// uan/uang, and jiang stays jiang unless ian/iang is enabled.
+std::vector<std::string> fuzzy_final_variants(const std::string& final,
+                                              std::uint32_t mask) {
+    std::vector<std::string> variants{final};
+    if (final.empty()) return variants;
+    auto swap_final = [&](const char* from, const char* to) {
+        if (final == from) {
+            append_unique(variants, to);
+        } else if (final == to) {
+            append_unique(variants, from);
+        }
+    };
+    if (mask & kFuzzyAnAng) swap_final("an", "ang");
+    if (mask & kFuzzyEnEng) swap_final("en", "eng");
+    if (mask & kFuzzyInIng) swap_final("in", "ing");
+    if (mask & kFuzzyIanIang) swap_final("ian", "iang");
+    if (mask & kFuzzyUanUang) swap_final("uan", "uang");
+    return variants;
+}
+
+// Alternative spellings of one syllable (or an unfinished trailing piece)
+// under the fuzzy groups. Complete syllables combine initial and final
+// variants ("zhang" can become zang/zhan/zan), while an unfinished tail only
+// applies initial rules because its final is not settled yet.
+std::vector<std::string> fuzzy_piece_variants(const std::string& piece,
+                                              std::uint32_t mask,
+                                              bool complete) {
+    if (piece.empty()) return {piece};
+    const auto parts = split_initial_final(piece);
+    const auto initials = fuzzy_initial_variants(parts.initial, mask);
+    const std::vector<std::string> finals =
+        complete ? fuzzy_final_variants(parts.final, mask)
+                 : std::vector<std::string>{parts.final};
+    std::vector<std::string> variants;
+    variants.reserve(initials.size() * finals.size());
+    for (const auto& initial : initials) {
+        for (const auto& final : finals) {
+            append_unique(variants, initial + final);
+        }
+    }
+    return variants.empty() ? std::vector<std::string>{piece} : variants;
 }
 
 }  // namespace
@@ -158,10 +178,11 @@ std::vector<std::string> PinyinTable::fuzzy_variants(const std::string& input,
     // alternatives ("sisi" with s/sh yields "shishi", not just one change).
     std::vector<std::string> variants{input};
     if (mask == 0 || input.empty()) return variants;
-    constexpr std::size_t kMaxVariants = 12;
+    constexpr std::size_t kMaxVariants = 24;
     std::vector<std::string> built{""};
     for (const std::string& piece : split(input)) {
-        const auto alternatives = fuzzy_piece_variants(piece, mask);
+        const bool complete = syllables_.count(piece) != 0;
+        const auto alternatives = fuzzy_piece_variants(piece, mask, complete);
         std::vector<std::string> next;
         next.reserve(std::min(kMaxVariants,
                               built.size() * alternatives.size()));

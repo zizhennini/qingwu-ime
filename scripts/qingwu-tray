@@ -147,6 +147,9 @@ FUZZY_BITS = (
     ('an_ang', 16, 'an ↔ ang'),
     ('en_eng', 32, 'en ↔ eng'),
     ('in_ing', 64, 'in ↔ ing'),
+    ('f_h', 128, 'f ↔ h'),
+    ('ian_iang', 256, 'ian ↔ iang'),
+    ('uan_uang', 512, 'uan ↔ uang'),
 )
 SHUANGPIN = (('', '全拼'), ('xiaohe', '小鹤'), ('ziranma', '自然码'),
              ('microsoft', '微软'), ('sogou', '搜狗'), ('abc', 'ABC'))
@@ -854,7 +857,7 @@ class Tray:
         self.sp_items = list(sp_menu)
         self.append_submenu('双拼', sp_menu)
 
-        # 模糊音：7 组复选
+        # 模糊音：10 组复选
         fuzzy_menu = Gtk.Menu()
         self.fuzzy_items = []
         for name, bit, label in FUZZY_BITS:

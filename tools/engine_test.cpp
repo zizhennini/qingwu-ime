@@ -148,7 +148,61 @@ int main(int argc, char** argv) {
             if (value.find("hh") != std::string::npos) doubled_h = true;
         }
         CHECK_MSG(!doubled_h, "fuzzy never corrupts zh/ch/sh into doubled h");
-        CHECK_MSG(variants.size() <= 12, "fuzzy variants stay bounded");
+        CHECK_MSG(variants.size() <= 24, "fuzzy variants stay bounded");
+
+        // Final rules match the whole final: an/ang must not rewrite an
+        // iang or uang final, and the new ian/iang and uan/uang groups are
+        // independent.
+        const auto jiang_an =
+            table.fuzzy_variants("jiang", qingwu::kFuzzyAnAng);
+        CHECK_MSG(jiang_an.size() == 1 && jiang_an.front() == "jiang",
+                  "an/ang leaves jiang intact (final is iang, not ang)");
+        const auto jiang_ian =
+            table.fuzzy_variants("jiang", qingwu::kFuzzyIanIang);
+        CHECK_MSG(jiang_ian.size() == 2 && has(jiang_ian, "jian"),
+                  "ian/iang turns jiang into jian");
+        const auto jian_ian =
+            table.fuzzy_variants("jian", qingwu::kFuzzyIanIang);
+        CHECK_MSG(jian_ian.size() == 2 && has(jian_ian, "jiang"),
+                  "ian/iang turns jian into jiang");
+        const auto guang_uan =
+            table.fuzzy_variants("guang", qingwu::kFuzzyUanUang);
+        CHECK_MSG(guang_uan.size() == 2 && has(guang_uan, "guan"),
+                  "uan/uang turns guang into guan");
+        const auto guang_an =
+            table.fuzzy_variants("guang", qingwu::kFuzzyAnAng);
+        CHECK_MSG(guang_an.size() == 1 && guang_an.front() == "guang",
+                  "an/ang leaves guang intact (final is uang, not ang)");
+        const auto fan_fh = table.fuzzy_variants("fan", qingwu::kFuzzyFH);
+        CHECK_MSG(fan_fh.size() == 2 && has(fan_fh, "han"),
+                  "f/h swaps the whole initial");
+        const auto he_fh = table.fuzzy_variants("he", qingwu::kFuzzyFH);
+        CHECK_MSG(he_fh.size() == 2 && has(he_fh, "fe"),
+                  "h/f swaps the whole initial");
+        const auto zhang_all = table.fuzzy_variants(
+            "zhang", qingwu::kFuzzyZZh | qingwu::kFuzzyAnAng);
+        CHECK_MSG(zhang_all.size() == 4 && has(zhang_all, "zhang") &&
+                      has(zhang_all, "zang") && has(zhang_all, "zhan") &&
+                      has(zhang_all, "zan"),
+                  "initial and final variants combine within a syllable");
+        const auto partial_zhon =
+            table.fuzzy_variants("zhon", qingwu::kFuzzyZZh);
+        CHECK_MSG(partial_zhon.size() == 2 && has(partial_zhon, "zon"),
+                  "incomplete tail still applies initial rules");
+        const auto partial_fian =
+            table.fuzzy_variants("fian", qingwu::kFuzzyIanIang);
+        CHECK_MSG(partial_fian.size() == 1 &&
+                      partial_fian.front() == "fian",
+                  "incomplete tail skips final rules");
+        const auto partial_fian_fh = table.fuzzy_variants(
+            "fian", qingwu::kFuzzyFH | qingwu::kFuzzyIanIang);
+        CHECK_MSG(partial_fian_fh.size() == 2 &&
+                      has(partial_fian_fh, "hian"),
+                  "incomplete tail combines only the initial rule");
+        const auto many = table.fuzzy_variants(
+            "zhangzhangzhang", qingwu::kFuzzyZZh | qingwu::kFuzzyAnAng);
+        CHECK_MSG(many.size() == 24 && many.front() == "zhangzhangzhang",
+                  "fuzzy variants cap at 24 with the original first");
 
         const auto nl = table.fuzzy_variants("zhongguo", qingwu::kFuzzyNL);
         CHECK_MSG(nl.size() == 1 && nl.front() == "zhongguo",

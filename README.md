@@ -13,7 +13,7 @@
 > 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
-- ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 7 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期
+- ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 10 组模糊音 / 5 种双拼 / 逐音节组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期
 - ✍️ **标点成对与快捷输入**：括号引号自动补全并停在中部，再按右半键直接跳过；全拼下 `v1`–`v9` 取符号 / 希腊字母 / 制表符 / Emoji，`vrq` / `vsj` / `vzt` 取日期时间
 - 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、12 套主题（含 7 套青梧专属），鼠标点选与翻页
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
@@ -30,7 +30,7 @@
 | --- | --- |
 | **全拼 / 简拼** | 完整拼音、首字母简拼；未输完时给出前缀补全 |
 | **双拼** | 内置小鹤、自然码、微软、搜狗、ABC 五种方案，随时切换 |
-| **模糊音** | 7 组可选：`z/zh`、`c/ch`、`s/sh`、`n/l`、`an/ang`、`en/eng`、`in/ing`；按音节切分组合每个音节的全部变体，声母 / 韵母规则不串位 |
+| **模糊音** | 10 组可选：`z/zh`、`c/ch`、`s/sh`、`n/l`、`f/h`、`an/ang`、`en/eng`、`in/ing`、`ian/iang`、`uan/uang`；按音节拆分声母 / 韵母并组合每个音节的全部变体，整韵母匹配不串位（`an/ang` 不会误改 `jiang`、`guang`），未输完的尾音节只套声母规则 |
 | **逐音节组句** | 一次输入整句拼音，按语言模型给出整句候选；也可先选单字继续输入 |
 | **自定义短语** | 编码直出长文本，支持 `{date}` / `{time}` / `{weekday}` 等模板，选词时展开；托盘或 `qingwu-config` 均可管理 |
 | **快捷符号 / 日期** | 全拼模式下以 `v` 开头：`v1`–`v9` 分类符号（中文标点、括号、数学、箭头图形、序号单位、常用标记、希腊字母、制表符 / 方块、Emoji），`vrq` 日期、`vsj` 时间、`vrqsj` 日期时间、`vxq` 星期、`vzt` 昨天、`vjt` 今天、`vmt` 明天、`vht` 后天、`vqt` 前天；仅内置快捷码前缀触发，其他 `v` 开头编码仍可作自定义短语；选择不计入词频自学习，双拼方案下停用 |
@@ -202,7 +202,7 @@ Windows 版的 TSF/IMM 前端、命名管道 + IOCP、Direct2D 候选窗、Win32
 ```bash
 qingwu-config --show
 qingwu-config --set page_size 9
-qingwu-config --set fuzzy 5             # 位掩码: z_zh=1 c_ch=2 s_sh=4 ...
+qingwu-config --set fuzzy 5             # 位掩码 0–1023: z_zh=1 c_ch=2 s_sh=4 ... f_h=128 ian_iang=256 uan_uang=512
 qingwu-config --set shuangpin xiaohe    # 空字符串 = 全拼
 qingwu-config --set layout horizontal   # 候选横排显示（默认 vertical 竖排）
 qingwu-config --set theme_follow_system 1
@@ -219,7 +219,7 @@ qingwu-config --list-phrases
 | --- | --- | --- | --- |
 | `page_size` | 1–10 | `9` | 每页候选数 |
 | `layout` | `vertical` / `horizontal` | `vertical` | 候选窗横排或竖排 |
-| `fuzzy` | 位掩码 0–127 | `0` | 7 组模糊音任意组合 |
+| `fuzzy` | 位掩码 0–1023 | `0` | 10 组模糊音任意组合 |
 | `shuangpin` | 空 / `xiaohe` / `ziranma` / `microsoft` / `sogou` / `abc` | 空 | 空字符串表示全拼 |
 | `chinese_punctuation` | 0 / 1 | `1` | 中文标点 |
 | `full_shape` | 0 / 1 | `0` | 全角字符 |
@@ -287,7 +287,7 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 候选词个数 ▸  1..10 单选
 候选窗布局 ▸  竖排 / 横排 单选
 双拼       ▸  全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
-模糊音     ▸  7 组复选
+模糊音     ▸  10 组复选
 中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  自定义短语 ✓  默认英文 ✓
 编辑自定义短语…
 备份与恢复 ▸  导出配置与词库… / 导入配置与词库…
@@ -364,10 +364,10 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 
 | 测试 | 内容 |
 | --- | --- |
-| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与模糊音全音节组合、中英切换 |
-| `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | 词典索引、组句、简拼、小鹤方案加载与部分选词、双拼转换及 `z/zh` 模糊音 |
+| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、中英切换 |
+| `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | 词典索引、组句、简拼、小鹤方案加载与部分选词、双拼转换，以及 `z/zh`、`f/h`、`ian/iang`、`uan/uang` 模糊音端到端 |
 | `quick_symbols` / `paired_punctuation` | `v1` 符号分类与数字选词；`(` / `)` 成对提交与匹配跳过 |
-| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随与标点成对键） |
+| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、标点成对键与 10 位模糊音掩码） |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
 | `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、socket 与退出流程；缺 Gtk 时跳过 |

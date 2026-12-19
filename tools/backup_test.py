@@ -75,6 +75,16 @@ def main():
            "set theme_dark")
         ok(run(config, env, "--set", "paired_punctuation", "0"),
            "set paired_punctuation")
+        ok(run(config, env, "--set", "fuzzy", "ian_iang"),
+           "set fuzzy by group name")
+        check(config_file()["fuzzy"] == 256,
+              "named fuzzy group stores its bit")
+        ok(run(config, env, "--set", "fuzzy", "896"),
+           "set ten-bit fuzzy mask")
+        check(config_file()["fuzzy"] == 896,
+              "fuzzy mask stores all ten bits")
+        check(run(config, env, "--set", "fuzzy", "1024").returncode != 0,
+              "fuzzy above 1023 rejected by --set")
         ok(run(config, env, "--add-phrase", "zg", "中国"), "add phrase zg")
         ok(run(config, env, "--add-phrase", "rq", "今天是{date}"),
            "add phrase rq")
@@ -98,6 +108,8 @@ def main():
               "exported theme_dark")
         check(data["config"]["paired_punctuation"] is False,
               "exported paired_punctuation")
+        check(data["config"]["fuzzy"] == 896,
+              "exported ten-bit fuzzy mask")
         check(["zg", "中国"] in data["phrases"], "exported phrase")
         check(data["user_dict"] == [["你好", 42], ["这个", 7]],
               "exported user dictionary")
@@ -109,6 +121,8 @@ def main():
         ok(run(config, env, "--import", str(backup)), "import file")
         check(config_file()["page_size"] == 7, "imported page_size")
         check(config_file()["layout"] == "horizontal", "imported layout")
+        check(config_file()["fuzzy"] == 896,
+              "imported ten-bit fuzzy mask")
         check("zg\t中国" in phrases_file(), "imported phrase")
         pending = data_home / "qingwu" / "user.import.tsv"
         check(pending.is_file(), "pending dictionary created")
@@ -141,6 +155,8 @@ def main():
               "merge keeps local theme_light")
         check(merged["paired_punctuation"] is False,
               "merge keeps local paired_punctuation")
+        check(merged["fuzzy"] == 896,
+              "merge keeps local ten-bit fuzzy mask")
         merged_phrases = phrases_file()
         check("zg\t中国" in merged_phrases and "new\t新" in merged_phrases,
               "merge keeps and appends phrases")
@@ -164,6 +180,8 @@ def main():
               "replace resets theme_light")
         check(replaced["paired_punctuation"] is True,
               "replace resets paired_punctuation")
+        check(replaced["fuzzy"] == 0,
+              "replace resets fuzzy")
         replaced_phrases = phrases_file()
         check("new\t新" in replaced_phrases and
               "rq\t今天是{date}" not in replaced_phrases,
@@ -179,6 +197,31 @@ def main():
               "stdout is a backup")
         ok(run(config, env, "--import", "-", "--replace", stdin=exported.stdout),
            "import stdin")
+
+        # Full ten-bit fuzzy masks import; 1024 is out of range and rejected.
+        upper = out / "upper.json"
+        upper.write_text(json.dumps({
+            "format": "qingwu-backup",
+            "format_version": 1,
+            "config": {"fuzzy": 1023},
+            "phrases": [],
+            "user_dict": [],
+        }), encoding="utf-8")
+        ok(run(config, env, "--import", str(upper)), "import fuzzy 1023")
+        check(config_file()["fuzzy"] == 1023,
+              "import accepts full ten-bit fuzzy mask")
+        bad_fuzzy = out / "bad-fuzzy.json"
+        bad_fuzzy.write_text(json.dumps({
+            "format": "qingwu-backup",
+            "format_version": 1,
+            "config": {"fuzzy": 1024},
+            "phrases": [],
+            "user_dict": [],
+        }), encoding="utf-8")
+        bad = run(config, env, "--import", str(bad_fuzzy))
+        check(bad.returncode != 0, "import rejects fuzzy above 1023")
+        check(config_file()["fuzzy"] == 1023,
+              "invalid import leaves fuzzy unchanged")
 
         # Invalid input must fail without touching the profile.
         bad = run(config, env, "--import", "-", stdin='{"format":"nope"}')

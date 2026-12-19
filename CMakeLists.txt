@@ -291,6 +291,24 @@ if(BUILD_TESTING)
                 --keys zongguo --expect "中国")
     set_tests_properties(fuzzy_z_zh PROPERTIES ENVIRONMENT
         "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/fuzzy")
+    # Extended fuzzy groups: f/h (128), ian/iang (256), uan/uang (512).
+    file(MAKE_DIRECTORY "${QINGWU_TEST_CONFIG}/fuzzy-ext/qingwu")
+    file(WRITE "${QINGWU_TEST_CONFIG}/fuzzy-ext/qingwu/config.json"
+         "{\"fuzzy\": 896}\n")
+    add_test(NAME fuzzy_f_h
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys heng --expect "风")
+    add_test(NAME fuzzy_ian_iang
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys qian --expect "强")
+    add_test(NAME fuzzy_uan_uang
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user"
+                --keys guan --expect "光")
+    set_tests_properties(fuzzy_f_h fuzzy_ian_iang fuzzy_uan_uang PROPERTIES
+        ENVIRONMENT "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/fuzzy-ext")
     # Quick mode: v1 lists symbols, the digit after v1 selects one.
     add_test(NAME quick_symbols
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"

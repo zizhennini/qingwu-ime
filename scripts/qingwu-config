@@ -49,6 +49,7 @@ DEFAULTS = {
 FUZZY_BITS = {
     "z_zh": 1, "c_ch": 2, "s_sh": 4, "n_l": 8,
     "an_ang": 16, "en_eng": 32, "in_ing": 64,
+    "f_h": 128, "ian_iang": 256, "uan_uang": 512,
 }
 SHUANGPIN = {"", "xiaohe", "ziranma", "microsoft", "sogou", "abc"}
 LAYOUTS = ("vertical", "horizontal")
@@ -233,7 +234,7 @@ def stage_user_ops(ops, reset=False):
 
 HELP = """可选配置项：
   page_size            候选个数 1..10（默认 9）
-  fuzzy                模糊音位掩码，或用位名相加：%s
+  fuzzy                模糊音位掩码 0..1023，或用位名相加：%s
   shuangpin            双拼方案：%s（空=全拼）
   layout               候选窗布局：%s（默认竖排）
   chinese_punctuation  中文标点 0/1
@@ -355,7 +356,10 @@ def coerce(key, value):
     if key == "fuzzy":
         if value in FUZZY_BITS:
             return FUZZY_BITS[value]
-        return int(value, 0)
+        number = int(value, 0)
+        if not 0 <= number <= 1023:
+            raise SystemExit("fuzzy 必须在 0..1023 之间")
+        return number
     if key == "shuangpin":
         if value not in SHUANGPIN:
             raise SystemExit("未知双拼方案: %s" % value)
@@ -389,10 +393,10 @@ def coerce_json(key, value):
         return number
     if key == "fuzzy":
         if isinstance(value, bool):
-            raise ValueError("fuzzy 必须是 0..127 的整数")
+            raise ValueError("fuzzy 必须是 0..1023 的整数")
         number = int(value)
-        if not 0 <= number <= 127:
-            raise ValueError("fuzzy 必须在 0..127 之间")
+        if not 0 <= number <= 1023:
+            raise ValueError("fuzzy 必须在 0..1023 之间")
         return number
     if key == "shuangpin":
         if not isinstance(value, str) or value not in SHUANGPIN:

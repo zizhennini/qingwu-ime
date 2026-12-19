@@ -13,7 +13,7 @@
 > 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
-- ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 7 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases / `v` quick symbols and dates
+- ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 10 fuzzy groups / 5 double-pinyin schemes / syllable-by-syllable sentences / partial selection / custom phrases / `v` quick symbols and dates
 - ✍️ **Paired punctuation and quick input**: brackets and quotes auto-close with the caret inside; the matching closing key skips ahead. In full pinyin, `v1`–`v9` pick symbol sets (including Greek letters, box drawing and emoji) and `vrq` / `vsj` / `vzt` insert date and time
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
@@ -30,7 +30,7 @@
 | --- | --- |
 | **Full pinyin / initials** | Complete pinyin and first-letter initials, with prefix completion while typing |
 | **Double pinyin** | Xiaohe, Ziranma, Microsoft, Sogou and ABC schemes, switchable at any time |
-| **Fuzzy pinyin** | 7 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `an/ang`, `en/eng`, `in/ing`; every syllable combination is generated and initials/finals stay in their own positions |
+| **Fuzzy pinyin** | 10 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `f/h`, `an/ang`, `en/eng`, `in/ing`, `ian/iang`, `uan/uang`; each complete syllable splits into initial and final before matching whole finals (so `an/ang` never rewrites `jiang` or `guang`), all syllable combinations are generated, and an unfinished trailing syllable only applies initial rules |
 | **Sentence composition** | Type a whole sentence's pinyin at once and get sentence candidates from the language model; select one syllable to keep typing |
 | **Custom phrases** | Emit long text from a code, with `{date}` / `{time}` / `{weekday}` templates expanded on commit; manage from the tray or `qingwu-config` |
 | **Quick symbols / dates** | In full-pinyin mode a leading `v` opens built-ins: `v1`–`v9` list symbol categories (Chinese punctuation, brackets, math, arrows/shapes, circled numbers/units, common marks, Greek letters, box drawing/blocks, emoji); `vrq` date, `vsj` time, `vrqsj` date-time, `vxq` weekday, `vzt` yesterday, `vjt` today, `vmt` tomorrow, `vht` day after tomorrow, `vqt` day before yesterday and more. Only built-in quick prefixes trigger it, so other `v`-starting codes still work as custom phrases. Selections are not learned into the user dictionary; disabled in double-pinyin schemes |
@@ -202,7 +202,7 @@ The Windows TSF/IMM frontend, named pipes + IOCP, Direct2D candidate window, Win
 ```bash
 qingwu-config --show
 qingwu-config --set page_size 9
-qingwu-config --set fuzzy 5             # bitmask: z_zh=1 c_ch=2 s_sh=4 ...
+qingwu-config --set fuzzy 5             # bitmask 0–1023: z_zh=1 c_ch=2 s_sh=4 ... f_h=128 ian_iang=256 uan_uang=512
 qingwu-config --set shuangpin xiaohe    # empty string = full pinyin
 qingwu-config --set layout horizontal   # horizontal candidates (default vertical)
 qingwu-config --set theme_follow_system 1
@@ -219,7 +219,7 @@ qingwu-config --list-phrases
 | --- | --- | --- | --- |
 | `page_size` | 1–10 | `9` | Candidates per page |
 | `layout` | `vertical` / `horizontal` | `vertical` | Candidate window orientation |
-| `fuzzy` | bitmask 0–127 | `0` | Any combination of the 7 fuzzy groups |
+| `fuzzy` | bitmask 0–1023 | `0` | Any combination of the 10 fuzzy groups |
 | `shuangpin` | empty / `xiaohe` / `ziranma` / `microsoft` / `sogou` / `abc` | empty | Empty string means full pinyin |
 | `chinese_punctuation` | 0 / 1 | `1` | Chinese punctuation |
 | `full_shape` | 0 / 1 | `0` | Full-width characters |
@@ -287,7 +287,7 @@ Input method     ▸  Qingwu / Qingjian / Sogou
 Candidates/page  ▸  1..10 radio
 Layout           ▸  vertical / horizontal radio
 Double pinyin    ▸  full pinyin / Xiaohe / Ziranma / Microsoft / Sogou / ABC
-Fuzzy pinyin     ▸  7 checkboxes
+Fuzzy pinyin     ▸  10 checkboxes
 Chinese punctuation ✓  Full shape ✓  Initials ✓  Sentence ✓  Phrases ✓  Default English ✓
 Edit custom phrases…
 Backup & restore ▸  Export… / Import…
@@ -364,10 +364,10 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 
 | Test | Coverage |
 | --- | --- |
-| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (`v1`–`v9` categories, emoji paging, relative dates, `v`-prefixed custom phrase fallback), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and all-syllable fuzzy combinations, Chinese/English switching |
-| `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and `z/zh` fuzzy pinyin |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (`v1`–`v9` categories, emoji paging, relative dates, `v`-prefixed custom phrase fallback), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and 10 fuzzy groups (initial/final split, whole-final matching, initial-only tails, 24-variant cap), Chinese/English switching |
+| `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and end-to-end `z/zh`, `f/h`, `ian/iang` and `uan/uang` fuzzy pinyin |
 | `quick_symbols` / `paired_punctuation` | `v1` symbol category and digit selection; `(` / `)` paired commit and matching-key skip |
-| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system and paired-punctuation keys |
+| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including the follow-system, paired-punctuation and ten-bit fuzzy mask keys |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`, incremental `#remove` directives and `#replace` snapshots, ordered replay after removal plus merge import, pending semantics and empty-dictionary messages |
 | `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |

@@ -370,6 +370,16 @@ static void run_tests_part2(Instance* instance, const ICUUID& uuid,
 
         {
             std::ofstream out(config_file, std::ios::trunc);
+            out << "{\"fuzzy\": 896}";
+        }
+        addon->reloadConfig();
+        // f/h + ian/iang + uan/uang: qian resolves to 强 (candidate 2).
+        frontend->call<ITestFrontend::pushCommitExpectation>("强");
+        type(instance, uuid, {"q", "i", "a", "n", "2"});
+        CHECK(ic->inputPanel().clientPreedit().toString().empty());
+
+        {
+            std::ofstream out(config_file, std::ios::trunc);
             out << "{}";
         }
         addon->reloadConfig();
