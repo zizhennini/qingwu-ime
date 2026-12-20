@@ -314,6 +314,41 @@ bool count_han_codepoints(const std::string& text, std::size_t* count) {
     return total > 0;
 }
 
+bool is_multi_han_word(const std::string& text) {
+    std::size_t count = 0;
+    return count_han_codepoints(text, &count) && count > 1;
+}
+
+// Zero-frequency supplement entries are useful for exact lookup and for the
+// whole-code sentence fallback, but a long tail of same-code variants can
+// crowd real words off the first page (nishishui lists 你是水 / 你是谁了 / ...).
+// Once a code has a positive-frequency entry, keep only a small number of
+// zero-frequency multi-character variants; codes with no positive entry (for
+// example zuonvrennan -> 做女人难) are left untouched so rare exact words
+// remain selectable.
+std::vector<DictCandidate> limit_zero_frequency_variants(
+    const std::vector<DictCandidate>& source, std::size_t max_zero_multi) {
+    bool has_positive = false;
+    for (const auto& hit : source) {
+        if (hit.freq > 0) {
+            has_positive = true;
+            break;
+        }
+    }
+    if (!has_positive) return source;
+    std::vector<DictCandidate> filtered;
+    filtered.reserve(source.size());
+    std::size_t zero_multi = 0;
+    for (const auto& hit : source) {
+        if (hit.freq <= 0 && is_multi_han_word(hit.text)) {
+            if (zero_multi >= max_zero_multi) continue;
+            ++zero_multi;
+        }
+        filtered.push_back(hit);
+    }
+    return filtered;
+}
+
 constexpr double kSentenceLengthBonus = 9.5;
 // A positive-frequency dictionary entry matching the complete input is an
 // exact phrase candidate: give it a small tie-break over a segmentation that
@@ -325,7 +360,8 @@ constexpr double kSentenceWholeCodeBonus = 1.0;
 constexpr double kSentenceFinalParticleBonus = 0.8;
 constexpr std::size_t kSentenceBeamWidth = 8;
 constexpr std::size_t kSentenceWordOptions = 4;
-constexpr std::size_t kSentenceExactScan = 16;
+constexpr std::size_t kSentenceExactScan = 64;
+constexpr std::size_t kSentenceHypotheses = 8;
 
 struct SentenceHypothesis {
     double score = 0.0;
@@ -353,12 +389,56 @@ bool is_sentence_final_particle(const std::string& text) {
 // compete freely; zero-frequency supplement entries stay available for exact
 // lookup but are only admitted as a whole-code fallback, so they cannot win
 // sentence composition by length alone.
+// Explicit apostrophes ("xi'an") pin syllable boundaries inside the stripped
+// lookup key. Without this, "xian" has canonical count 1 and rejects the
+// two-character word 西安 purely on a character/syllable mismatch, so
+// "woxiangquxi'anlvyou" could only offer 曲线 / 区县 / 先.
+std::vector<int> syllable_counts_with_separators(
+    const PinyinTable& pinyin, const std::string& input,
+    const std::string& raw_input) {
+    std::vector<std::size_t> boundaries;
+    std::size_t keys = 0;
+    for (char c : raw_input) {
+        if (c == '\'') {
+            if (keys > 0 &&
+                (boundaries.empty() || boundaries.back() != keys)) {
+                boundaries.push_back(keys);
+            }
+        } else {
+            ++keys;
+        }
+    }
+    if (keys != input.size()) return {};
+    if (boundaries.empty() || boundaries.back() != keys) {
+        boundaries.push_back(keys);
+    }
+    std::vector<int> dist(input.size() + 1, -1);
+    dist[0] = 0;
+    std::size_t start = 0;
+    for (std::size_t end : boundaries) {
+        if (end <= start) continue;
+        const auto local =
+            pinyin.min_syllable_counts(input.substr(start, end - start));
+        if (local.size() != end - start + 1 || local.back() < 0) return {};
+        for (std::size_t k = 1; k < local.size(); ++k) {
+            if (local[k] >= 0) {
+                dist[start + k] = dist[start] + local[k];
+            }
+        }
+        start = end;
+    }
+    if (dist[input.size()] < 0) return {};
+    return dist;
+}
+
 std::vector<SentenceHypothesis> compose_sentences(
     const PinyinTable& pinyin, const Dictionary& dict, const std::string& input,
-    std::size_t limit) {
+    std::size_t limit, const std::vector<int>* explicit_dist = nullptr) {
     std::vector<SentenceHypothesis> result;
     if (input.empty() || limit == 0) return result;
-    const std::vector<int> dist = pinyin.min_syllable_counts(input);
+    std::vector<int> fallback_dist;
+    if (!explicit_dist) fallback_dist = pinyin.min_syllable_counts(input);
+    const std::vector<int>& dist = explicit_dist ? *explicit_dist : fallback_dist;
     const std::size_t n = input.size();
     if (dist.size() != n + 1 || dist[n] < 3) return result;
 
@@ -806,8 +886,18 @@ void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
         // full-prefix phrase such as 嗯哼哼).  The 1e9 gap below exact words
         // still keeps learned boosts inside their own tier.
         const int tier = kind == 3 ? 2 : kind;
-        c.score = static_cast<std::int64_t>(10 - tier) * 1000000000LL +
-                  item.freq + boost;
+        // Positive-frequency exact words and prefix completions are stronger
+        // evidence than a synthesized sentence (beijingdaxu -> 北京大学 beats
+        // 北京大许 + 北京大学 is a real prefix word). Zero-frequency
+        // supplement entries stay below sentences so they cannot outrank a
+        // natural segmentation (我是水 must not beat 我是谁) while remaining
+        // above the single-character fallback tier.
+        std::int64_t base =
+            static_cast<std::int64_t>(10 - tier) * 1000000000LL;
+        if (item.freq <= 0 && (kind == 1 || kind == 2)) {
+            base = 7300000000LL;
+        }
+        c.score = base + item.freq + boost;
         candidates_.push_back(std::move(c));
     }
 }
@@ -1053,9 +1143,19 @@ void Engine::refresh_candidates() {
             c.score = score;
             sentence.push_back(std::move(c));
         };
+        std::vector<int> explicit_dist;
+        if (!shuangpin_.valid() &&
+            raw_input_.find('\'') != std::string::npos) {
+            explicit_dist = syllable_counts_with_separators(
+                pinyin_, input_, raw_input_);
+        }
         for (const auto& variant : variants) {
-            const auto hypotheses =
-                compose_sentences(pinyin_, dict_, variant, 4);
+            const std::vector<int>* dist_override =
+                (variant == input_ && !explicit_dist.empty())
+                    ? &explicit_dist
+                    : nullptr;
+            const auto hypotheses = compose_sentences(
+                pinyin_, dict_, variant, kSentenceHypotheses, dist_override);
             // When the spelling is itself a dictionary word (nihao, shurufa)
             // only the top hypothesis belongs in the sentence tier; the exact
             // tier already lists every homophone, and extra DP alternatives
@@ -1066,15 +1166,17 @@ void Engine::refresh_candidates() {
                 !dict_.exact(variant, 1).empty();
             const std::size_t keep = whole_word ? 1 : hypotheses.size();
             for (std::size_t i = 0; i < hypotheses.size() && i < keep; ++i) {
-                // Keep every sentence hypothesis above exact words, while
-                // preserving the DP ranking within the sentence tier.
+                // A real positive-frequency word or prefix completion
+                // (tier 9e9 / 8e9) outranks a synthesized sentence, while
+                // sentences stay above zero-frequency supplements (7.3e9),
+                // the per-syllable fallback (7.4e9) and single characters.
                 add_sentence(hypotheses[i].text,
-                             10LL * 1000000000LL -
+                             7500000000LL -
                                  static_cast<std::int64_t>(i));
             }
         }
         for (const auto& variant : variants) {
-            add_sentence(compose_syllables(variant), 7500000000LL);
+            add_sentence(compose_syllables(variant), 7400000000LL);
         }
         for (auto& c : sentence) {
             if (candidates_.size() >= kMaxCandidates) break;
@@ -1122,12 +1224,16 @@ void Engine::refresh_candidates() {
     //    prefix completions for an unfinished spelling.
     for (const auto& variant : variants) {
         if (candidates_.size() < kMaxCandidates) {
-            add_candidates(dict_.exact(variant, 20), 1, input_.size(),
-                           raw_input_.size(), kMaxCandidates);
+            const auto exact = limit_zero_frequency_variants(
+                dict_.exact(variant, 20), 2);
+            add_candidates(exact, 1, input_.size(), raw_input_.size(),
+                           kMaxCandidates);
         }
         if (candidates_.size() < kMaxCandidates) {
-            add_candidates(dict_.prefix(variant, kPrefixCandidates), 2,
-                           input_.size(), raw_input_.size(), kMaxCandidates);
+            const auto prefix = limit_zero_frequency_variants(
+                dict_.prefix(variant, kPrefixCandidates), 0);
+            add_candidates(prefix, 2, input_.size(), raw_input_.size(),
+                           kMaxCandidates);
         }
         // Abbreviation matches share the prefix-completion tier and are
         // arbitrated by frequency: "sh" still leads with 是 while "nh" lets
@@ -1136,8 +1242,10 @@ void Engine::refresh_candidates() {
         // build_dictionary.py.
         if (config_.enable_initials && initials_.is_open() &&
             candidates_.size() < kMaxCandidates) {
-            add_candidates(initials_.exact(variant, 12), 3, input_.size(),
-                           raw_input_.size(), kMaxCandidates);
+            const auto initials = limit_zero_frequency_variants(
+                initials_.exact(variant, 12), 0);
+            add_candidates(initials, 3, input_.size(), raw_input_.size(),
+                           kMaxCandidates);
         }
     }
 

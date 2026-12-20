@@ -181,6 +181,12 @@ target_link_libraries(qingwu-eval PRIVATE qingwu-core)
 target_compile_options(qingwu-eval PRIVATE -Wall -Wextra -Wno-unused-parameter)
 add_dependencies(qingwu-eval qingwu-dictionaries)
 
+# Lightweight engine startup / key latency / RSS baseline probe.
+add_executable(qingwu-bench tools/bench.cpp)
+target_link_libraries(qingwu-bench PRIVATE qingwu-core)
+target_compile_options(qingwu-bench PRIVATE -Wall -Wextra -Wno-unused-parameter)
+add_dependencies(qingwu-bench qingwu-dictionaries)
+
 # Engine-level regression tests (shuangpin, partial selection, reload, quotes).
 add_executable(qingwu-engine-test tools/engine_test.cpp)
 target_link_libraries(qingwu-engine-test PRIVATE qingwu-core)
@@ -282,12 +288,19 @@ if(BUILD_TESTING)
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys nihao --expect "你好")
     # Reproducible lexicon / sentence ranking evaluation. Every expected target
-    # must stay in the first page (top 9), and overall top-1 accuracy is guarded
-    # by a floor so ranking regressions fail the build.
+    # must stay in the first page (top 9), per-case ranks may not get worse than
+    # the checked-in baseline, and overall/sentence top-1 floors fail the build
+    # on regression. The JSON report is written next to the test binaries.
     add_test(NAME lexicon_eval
         COMMAND qingwu-eval --data "${QINGWU_GENERATED_DATA}"
                 --corpus "${CMAKE_SOURCE_DIR}/tests/eval_cases.tsv"
-                --require-top 9 --min-top1 0.90)
+                --baseline "${CMAKE_SOURCE_DIR}/tests/eval_baseline.tsv"
+                --require-top 9 --min-top1 0.95
+                --min-top1-category sentence=0.93
+                --json "${CMAKE_BINARY_DIR}/eval_report.json")
+    add_test(NAME bench_smoke
+        COMMAND qingwu-bench --data "${QINGWU_GENERATED_DATA}"
+                --iterations 1)
     add_test(NAME dictionary_sentence
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"

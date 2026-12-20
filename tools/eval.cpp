@@ -8,7 +8,8 @@
 // and drives the real Engine with the default configuration in an isolated
 // temporary profile, so results do not depend on the developer's installed
 // user dictionary or config. Reports per-category top-1/top-3/top-9 and MRR,
-// plus a frequency audit of the generated main dictionary.
+// plus a frequency audit of the generated main dictionary and a page-one
+// candidate audit. Supports saving/comparing TSV baselines and JSON reports.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -220,15 +221,135 @@ void print_row(const std::string& label, const Metrics& m) {
               << "  " << mrr << "  " << (m.cases - m.top9) << "\n";
 }
 
+std::string case_key(const std::string& category, const std::string& input,
+                     const std::string& expected) {
+    return category + "\t" + input + "\t" + expected;
+}
+
+bool load_baseline(const std::string& path,
+                   std::unordered_map<std::string, std::size_t>* ranks,
+                   std::string* error) {
+    std::ifstream in(path);
+    if (!in) {
+        *error = "cannot open baseline: " + path;
+        return false;
+    }
+    std::string line;
+    std::size_t lineno = 0;
+    while (std::getline(in, line)) {
+        ++lineno;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (trim(line).empty() || trim(line).front() == '#') continue;
+        std::vector<std::string> columns;
+        std::string column;
+        std::istringstream row(line);
+        while (std::getline(row, column, '\t')) columns.push_back(column);
+        if (columns.size() < 4) {
+            *error = path + ":" + std::to_string(lineno) +
+                     ": baseline row needs category, input, expected, rank";
+            return false;
+        }
+        const std::string key =
+            case_key(trim(columns[0]), trim(columns[1]), trim(columns[2]));
+        ranks->emplace(key, static_cast<std::size_t>(
+                                std::strtoul(trim(columns[3]).c_str(),
+                                             nullptr, 10)));
+    }
+    if (ranks->empty()) {
+        *error = "baseline is empty: " + path;
+        return false;
+    }
+    return true;
+}
+
+bool write_baseline(const std::string& path,
+                    const std::vector<CaseOutcome>& outcomes,
+                    std::string* error) {
+    std::ofstream out(path);
+    if (!out) {
+        *error = "cannot write baseline: " + path;
+        return false;
+    }
+    out << "# category\tinput\texpected\trank\twinner\n";
+    for (const auto& outcome : outcomes) {
+        const auto& item = *outcome.item;
+        const std::string winner =
+            outcome.page.empty() ? std::string{} : outcome.page.front().text;
+        out << item.category << '\t' << item.input << '\t' << item.expected
+            << '\t' << outcome.rank << '\t' << winner << '\n';
+    }
+    if (!out) {
+        *error = "failed while writing baseline: " + path;
+        return false;
+    }
+    return true;
+}
+
+std::string json_escape(const std::string& text) {
+    std::string out;
+    out.reserve(text.size() + 8);
+    for (unsigned char c : text) {
+        switch (c) {
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\b':
+                out += "\\b";
+                break;
+            case '\f':
+                out += "\\f";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            default:
+                if (c < 0x20) {
+                    char buffer[8];
+                    std::snprintf(buffer, sizeof(buffer), "\\u%04x", c);
+                    out += buffer;
+                } else {
+                    out += static_cast<char>(c);
+                }
+        }
+    }
+    return out;
+}
+
+void write_metrics_json(std::ostream& out, const Metrics& m) {
+    const double t1 = m.cases ? static_cast<double>(m.top1) / m.cases : 0.0;
+    const double t3 = m.cases ? static_cast<double>(m.top3) / m.cases : 0.0;
+    const double t9 = m.cases ? static_cast<double>(m.top9) / m.cases : 0.0;
+    const double mrr = m.cases ? m.mrr / m.cases : 0.0;
+    out << std::fixed << std::setprecision(6)
+        << "{\"cases\":" << m.cases << ",\"top1\":" << m.top1
+        << ",\"top3\":" << m.top3 << ",\"top9\":" << m.top9
+        << ",\"miss_top9\":" << (m.cases - m.top9)
+        << ",\"top1_ratio\":" << t1 << ",\"top3_ratio\":" << t3
+        << ",\"top9_ratio\":" << t9 << ",\"mrr\":" << mrr << "}";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     std::string data_dir;
     std::string corpus_path;
     std::string user_dir;
+    std::string baseline_path;
+    std::string write_baseline_path;
+    std::string json_path;
     std::size_t require_top = 0;
     double min_top1 = 0.0;
     bool verbose = false;
+    std::vector<std::pair<std::string, double>> min_category_top1;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -241,25 +362,54 @@ int main(int argc, char** argv) {
             corpus_path = next();
         } else if (arg == "--user") {
             user_dir = next();
+        } else if (arg == "--baseline") {
+            baseline_path = next();
+        } else if (arg == "--write-baseline") {
+            write_baseline_path = next();
+        } else if (arg == "--json") {
+            json_path = next();
         } else if (arg == "--require-top") {
             require_top = static_cast<std::size_t>(
                 std::strtoul(next().c_str(), nullptr, 10));
         } else if (arg == "--min-top1") {
             min_top1 = std::strtod(next().c_str(), nullptr);
+        } else if (arg == "--min-top1-category") {
+            const std::string spec = next();
+            const std::size_t eq = spec.rfind('=');
+            if (eq == std::string::npos || eq == 0 || eq + 1 >= spec.size()) {
+                std::cerr << "--min-top1-category expects CATEGORY=RATIO\n";
+                return 2;
+            }
+            const std::string category = spec.substr(0, eq);
+            const double ratio = std::strtod(spec.c_str() + eq + 1, nullptr);
+            if (ratio < 0.0 || ratio > 1.0) {
+                std::cerr << "--min-top1-category ratio must be 0..1\n";
+                return 2;
+            }
+            min_category_top1.emplace_back(category, ratio);
         } else if (arg == "--verbose") {
             verbose = true;
         } else if (arg == "--help" || arg == "-h") {
             std::cout
                 << "usage: qingwu-eval --data DIR --corpus FILE "
-                   "[--require-top N] [--min-top1 RATIO] [--verbose]\n"
+                   "[--require-top N] [--min-top1 RATIO] "
+                   "[--min-top1-category CATEGORY=RATIO]... "
+                   "[--baseline FILE] [--write-baseline FILE] "
+                   "[--json FILE] [--verbose]\n"
                    "  TSV columns: category<TAB>input<TAB>expected[<TAB>note]\n"
                    "  Runs the engine in a temporary profile (default config, "
-                   "empty user dictionary).\n";
+                   "empty user dictionary).\n"
+                   "  --baseline fails on any case whose rank gets worse; "
+                   "--write-baseline saves the current ranks.\n";
             return 0;
         } else {
             std::cerr << "unknown argument: " << arg << "\n";
             return 2;
         }
+    }
+    if (min_top1 < 0.0 || min_top1 > 1.0) {
+        std::cerr << "--min-top1 must be 0..1\n";
+        return 2;
     }
     if (data_dir.empty() || corpus_path.empty()) {
         std::cerr << "--data and --corpus are required\n";
@@ -275,6 +425,14 @@ int main(int argc, char** argv) {
     if (cases.empty()) {
         std::cerr << "corpus is empty: " << corpus_path << "\n";
         return 2;
+    }
+    std::unordered_map<std::string, std::size_t> baseline;
+    if (!baseline_path.empty()) {
+        std::string baseline_error;
+        if (!load_baseline(baseline_path, &baseline, &baseline_error)) {
+            std::cerr << baseline_error << "\n";
+            return 2;
+        }
     }
 
     // Isolate configuration and user learning data even when the developer has
@@ -418,6 +576,47 @@ int main(int argc, char** argv) {
         if (case_has_zero_multi) ++audit.zero_multi_cases;
     }
 
+    std::size_t baseline_regressions = 0;
+    if (!baseline_path.empty()) {
+        for (const auto& outcome : outcomes) {
+            const auto& item = *outcome.item;
+            const std::string key =
+                case_key(item.category, item.input, item.expected);
+            const auto found = baseline.find(key);
+            if (found == baseline.end()) {
+                ++baseline_regressions;
+                std::cerr << "baseline miss: line " << item.line << " ["
+                          << item.category << "] " << item.input << " -> "
+                          << item.expected << " is not in baseline\n";
+                continue;
+            }
+            const std::size_t old_rank = found->second;
+            const std::size_t new_rank = outcome.rank;
+            const bool worse =
+                (old_rank > 0 && (new_rank == 0 || new_rank > old_rank));
+            if (worse) {
+                ++baseline_regressions;
+                const std::string winner =
+                    outcome.page.empty() ? std::string{}
+                                         : outcome.page.front().text;
+                std::cerr << "rank regression: line " << item.line << " ["
+                          << item.category << "] " << item.input << " -> "
+                          << item.expected << " rank " << old_rank << " -> "
+                          << new_rank << " (top1=\"" << winner << "\")\n";
+            }
+        }
+    }
+
+    if (!write_baseline_path.empty()) {
+        std::string baseline_error;
+        if (!write_baseline(write_baseline_path, outcomes, &baseline_error)) {
+            std::cerr << baseline_error << "\n";
+            std::filesystem::remove_all(temp_root);
+            return 2;
+        }
+        std::cout << "baseline written: " << write_baseline_path << "\n";
+    }
+
     std::cout << "\ncategory    cases   top1   top3   top9   mrr    miss@9\n";
     static const char* const kOrder[] = {"word",     "sentence", "initials",
                                          "prefix",   "conflict", "lowfreq"};
@@ -462,14 +661,117 @@ int main(int argc, char** argv) {
 
     const double top1_ratio =
         total.cases ? static_cast<double>(total.top1) / total.cases : 0.0;
-    std::filesystem::remove_all(temp_root);
-
     int status = 0;
     if (require_top > 0 && required_misses > 0) status = 1;
+    if (baseline_regressions > 0) {
+        std::cerr << baseline_regressions << " baseline regression(s) / "
+                  << "missing case(s)\n";
+        status = 1;
+    }
     if (min_top1 > 0.0 && top1_ratio + 1e-12 < min_top1) {
         std::cerr << "top1 ratio " << std::fixed << std::setprecision(4)
                   << top1_ratio << " is below required " << min_top1 << "\n";
         status = 1;
     }
+    for (const auto& requirement : min_category_top1) {
+        const std::string& category = requirement.first;
+        const double required = requirement.second;
+        const Metrics* metrics = nullptr;
+        if (category == "TOTAL") {
+            metrics = &total;
+        } else {
+            const auto found = by_category.find(category);
+            if (found != by_category.end()) metrics = &found->second;
+        }
+        if (!metrics || metrics->cases == 0) {
+            std::cerr << "unknown category for --min-top1-category: "
+                      << category << "\n";
+            status = 1;
+            continue;
+        }
+        const double actual =
+            static_cast<double>(metrics->top1) / metrics->cases;
+        if (actual + 1e-12 < required) {
+            std::cerr << "category " << category << " top1 ratio "
+                      << std::fixed << std::setprecision(4) << actual
+                      << " is below required " << required << "\n";
+            status = 1;
+        }
+    }
+
+    if (!json_path.empty()) {
+        std::ofstream json(json_path);
+        if (!json) {
+            std::cerr << "cannot write JSON report: " << json_path << "\n";
+            status = 1;
+        } else {
+            json << "{\n  \"summary\": ";
+            write_metrics_json(json, total);
+            json << ",\n  \"categories\": {\n";
+            std::vector<std::string> names;
+            static const char* const kOrder[] = {
+                "word", "sentence", "initials", "prefix", "conflict", "lowfreq"};
+            for (const char* name : kOrder) {
+                if (by_category.count(name)) names.push_back(name);
+            }
+            for (const auto& entry : by_category) {
+                if (std::find(names.begin(), names.end(), entry.first) ==
+                    names.end()) {
+                    names.push_back(entry.first);
+                }
+            }
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                json << "    \"" << json_escape(names[i]) << "\": ";
+                write_metrics_json(json, by_category.at(names[i]));
+                if (i + 1 != names.size()) json << ",";
+                json << "\n";
+            }
+            json << "  },\n  \"dictionary\": {\n"
+                 << "    \"entries\": " << stats.entries
+                 << ",\n    \"zero_freq\": " << stats.zero
+                 << ",\n    \"zero_freq_multi\": " << stats.zero_multi
+                 << ",\n    \"low_freq_1_999\": " << stats.low
+                 << ",\n    \"low_freq_multi\": " << stats.low_multi
+                 << ",\n    \"freq_ge_1000\": " << stats.positive
+                 << "\n  },\n  \"candidate_audit\": {\n"
+                 << "    \"top9_slots\": " << audit.slots
+                 << ",\n    \"freq_ge_1000\": " << audit.positive
+                 << ",\n    \"low_freq_1_999\": " << audit.low
+                 << ",\n    \"zero_freq\": " << audit.zero
+                 << ",\n    \"composed\": " << audit.composed
+                 << ",\n    \"zero_freq_multi_slots\": "
+                 << audit.zero_multi_slots
+                 << ",\n    \"zero_freq_multi_cases\": "
+                 << audit.zero_multi_cases
+                 << ",\n    \"top1_zero_freq_multi_cases\": "
+                 << audit.top1_zero_multi_cases
+                 << ",\n    \"top1_zero_freq_multi_slots\": "
+                 << audit.top1_zero_multi
+                 << ",\n    \"top1_low_multi\": " << audit.top1_low_multi
+                 << "\n  },\n  \"results\": [\n";
+            for (std::size_t i = 0; i < outcomes.size(); ++i) {
+                const auto& outcome = outcomes[i];
+                const auto& item = *outcome.item;
+                const std::string winner =
+                    outcome.page.empty() ? std::string{}
+                                         : outcome.page.front().text;
+                json << "    {\"category\":\""
+                     << json_escape(item.category) << "\",\"input\":\""
+                     << json_escape(item.input) << "\",\"expected\":\""
+                     << json_escape(item.expected) << "\",\"rank\":"
+                     << outcome.rank << ",\"winner\":\""
+                     << json_escape(winner) << "\"}";
+                if (i + 1 != outcomes.size()) json << ",";
+                json << "\n";
+            }
+            json << "  ]\n}\n";
+            if (!json) {
+                std::cerr << "failed while writing JSON report: " << json_path
+                          << "\n";
+                status = 1;
+            }
+        }
+    }
+    std::filesystem::remove_all(temp_root);
     return status;
 }

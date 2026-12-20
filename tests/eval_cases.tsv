@@ -1,7 +1,10 @@
-# 青梧输入法 P4 可复现评测集（UTF-8，无 BOM）
+# 青梧输入法可复现评测集（UTF-8，无 BOM）
 # 格式：category<TAB>input<TAB>expected[<TAB>note]
 # 输入为全拼键序列（可含 ' 分隔符），默认配置、空用户词库；每行 expected 必须
 # 解释为自然、明确的目标结果，不用临时生成的不自然句子凑数。
+# 原 P4 的 105 条用例保持不变，P5 扩展到 415 条（日常词、自然整句、简拼、
+# 前缀补全、冲突、零频/低频保留）；note 记录当前词频模型已知限制与预期名次，
+# 后续上下文模型或排序改动可用 tests/eval_baseline.tsv 做逐条回归对比。
 #
 # 分类：
 #   word     全拼完整词
@@ -14,7 +17,6 @@
 # 评分口径：expected 在所有候选中的名次；top1/top3/top9 为命中率，MRR 为
 # 1/rank 的平均值。工具默认隔离配置，不受本机 ~/.config/qingwu 影响。
 
-# ---- word：完整全拼词 ----
 word	nihao	你好
 word	zhongguo	中国
 word	shijie	世界
@@ -40,8 +42,6 @@ word	qingwu	青梧
 word	qingwushurufa	青梧输入法
 word	dongxi	东西
 word	zhongguoren	中国人
-
-# ---- sentence：自然整句 ----
 sentence	jintiantianqi	今天天气
 sentence	jintiantianqizhenhao	今天天气真好
 sentence	mingtiantianqi	明天天气
@@ -84,8 +84,6 @@ sentence	womenyizhizainuli	我们一直在努力
 sentence	zhegedifanghenmei	这个地方很美
 sentence	zhegeshijiehenmei	这个世界很美
 sentence	shenghuobuzhiyanqiandegouqie	生活不止眼前的苟且	单字词频模型仍把 不知 排前，目标保持第 3
-
-# ---- initials：简拼缩写 ----
 initials	zg	中国
 initials	srf	输入法
 initials	zhrmghg	中华人民共和国
@@ -98,8 +96,6 @@ initials	xx	学校
 initials	wsm	为什么
 initials	qwsrf	青梧输入法
 initials	zgrm	中国人民
-
-# ---- prefix：全拼前缀补全 ----
 prefix	zhongguor	中国人
 prefix	qingwushur	青梧输入法
 prefix	shuru	输入
@@ -112,8 +108,6 @@ prefix	shoujih	手机号码
 prefix	jiejuef	解决方案
 prefix	wentij	问题解决
 prefix	zhongguorenm	中国人民
-
-# ---- conflict：简拼 / 全拼 / 同音 / 分词边界冲突 ----
 conflict	sh	是	全拼前缀 是 压过简拼候选
 conflict	nh	你好	简拼冲突：女孩 频次更高，你好 当前排第 8
 conflict	xian	先	单音节全拼领先，西安 需显式分隔符
@@ -124,9 +118,329 @@ conflict	fangan	方案	同码同音 方案 / 反感
 conflict	qingwu	青梧	品牌词压过同码常用词
 conflict	sj	时间	简拼多义词按词频排序
 conflict	zg	中国	简拼多义词按词频排序
-
-# ---- lowfreq：零频/低频词审计 ----
 lowfreq	mingtiandeshijie	明天的世界	零频 明天的事 不再以最长前缀劫持整句
 lowfreq	woshishui	我是谁	零频同码整词改由常用词切分取胜
 lowfreq	zuonvrennan	做女人难	零频完整词组仍保留并排首位
 lowfreq	mingtiandeshi	明天的事	零频完整词组仍可检索（当前第 2）
+
+# ---- P5 extended corpus: words ----
+word	pingguo	苹果
+word	xiangjiao	香蕉
+word	putao	葡萄
+word	xigua	西瓜
+word	caomei	草莓
+word	niunai	牛奶
+word	mianbao	面包
+word	mifan	米饭
+word	jidan	鸡蛋
+word	shucai	蔬菜
+word	shuiguo	水果
+word	yangguang	阳光
+word	yueliang	月亮
+word	xingxing	星星
+word	dahai	大海
+word	heliu	河流
+word	gaoshan	高山
+word	senlin	森林
+word	chengshi	城市
+word	xiangcun	乡村
+word	laoshi	老师
+word	xuesheng	学生
+word	tongxue	同学
+word	gongzuo	工作
+word	shenghuo	生活
+word	shijian	时间
+word	difang	地方
+word	banfa	办法
+word	bangzhu	帮助
+word	xiwang	希望
+word	mengxiang	梦想
+word	weilai	未来
+word	guoqu	过去
+word	xianzai	现在
+word	jintian	今天
+word	mingtian	明天
+word	zuotian	昨天
+word	zaoshang	早上
+word	wanshang	晚上
+word	diannao	电脑
+word	ruanjian	软件
+word	wenjian	文件
+word	xitong	系统
+word	jianpan	键盘
+word	pingmu	屏幕
+word	youxiang	邮箱
+word	rili	日历
+word	ditu	地图
+word	tianqi	天气
+word	kongqi	空气
+word	yifu	衣服
+word	xiezi	鞋子
+word	fangzi	房子
+word	zhuozi	桌子
+word	yizi	椅子
+word	chuanghu	窗户
+word	menkou	门口
+word	chezhan	车站
+word	jichang	机场
+word	huoche	火车
+word	feiji	飞机
+word	qiche	汽车
+word	zixingche	自行车
+word	yiyuan	医院
+word	yinhang	银行
+word	shangdian	商店
+word	chaoshi	超市
+word	canting	餐厅
+word	chufang	厨房
+
+# ---- P5 extended corpus: sentences ----
+sentence	jintianzaoshangwoqidehenzao	今天早上我起得很早
+sentence	waimianxiazhexiaoyu	外面下着小雨
+sentence	womenyiqiquchifanba	我们一起去吃饭吧
+sentence	nixianghedianshenme	你想喝点什么
+sentence	woxiangheyibeikafei	我想喝一杯咖啡	词频模型限制：喝/和 同音，当前首选 我想和一杯咖啡
+sentence	zhejiacantingdecaihenhaochi	这家餐厅的菜很好吃	词频模型限制：菜/才 同音，当前首选 这家餐厅的才很好吃
+sentence	zhoumoniyoushenmeanpai	周末你有什么安排
+sentence	wodasuanzaijiaxiuxi	我打算在家休息
+sentence	zuotianwoqukanledianying	昨天我去看了电影
+sentence	dianyingyuanlirenhenduo	电影院里人很多
+sentence	zhebenshufeichangyouyisi	这本书非常有意思
+sentence	woyijingkanwanle	我已经看完了
+sentence	ninengbangwoyigemangma	你能帮我一个忙吗
+sentence	dangrankeyi	当然可以
+sentence	xiexienigaosuwo	谢谢你告诉我
+sentence	buyongkeqi	不用客气
+sentence	womenmingtianjian	我们明天见
+sentence	lushangzhuyianquan	路上注意安全
+sentence	nidaojialema	你到家了吗
+sentence	ganggangdaojia	刚刚到家
+sentence	jintiangongzuohenmang	今天工作很忙
+sentence	woyoudianleile	我有点累了
+sentence	zaodianxiuxiba	早点休息吧
+sentence	wananhaomeng	晚安好梦
+sentence	zaoshanghao	早上好
+sentence	chifanlema	吃饭了吗
+sentence	haimeiyouchi	还没有吃
+sentence	yiqiqushitangba	一起去食堂吧
+sentence	jintiandetianqibucuo	今天的天气不错
+sentence	mingtiankenenghuixiayu	明天可能会下雨
+sentence	jidedaisan	记得带伞
+sentence	gongjiaochelaile	公交车来了
+sentence	womenkuaiyidian	我们快一点
+sentence	haiyoushifenzhong	还有十分钟
+sentence	buyaochidaole	不要迟到了
+sentence	shoujikuaimeidianle	手机快没电了
+sentence	nidaichongdianqilema	你带充电器了吗
+sentence	wofangzaibaolile	我放在包里了	词频模型限制：包里/暴力 同音，当前首选 我放在暴力了
+sentence	zhegedifangzhenpiaoliang	这个地方真漂亮
+sentence	womenpaizhangzhaopianba	我们拍张照片吧
+sentence	woxiangqugongyuansanbu	我想去公园散步
+sentence	gongyuanliyouhenduohua	公园里有很多花	词频模型限制：花/话 同音，当前首选 公园里有很多话
+sentence	chuntianlaile	春天来了
+sentence	tianqiyuelaiyuenuanhuo	天气越来越暖和
+sentence	wozuixihuanxiatian	我最喜欢夏天
+sentence	dongtiankeyiduixueren	冬天可以堆雪人
+sentence	qiutiandeshuyehenmei	秋天的树叶很美
+sentence	shijianguodezhenkuai	时间过得真快
+sentence	xindeyiniankaishile	新的一年开始了
+sentence	xiwangyiqieshunli	希望一切顺利
+sentence	wozhengzaixuexizhongwen	我正在学习中文
+sentence	xuexiyimenxindeyuyan	学习一门新的语言
+sentence	meitianlianxibangexiaoshi	每天练习半个小时	词频模型限制：练习/联系 同音，当前首选 每天联系半个小时
+sentence	jianchijiushishengli	坚持就是胜利
+sentence	zhegewentibutairongyi	这个问题不太容易
+sentence	womenxuyaogengduoshijian	我们需要更多时间
+sentence	dajiayiqixiangbanfa	大家一起想办法
+sentence	woxianshishikan	我先试试看
+sentence	zhegefangankexingma	这个方案可行吗
+sentence	wojuedekeyi	我觉得可以
+sentence	mingtianshangwukaihui	明天上午开会
+sentence	huiyigaidaoxiawule	会议改到下午了
+sentence	qingbawenjianfageiwo	请把文件发给我
+sentence	woyijingshoudaole	我已经收到了	词频模型限制：收到/受到 同音，当前首选 我已经受到了
+sentence	diannaoturansijile	电脑突然死机了
+sentence	jidebaocunwenjian	记得保存文件
+sentence	daimahaixuyaoceshi	代码还需要测试
+sentence	ceshiquanbutongguole	测试全部通过了
+sentence	zhegegongnenghenhaoyong	这个功能很好用
+sentence	womenzhunbeifabuxinbanben	我们准备发布新版本
+sentence	qinggengxindaozuixinbanben	请更新到最新版本
+sentence	anzhuangguochenghenjiandan	安装过程很简单
+sentence	youwentikeyisuishifankui	有问题可以随时反馈
+sentence	ganxiedajiadezhichi	感谢大家的支持
+sentence	xiangmujinzhanshunli	项目进展顺利
+sentence	woyongdeshiwubantuxitong	我用的是乌班图系统
+sentence	zhegezhuomianyuelaiyuehaoyong	这个桌面越来越好用
+sentence	shurufazhongyuzhuanghaole	输入法终于装好了
+sentence	dazisudutigaolehenduo	打字速度提高了很多
+sentence	houxuancipaixuhenzhunque	候选词排序很准确	词频模型限制：词/此 同音，当前首选 候选此排序很准确
+sentence	xiwangzengjiagengduogongneng	希望增加更多功能
+sentence	lixianshiyonggengjiaanquan	离线使用更加安全
+sentence	buxuyaolianwangyenengshuru	不需要联网也能输入
+sentence	shujubaocunzaibendi	数据保存在本地
+sentence	chongqizhihoushengxiao	重启之后生效
+sentence	peizhiwenjianzainali	配置文件在哪里	词频模型限制：哪里/那里 同音，当前首选 配置文件在那里
+sentence	dakaizhongduanshurumingling	打开终端输入命令
+sentence	qingxianbeifenzhongyaoshuju	请先备份重要数据
+sentence	xitongtishixuyaogengxin	系统提示需要更新
+sentence	gengxinwanchenghouchongqi	更新完成后重启
+sentence	wangluolianjiebutaiwending	网络连接不太稳定
+sentence	mimacuowuqingchongshi	密码错误请重试
+sentence	wenjianyijingshangchuanchenggong	文件已经上传成功
+sentence	xiazaisuduyoudianman	下载速度有点慢
+sentence	shenghuozongshichongmanxiwang	生活总是充满希望
+sentence	meiyitiandouzhidezhenxi	每一天都值得珍惜
+sentence	womenyiqijiayou	我们一起加油
+sentence	buyaoqingyifangqi	不要轻易放弃
+sentence	kunnanzhishizanshide	困难只是暂时的
+sentence	xiangxinzijikeyizuodao	相信自己可以做到
+sentence	nuliyidinghuiyouhuibao	努力一定会有回报
+sentence	duwanjuanshuxingwanlilu	读万卷书行万里路
+sentence	luyaozhimalirijiujianrenxin	路遥知马力日久见人心
+sentence	yinianzhijizaiyuchun	一年之计在于春
+sentence	yirizhijizaiyuchen	一日之计在于晨
+sentence	shijianjiushishengming	时间就是生命
+sentence	jiankangbishenmedouzhongyao	健康比什么都重要
+sentence	jiarenyongyuanshizuizhongyaode	家人永远是最重要的
+sentence	pengyouzhijianyaohuxiangbangzhu	朋友之间要互相帮助
+sentence	zhenchengshizuihaodeliwu	真诚是最好的礼物
+sentence	weixiaomianduimeiyitian	微笑面对每一天
+sentence	baochiyikepingchangxin	保持一颗平常心
+sentence	manmanlaibuyaozhaoji	慢慢来不要着急
+sentence	yiqieduhuihaoqilaide	一切都会好起来的
+sentence	mingtianyoushixindeyitian	明天又是新的一天
+sentence	yuannimeitiankaixin	愿你每天开心	词频模型限制：愿/原 同音，当前首选 原你每天开心
+sentence	zhunigongzuoshunli	祝你工作顺利
+sentence	zhunishengrikuaile	祝你生日快乐
+sentence	gongxinitongguolekaoshi	恭喜你通过了考试
+sentence	huanyinglaidaoqingwushurufa	欢迎来到青梧输入法
+sentence	ganxienidenaixindengdai	感谢你的耐心等待
+sentence	hengaoxingrenshini	很高兴认识你
+sentence	haojiubujian	好久不见
+sentence	zuijinguodezenmeyang	最近过得怎么样
+sentence	yiqiedouhaihao	一切都还好
+sentence	youkongchanglianxi	有空常联系
+sentence	qidaixiacijianmian	期待下次见面
+sentence	wozhuzaibeijing	我住在北京	长词在北京 拼接占优，当前首选 握住在北京
+sentence	beijingshizhongguodeshoudu	北京是中国的首都
+sentence	shanghaishiyizuodachengshi	上海是一座大城市	长词上海市 切分占优，当前首选 上海市一座大城市
+sentence	guangzhoudetianqihenre	广州的天气很热
+sentence	sichuandehuoguohenyouming	四川的火锅很有名
+sentence	guilinshanshuijiatianxia	桂林山水甲天下
+sentence	changjiangshizhongguozuichangdeheliu	长江是中国最长的河流	词频模型限制：的/得 同音，当前首选 长江是中国最长得河流
+sentence	huanghebeichengweimuqinhe	黄河被称为母亲河
+sentence	zhongguoyouwuqiannianlishi	中国有五千年历史
+sentence	zhongwenshiyimenmeilideyuyan	中文是一门美丽的语言
+sentence	woxiangquxi'anlvyou	我想去西安旅游
+sentence	xi'anyouhenduolishiyiji	西安有很多历史遗迹
+sentence	gugongzaibeijingdezhongxin	故宫在北京的中心
+sentence	changchengfeichangzhuangguan	长城非常壮观
+sentence	xihudefengjingruhua	西湖的风景如画
+sentence	meinianyouhenduoyoukelaicanguan	每年有很多游客来参观
+sentence	gaotiefeichangfangbiankuaijie	高铁非常方便快捷
+sentence	congbeijingdaoshanghaizhiyaojigexiaoshi	从北京到上海只要几个小时
+sentence	feijiwandianlelianggexiaoshi	飞机晚点了两个小时
+sentence	womenzhongyudaodamudidi	我们终于到达目的地
+sentence	jintianzhenshimeihaodeyitian	今天真是美好的一天
+
+# ---- P5 extended corpus: initials ----
+initials	bjdx	北京大学
+initials	qhdx	清华大学
+initials	fddx	复旦大学
+initials	zjdx	浙江大学
+initials	zgkxy	中国科学院
+initials	zgshkxy	中国社会科学院
+initials	rmrb	人民日报
+initials	xhw	新华网
+initials	zydst	中央电视台
+initials	gjtjj	国家统计局
+initials	rmzf	人民政府
+initials	rmfy	人民法院
+initials	rmjcy	人民检察院
+initials	qgrmdbdh	全国人民代表大会
+initials	zggcd	中国共产党
+initials	zgrmjfj	中国人民解放军
+initials	ggkf	改革开放
+initials	ydyl	一带一路	一带一路 为低频简拼词，当前排第 9
+initials	rgzn	人工智能
+initials	jqxx	机器学习	机器学习 频次低于 加强学习，当前排第 2
+initials	hlw	互联网
+initials	jsj	计算机
+initials	sjhp	世界和平
+initials	kxjs	科学技术
+initials	jjfz	经济发展
+initials	shjb	社会进步
+initials	whcc	文化传承
+
+# ---- P5 extended corpus: prefixes ----
+prefix	beijingdaxu	北京大学
+prefix	qinghuadaxu	清华大学
+prefix	fudandaxu	复旦大学
+prefix	zhejiangdaxu	浙江大学
+prefix	zhongguokexueyua	中国科学院
+prefix	renminriba	人民日报
+prefix	xinhuawan	新华网
+prefix	zhongyangdianshita	中央电视台	同前缀 中央电视塔 频次更高，中央电视台 当前排第 2
+prefix	guojiatongjij	国家统计局
+prefix	renminzhengf	人民政府
+prefix	renminfayua	人民法院
+prefix	renminjianchayua	人民检察院
+prefix	quanguorenmindaibiaodahu	全国人民代表大会
+prefix	zhongguogongchandan	中国共产党
+prefix	zhongguorenminjiefangju	中国人民解放军
+prefix	gaigekaifan	改革开放
+prefix	yidaiyil	一带一路
+prefix	rengongzhinen	人工智能
+prefix	jiqixuex	机器学习
+prefix	dashuj	大数据
+prefix	hulianwan	互联网
+prefix	shuruf	输入法
+prefix	qingwushuruf	青梧输入法
+prefix	zhonghuarenmingonghegu	中华人民共和国
+prefix	zhongguorenmi	中国人民
+prefix	shijiehepin	世界和平
+prefix	kexuejish	科学技术
+prefix	jingjifazha	经济发展
+prefix	shehuijinb	社会进步
+prefix	wenhuachuanchen	文化传承
+prefix	chengxushej	程序设计
+
+# ---- P5 extended corpus: conflicts ----
+conflict	zhongguo	中国	完整全拼词优先
+conflict	zhongguor	中国人	前缀补全优先
+conflict	shijian	时间	同码高频词优先
+conflict	shouji	手机	同码高频词优先
+conflict	jisuanji	计算机	完整全拼词优先
+conflict	nihao	你好	常用问候词优先
+conflict	xiexie	谢谢	常用词优先
+conflict	zaijian	再见	常用词优先
+conflict	mingtian	明天	时间词优先
+conflict	jintian	今天	时间词优先
+conflict	zuotian	昨天	时间词优先
+conflict	pengyou	朋友	常用词优先
+conflict	xuexi	学习	常用词优先
+conflict	gongzuo	工作	常用词优先
+conflict	shenghuo	生活	常用词优先
+conflict	dianying	电影	常用词优先
+conflict	yinyue	音乐	常用词优先
+conflict	kafei	咖啡	常用词优先
+conflict	beijing	北京	地名优先
+conflict	shanghai	上海	地名优先
+conflict	renminbi	人民币	完整全拼词优先
+conflict	jiayou	加油	同码词按词频排序
+conflict	kuaile	快乐	同码词按词频排序
+conflict	gongyuan	公园	同码词按词频排序
+conflict	daxue	大学	同码词按词频排序
+
+# ---- P5 extended corpus: low frequency ----
+lowfreq	aqin	吖嗪	零频生僻词保留精确检索（首选为高频同码 阿琴，目标保留在前 9）
+lowfreq	cei	𤭢
+lowfreq	quanmianjianshexiaokangshehui	全面建设小康社会
+lowfreq	jintiantianqiqinglang	今天天气晴朗	零频整句精确词组
+lowfreq	jiejuefanganjifuwu	解决方案及服务	零频补充词保留精确检索
+lowfreq	zhongguorenminzhanqilaile	中国人民站起来了	零频整句精确词组
+lowfreq	wodeshoujimeidianle	我的手机没电了
+lowfreq	buzhidaoweishenme	不知道为什么
+lowfreq	shijienameda	世界那么大
+lowfreq	womenyiqijiayou	我们一起加油

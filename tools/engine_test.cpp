@@ -13,6 +13,7 @@
 #include <fstream>
 #include <string>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 #include "core/engine.h"
@@ -311,6 +312,45 @@ int main(int argc, char** argv) {
         CHECK_MSG(shuru.size() >= 2 && shuru[0].text == "输入法" &&
                       shuru[1].text == "输入方法",
                   "DP does not push exact homophones off page one");
+    }
+
+    // ---- P5 ranking: prefix completions, zero-freq governance, separators --
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir),
+                  "initialize p5 ranking");
+        auto top = [&](const std::string& keys) {
+            engine.reset();
+            type(engine, keys);
+            const auto candidates = engine.display_candidates();
+            return candidates.empty() ? std::string{} : candidates.front().text;
+        };
+        CHECK_MSG(top("beijingdaxu") == "北京大学",
+                  "positive prefix completion outranks synthesized 北京大许");
+        CHECK_MSG(top("zhongguokexueyua") == "中国科学院",
+                  "partial-syllable prefix completion outranks composition");
+        CHECK_MSG(top("woxiangquxi'anlvyou") == "我想去西安旅游",
+                  "apostrophe syllable boundary applies inside a sentence");
+        CHECK_MSG(top("xi'anyouhenduolishiyiji") == "西安有很多历史遗迹",
+                  "explicit xi'an segment splits the following syllables");
+        engine.reset();
+        type(engine, "nishishui");
+        const auto nishi = engine.display_candidates();
+        CHECK_MSG(!nishi.empty() && nishi.front().text == "你是谁",
+                  "DP sentence beats text-order zero-frequency 你是水");
+        bool has_zero_homophone = false;
+        bool has_long_zero_variant = false;
+        for (std::size_t i = 0; i < nishi.size() && i < 9; ++i) {
+            if (nishi[i].text == "你是水") has_zero_homophone = true;
+            if (nishi[i].text == "你是谁了" || nishi[i].text == "你是谁啊") {
+                has_long_zero_variant = true;
+            }
+        }
+        CHECK_MSG(has_zero_homophone,
+                  "first zero-frequency exact homophone stays searchable");
+        CHECK_MSG(!has_long_zero_variant,
+                  "positive code drops zero-frequency prefix variations");
     }
 
     // ---- selecting a candidate once promotes it within its tier -----------
@@ -1356,6 +1396,37 @@ int main(int argc, char** argv) {
         type(engine, "toufa");
         CHECK_MSG(engine.process(ch('[')).commit == "頭",
                   "[ takes the converted first character");
+    }
+
+    // ---- truncated / invalid dictionary files fail closed -----------------
+    {
+        write_config(config_home, "{}");
+        char temp_template[] = "/tmp/qingwu-bad-dict-XXXXXX";
+        char* temp_dir = ::mkdtemp(temp_template);
+        CHECK_MSG(temp_dir != nullptr, "create corrupt dictionary temp dir");
+        if (temp_dir) {
+            const std::string bad_data = temp_dir;
+            {
+                std::ofstream bad(bad_data + "/qingwu.dict.bin",
+                                  std::ios::binary | std::ios::trunc);
+                bad.write("QWDICT01", 8);
+            }
+            qingwu::Engine engine;
+            CHECK_MSG(!engine.initialize(bad_data, user_dir),
+                      "truncated dictionary is rejected");
+            {
+                std::ofstream bad(bad_data + "/qingwu.dict.bin",
+                                  std::ios::binary | std::ios::trunc);
+                std::string zeros(64, '\0');
+                bad.write(zeros.data(),
+                          static_cast<std::streamsize>(zeros.size()));
+            }
+            qingwu::Engine empty_header;
+            CHECK_MSG(!empty_header.initialize(bad_data, user_dir),
+                      "zeroed dictionary header is rejected");
+            ::unlink((bad_data + "/qingwu.dict.bin").c_str());
+            ::rmdir(bad_data.c_str());
+        }
     }
 
     if (failures) {
