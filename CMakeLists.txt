@@ -126,6 +126,10 @@ set(QINGWU_DICT_FILES
     "${QINGWU_GENERATED_DATA}/qingwu.initials.bin"
     "${QINGWU_GENERATED_DATA}/qingwu.syllables"
 )
+# Small curated offline word-bigram table; copied next to the dictionaries so
+# the engine can load it from data_dir (and tests use build/data).
+configure_file("${CMAKE_SOURCE_DIR}/data/qingwu-bigrams.tsv"
+               "${QINGWU_GENERATED_DATA}/qingwu-bigrams.tsv" COPYONLY)
 add_custom_command(
     OUTPUT ${QINGWU_DICT_FILES}
     COMMAND ${Python3_EXECUTABLE}
@@ -155,6 +159,7 @@ add_custom_target(qingwu-schemas ALL
 
 # ---- Framework-independent engine ----
 add_library(qingwu-core STATIC
+    src/core/bigram.cpp
     src/core/config.cpp
     src/core/dictionary.cpp
     src/core/pinyin.cpp
@@ -579,6 +584,8 @@ install(FILES
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/vendor/schemas/"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/data/schemas"
         FILES_MATCHING PATTERN "*.json")
+install(FILES "${CMAKE_SOURCE_DIR}/data/qingwu-bigrams.tsv"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/data")
 install(FILES "${CMAKE_SOURCE_DIR}/vendor/data/default.json"
               "${CMAKE_SOURCE_DIR}/vendor/data/punctuation.json"
               "${CMAKE_SOURCE_DIR}/vendor/data/themes.json"

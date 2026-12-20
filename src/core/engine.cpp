@@ -358,6 +358,23 @@ constexpr double kSentenceWholeCodeBonus = 1.0;
 // end of an utterance than homophones such as 把/马. A small structural bonus
 // resolves that ambiguity without overriding a clear word-frequency gap.
 constexpr double kSentenceFinalParticleBonus = 0.8;
+// A remembered phrase/sentence sits above ordinary exact words (9e9) but
+// below explicit custom phrases (10e9 + 2) and explicit separator sentences
+// (10e9 + 1), so a user's manual phrase always keeps its priority.
+constexpr std::int64_t kMemoryScoreBase = 9900000000LL;
+// A positive bigram transition adds a small bonus on top of unigram scores.
+// The value is deliberately modest: it resolves common homophone and
+// segmentation ties without overriding a clear frequency gap.
+constexpr double kBigramWeight = 1.2;
+constexpr std::size_t kMaxMemoryEntriesPerCode = 5;
+constexpr std::size_t kMaxMemoryCodes = 5000;
+// Allow a little headroom while reading a file, then prune to the cap by
+// total selection count instead of silently keeping arbitrary early rows.
+constexpr std::size_t kMaxMemoryLoadCodes = 20000;
+constexpr std::size_t kMaxMemoryLoadLines = 100000;
+// Keep 9.9e9 + count strictly below explicit separator sentences (10e9 + 1)
+// and custom phrases (10e9 + 2), even for very frequently reused entries.
+constexpr std::int32_t kMaxMemoryCount = 99999999;
 constexpr std::size_t kSentenceBeamWidth = 8;
 constexpr std::size_t kSentenceWordOptions = 4;
 constexpr std::size_t kSentenceExactScan = 64;
@@ -366,6 +383,7 @@ constexpr std::size_t kSentenceHypotheses = 8;
 struct SentenceHypothesis {
     double score = 0.0;
     std::string text;
+    std::string last_word;
     bool has_multi_char_word = false;
 };
 
@@ -433,7 +451,8 @@ std::vector<int> syllable_counts_with_separators(
 
 std::vector<SentenceHypothesis> compose_sentences(
     const PinyinTable& pinyin, const Dictionary& dict, const std::string& input,
-    std::size_t limit, const std::vector<int>* explicit_dist = nullptr) {
+    std::size_t limit, const std::vector<int>* explicit_dist = nullptr,
+    const BigramModel* bigram = nullptr) {
     std::vector<SentenceHypothesis> result;
     if (input.empty() || limit == 0) return result;
     std::vector<int> fallback_dist;
@@ -443,7 +462,8 @@ std::vector<SentenceHypothesis> compose_sentences(
     if (dist.size() != n + 1 || dist[n] < 3) return result;
 
     std::vector<std::vector<SentenceHypothesis>> states(n + 1);
-    states[0].push_back(SentenceHypothesis{0.0, std::string{}, false});
+    states[0].push_back(
+        SentenceHypothesis{0.0, std::string{}, std::string{}, false});
     for (std::size_t i = 0; i < n; ++i) {
         if (dist[i] < 0 || states[i].empty()) continue;
         for (std::size_t j = i + 1; j <= n; ++j) {
@@ -481,14 +501,22 @@ std::vector<SentenceHypothesis> compose_sentences(
                 }
                 for (const auto& base : states[i]) {
                     SentenceHypothesis candidate;
-                    candidate.score = base.score + edge;
+                    double transition = 0.0;
+                    if (bigram && !base.last_word.empty()) {
+                        const double weight =
+                            bigram->score(base.last_word, hit.text);
+                        if (weight > 0.0) transition = kBigramWeight * weight;
+                    }
+                    candidate.score = base.score + edge + transition;
                     candidate.text = base.text + hit.text;
+                    candidate.last_word = hit.text;
                     candidate.has_multi_char_word =
                         base.has_multi_char_word || characters > 1;
                     auto& list = states[j];
                     bool merged = false;
                     for (auto& existing : list) {
-                        if (existing.text == candidate.text) {
+                        if (existing.text == candidate.text &&
+                            existing.last_word == candidate.last_word) {
                             if (candidate.score > existing.score) {
                                 existing = std::move(candidate);
                             }
@@ -587,6 +615,181 @@ void Engine::load_phrases() {
         if (list.size() >= 10) continue;
         if (std::find(list.begin(), list.end(), text) != list.end()) continue;
         list.push_back(text);
+    }
+}
+
+void Engine::load_memory() {
+    memory_.clear();
+    std::ifstream in(join_path(user_dir_, "memory.tsv"));
+    if (!in) return;
+    std::string line;
+    std::size_t lines = 0;
+    while (std::getline(in, line)) {
+        if (++lines > kMaxMemoryLoadLines) break;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const std::string stripped = trimmed(line);
+        if (stripped.empty() || stripped.front() == '#') continue;
+        const std::size_t first = stripped.find('\t');
+        if (first == std::string::npos) continue;
+        const std::size_t second = stripped.find('\t', first + 1);
+        if (second == std::string::npos ||
+            stripped.find('\t', second + 1) != std::string::npos) {
+            continue;
+        }
+        const std::string code = trimmed(stripped.substr(0, first));
+        const std::string text =
+            trimmed(stripped.substr(first + 1, second - first - 1));
+        const std::string count_text = trimmed(stripped.substr(second + 1));
+        if (code.empty() || code.size() > 128 || text.empty() ||
+            text.size() > 4096 || text.find('\n') != std::string::npos ||
+            text.find('\t') != std::string::npos) {
+            continue;
+        }
+        bool valid_code = true;
+        for (char ch : code) {
+            if (ch < 'a' || ch > 'z') {
+                valid_code = false;
+                break;
+            }
+        }
+        if (!valid_code) continue;
+        long value = 0;
+        try {
+            std::size_t parsed = 0;
+            value = std::stol(count_text, &parsed);
+            if (parsed != count_text.size() || value <= 0) continue;
+        } catch (const std::exception&) {
+            continue;
+        }
+        const std::int32_t count = static_cast<std::int32_t>(
+            std::min<long>(value, kMaxMemoryCount));
+        auto found = memory_.find(code);
+        if (found == memory_.end()) {
+            if (memory_.size() >= kMaxMemoryLoadCodes) continue;
+            found = memory_.emplace(code, std::vector<MemoryEntry>{}).first;
+        }
+        auto& list = found->second;
+        bool updated = false;
+        for (auto& entry : list) {
+            if (entry.text == text) {
+                if (count > entry.count) entry.count = count;
+                updated = true;
+                break;
+            }
+        }
+        if (!updated && list.size() < kMaxMemoryEntriesPerCode) {
+            list.push_back(MemoryEntry{text, count});
+        }
+    }
+    if (memory_.size() > kMaxMemoryCodes) {
+        std::vector<std::pair<std::int64_t, std::string>> totals;
+        totals.reserve(memory_.size());
+        for (const auto& item : memory_) {
+            std::int64_t total = 0;
+            for (const auto& entry : item.second) total += entry.count;
+            totals.emplace_back(total, item.first);
+        }
+        std::sort(totals.begin(), totals.end(),
+                  [](const auto& a, const auto& b) {
+                      if (a.first != b.first) return a.first < b.first;
+                      return a.second > b.second;
+                  });
+        const std::size_t excess = memory_.size() - kMaxMemoryCodes;
+        for (std::size_t i = 0; i < excess; ++i) {
+            memory_.erase(totals[i].second);
+        }
+    }
+}
+
+bool Engine::save_memory() const {
+    if (user_dir_.empty()) return false;
+    if (!ensure_dir(user_dir_)) return false;
+    const std::string path = join_path(user_dir_, "memory.tsv");
+    if (memory_.empty()) {
+        std::ifstream existing(path);
+        if (!existing) return true;
+    }
+    const std::string tmp = path + ".tmp";
+    std::ofstream out(tmp, std::ios::trunc);
+    if (!out) return false;
+    out << "# 青梧本地短语/整句记忆：输入编码<TAB>文字<TAB>次数\n";
+    for (const auto& item : memory_) {
+        if (item.first.empty() || item.first.size() > 128) continue;
+        for (const auto& entry : item.second) {
+            if (entry.text.empty() || entry.text.size() > 4096 ||
+                entry.count <= 0 ||
+                entry.text.find('\n') != std::string::npos ||
+                entry.text.find('\t') != std::string::npos) {
+                continue;
+            }
+            out << item.first << '\t' << entry.text << '\t' << entry.count
+                << '\n';
+        }
+    }
+    out.flush();
+    if (!out) {
+        out.close();
+        std::remove(tmp.c_str());
+        return false;
+    }
+    out.close();
+    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
+        std::remove(tmp.c_str());
+        return false;
+    }
+    return true;
+}
+
+void Engine::record_memory(const std::string& code, const std::string& text) {
+    if (!config_.enable_memory || code.empty() || code.size() > 128 ||
+        text.empty() || text.size() > 4096 ||
+        text.find('\n') != std::string::npos ||
+        text.find('\t') != std::string::npos) {
+        return;
+    }
+    for (char ch : code) {
+        if (ch < 'a' || ch > 'z') return;
+    }
+    auto found = memory_.find(code);
+    if (found == memory_.end()) {
+        if (memory_.size() >= kMaxMemoryCodes) {
+            // Full cache: evict the least-used code bucket (ties broken by
+            // the lexicographically largest code so the choice is stable).
+            auto victim = memory_.end();
+            std::int64_t lowest_total = 0;
+            for (auto it = memory_.begin(); it != memory_.end(); ++it) {
+                std::int64_t total = 0;
+                for (const auto& entry : it->second) total += entry.count;
+                if (victim == memory_.end() || total < lowest_total ||
+                    (total == lowest_total && it->first > victim->first)) {
+                    victim = it;
+                    lowest_total = total;
+                }
+            }
+            if (victim != memory_.end()) memory_.erase(victim);
+        }
+        found = memory_.emplace(code, std::vector<MemoryEntry>{}).first;
+    }
+    auto& list = found->second;
+    for (auto& entry : list) {
+        if (entry.text == text) {
+            if (entry.count < kMaxMemoryCount) ++entry.count;
+            return;
+        }
+    }
+    if (list.size() < kMaxMemoryEntriesPerCode) {
+        list.push_back(MemoryEntry{text, 1});
+        return;
+    }
+    // Full code bucket: evict a one-off entry for a newly selected phrase;
+    // established entries keep their slot.
+    auto weakest = std::min_element(
+        list.begin(), list.end(),
+        [](const MemoryEntry& a, const MemoryEntry& b) {
+            return a.count < b.count;
+        });
+    if (weakest != list.end() && weakest->count <= 1) {
+        *weakest = MemoryEntry{text, 1};
     }
 }
 
@@ -706,7 +909,9 @@ bool Engine::initialize(const std::string& data_dir, const std::string& user_dir
     // yank the user out of English (or Chinese) mid-session.
     english_ = config_.default_english;
     load_user_dict();
+    load_memory();
     load_phrases();
+    bigram_.load(join_path(data_dir_, "qingwu-bigrams.tsv"));
     pinyin_.load(join_path(data_dir_, "qingwu.syllables"));
     if (!dict_.open(join_path(data_dir_, "qingwu.dict.bin"))) return false;
     initials_.open(join_path(data_dir_, "qingwu.initials.bin"));
@@ -775,7 +980,7 @@ bool Engine::save() {
         std::remove(tmp.c_str());
         return false;
     }
-    return true;
+    return save_memory();
 }
 
 std::size_t Engine::page_size() const {
@@ -1122,6 +1327,27 @@ void Engine::refresh_candidates() {
         }
     }
 
+    // 0. Local phrase/sentence memory: a previously committed composition for
+    //    this exact pinyin code is offered above ordinary exact words, so a
+    //    naturally corrected sentence stays corrected on the next use.
+    if (config_.enable_memory && !memory_.empty()) {
+        const auto found = memory_.find(input_);
+        if (found != memory_.end()) {
+            for (const MemoryEntry& entry : found->second) {
+                if (entry.text.empty()) continue;
+                Candidate c;
+                c.text = entry.text;
+                c.comment = "记";
+                c.consumed = input_.size();
+                c.raw_consumed = raw_input_.size();
+                c.kind = 0;
+                c.score = kMemoryScoreBase +
+                          std::min<std::int64_t>(entry.count, kMaxMemoryCount);
+                candidates_.push_back(std::move(c));
+            }
+        }
+    }
+
     // 0a. A full sentence built from the whole input is the most likely intent.
     //     Greedy dictionary-word segmentation outranks a plain one-character-
     //     per-syllable chain: the latter is a useful fallback for unknown
@@ -1154,8 +1380,12 @@ void Engine::refresh_candidates() {
                 (variant == input_ && !explicit_dist.empty())
                     ? &explicit_dist
                     : nullptr;
+            const BigramModel* bigram =
+                (config_.enable_bigram && !bigram_.empty()) ? &bigram_
+                                                           : nullptr;
             const auto hypotheses = compose_sentences(
-                pinyin_, dict_, variant, kSentenceHypotheses, dist_override);
+                pinyin_, dict_, variant, kSentenceHypotheses, dist_override,
+                bigram);
             // When the spelling is itself a dictionary word (nihao, shurufa)
             // only the top hypothesis belongs in the sentence tier; the exact
             // tier already lists every homophone, and extra DP alternatives
@@ -1295,6 +1525,16 @@ std::string Engine::select_absolute(std::size_t absolute) {
     // Quick symbols and dates are not pinyin words; keep them out of the
     // learned dictionary so selecting today's date does not pollute user.tsv.
     if (chosen.kind != 5) user_freq_[chosen.text] += 1;
+    const std::string full_input = input_;
+    const bool full_consumed = chosen.consumed == input_.size();
+    // Remember composed sentences (comment 句) and previously remembered
+    // entries (记) for this complete pinyin code. Custom phrases (自) already
+    // live in phrases.tsv, while quick tools and partial selections must not
+    // enter the local memory cache.
+    if (config_.enable_memory && full_consumed && chosen.kind == 0 &&
+        (chosen.comment == "句" || chosen.comment == "记")) {
+        record_memory(full_input, chosen.text);
+    }
 
     std::string remaining;
     if (chosen.consumed > 0 && chosen.consumed < input_.size()) {

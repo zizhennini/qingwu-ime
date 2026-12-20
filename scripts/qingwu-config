@@ -36,6 +36,8 @@ DEFAULTS = {
     "enable_initials": True,
     "enable_sentence": True,
     "enable_phrases": True,
+    "enable_memory": True,
+    "enable_bigram": True,
     "default_english": False,
     "paired_punctuation": True,
     "traditional": False,
@@ -243,6 +245,8 @@ HELP = """可选配置项：
   enable_initials      简拼 0/1
   enable_sentence      组句 0/1
   enable_phrases       自定义短语 0/1
+  enable_memory        本地短语/整句记忆 0/1（记住整句组句结果，下次同编码优先）
+  enable_bigram        离线 word bigram 上下文重排 0/1（轻量常用搭配表辅助组句）
   default_english      默认英文 0/1
   paired_punctuation   中文标点成对自动补全（括号/引号，再按右半键跳过）0/1
   traditional          繁体中文输出（候选预览与上屏转为繁体，词频仍按简体记录）0/1

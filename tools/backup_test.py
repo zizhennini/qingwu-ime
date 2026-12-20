@@ -77,6 +77,10 @@ def main():
            "set paired_punctuation")
         ok(run(config, env, "--set", "traditional", "1"),
            "set traditional")
+        ok(run(config, env, "--set", "enable_memory", "0"),
+           "set enable_memory")
+        ok(run(config, env, "--set", "enable_bigram", "0"),
+           "set enable_bigram")
         ok(run(config, env, "--set", "fuzzy", "ian_iang"),
            "set fuzzy by group name")
         check(config_file()["fuzzy"] == 256,
@@ -112,6 +116,10 @@ def main():
               "exported paired_punctuation")
         check(data["config"]["traditional"] is True,
               "exported traditional")
+        check(data["config"]["enable_memory"] is False,
+              "exported enable_memory")
+        check(data["config"]["enable_bigram"] is False,
+              "exported enable_bigram")
         check(data["config"]["fuzzy"] == 896,
               "exported ten-bit fuzzy mask")
         check(["zg", "中国"] in data["phrases"], "exported phrase")
@@ -129,6 +137,10 @@ def main():
               "imported ten-bit fuzzy mask")
         check(config_file()["traditional"] is True,
               "imported traditional")
+        check(config_file()["enable_memory"] is False,
+              "imported enable_memory")
+        check(config_file()["enable_bigram"] is False,
+              "imported enable_bigram")
         check("zg\t中国" in phrases_file(), "imported phrase")
         pending = data_home / "qingwu" / "user.import.tsv"
         check(pending.is_file(), "pending dictionary created")
@@ -163,6 +175,10 @@ def main():
               "merge keeps local paired_punctuation")
         check(merged["traditional"] is True,
               "merge keeps local traditional")
+        check(merged["enable_memory"] is False,
+              "merge keeps local enable_memory")
+        check(merged["enable_bigram"] is False,
+              "merge keeps local enable_bigram")
         check(merged["fuzzy"] == 896,
               "merge keeps local ten-bit fuzzy mask")
         merged_phrases = phrases_file()
@@ -190,6 +206,10 @@ def main():
               "replace resets paired_punctuation")
         check(replaced["traditional"] is False,
               "replace resets traditional")
+        check(replaced["enable_memory"] is True,
+              "replace resets enable_memory")
+        check(replaced["enable_bigram"] is True,
+              "replace resets enable_bigram")
         check(replaced["fuzzy"] == 0,
               "replace resets fuzzy")
         replaced_phrases = phrases_file()
@@ -246,6 +266,19 @@ def main():
               "import rejects non-boolean traditional value")
         check(config_file()["traditional"] is before_traditional,
               "invalid traditional import leaves config unchanged")
+        bad_bigram = out / "bad-bigram.json"
+        bad_bigram.write_text(json.dumps({
+            "format": "qingwu-backup",
+            "format_version": 1,
+            "config": {"enable_bigram": "yes"},
+            "phrases": [],
+            "user_dict": [],
+        }), encoding="utf-8")
+        bad = run(config, env, "--import", str(bad_bigram))
+        check(bad.returncode != 0,
+              "import rejects non-boolean enable_bigram value")
+        check(config_file()["enable_bigram"] is True,
+              "invalid enable_bigram import leaves config unchanged")
 
         # Invalid input must fail without touching the profile.
         bad = run(config, env, "--import", "-", stdin='{"format":"nope"}')

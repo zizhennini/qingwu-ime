@@ -29,6 +29,8 @@ struct Config {
     bool enable_initials = true;
     bool enable_sentence = true;
     bool enable_phrases = true;
+    bool enable_memory = true;
+    bool enable_bigram = true;
     bool default_english = false;
     bool paired_punctuation = true;
     bool traditional = false;

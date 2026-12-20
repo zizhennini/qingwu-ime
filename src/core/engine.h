@@ -8,10 +8,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "bigram.h"
 #include "config.h"
 #include "dictionary.h"
 #include "pinyin.h"
@@ -125,6 +127,9 @@ private:
     void load_user_dict();
     void load_config();
     void load_phrases();
+    void load_memory();
+    bool save_memory() const;
+    void record_memory(const std::string& code, const std::string& text);
     std::string expand_phrase(const std::string& text) const;
     // Reads one "<text><TAB><count>" user frequency file into user_freq_.
     // A "#replace" marker clears the map first, making the file authoritative.
@@ -168,6 +173,14 @@ private:
     std::unordered_map<std::string, std::int32_t> user_freq_;
     // code -> texts, in file order. See scripts/qingwu-config --add-phrase.
     std::unordered_map<std::string, std::vector<std::string>> phrases_;
+    struct MemoryEntry {
+        std::string text;
+        std::int32_t count = 0;
+    };
+    // Locally remembered composed phrases/sentences: canonical pinyin code ->
+    // chosen simplified text + selection count. Persisted in memory.tsv.
+    std::map<std::string, std::vector<MemoryEntry>> memory_;
+    BigramModel bigram_;
     static constexpr std::size_t kMaxInput = 64;
 };
 

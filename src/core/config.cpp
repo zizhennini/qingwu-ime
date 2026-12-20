@@ -41,6 +41,8 @@ bool Config::load(const std::string& path) {
         get_if(j, "enable_initials", next.enable_initials);
         get_if(j, "enable_sentence", next.enable_sentence);
         get_if(j, "enable_phrases", next.enable_phrases);
+        get_if(j, "enable_memory", next.enable_memory);
+        get_if(j, "enable_bigram", next.enable_bigram);
         get_if(j, "default_english", next.default_english);
         get_if(j, "paired_punctuation", next.paired_punctuation);
         get_if(j, "traditional", next.traditional);
@@ -64,6 +66,8 @@ bool Config::save(const std::string& path) const {
         {"enable_initials", enable_initials},
         {"enable_sentence", enable_sentence},
         {"enable_phrases", enable_phrases},
+        {"enable_memory", enable_memory},
+        {"enable_bigram", enable_bigram},
         {"default_english", default_english},
         {"paired_punctuation", paired_punctuation},
         {"traditional", traditional},

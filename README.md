@@ -16,6 +16,7 @@
 - ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 10 组模糊音 / 5 种双拼 / 按词频动态规划组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期 / 本地工具箱
 - ✍️ **标点成对与快捷输入**：括号引号自动补全并停在中部，再按右半键直接跳过；全拼下 `v1`–`v9` 取符号 / 希腊字母 / 制表符 / Emoji，`vrq` / `vsj` / `vzt` 取日期时间，`vjs` 算数、`vrmb` 人民币大写、`vuni` 查 Unicode、`vuuid` 生成 UUID；`[` / `]` 可从候选词中取首字 / 末字
 - 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、12 套主题（含 7 套青梧专属），鼠标点选与翻页
+- 🧠 **离线排序 v2**：整句提交按完整编码记入本地记忆，下次同编码以「记」候选置顶；轻量通用 word bigram 表辅助动态规划组句重排，两者均可独立开关
 - 🔤 **简繁输出可切换**：开启 `traditional` 后候选预览与上屏统一按 OpenCC 规则转为繁体，词频学习仍按简体记录；映射数据随包附带，可离线使用
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
 
@@ -32,7 +33,9 @@
 | **全拼 / 简拼** | 完整拼音、首字母简拼；未输完时给出前缀补全 |
 | **双拼** | 内置小鹤、自然码、微软、搜狗、ABC 五种方案，随时切换 |
 | **模糊音** | 10 组可选：`z/zh`、`c/ch`、`s/sh`、`n/l`、`f/h`、`an/ang`、`en/eng`、`in/ing`、`ian/iang`、`uan/uang`；按音节拆分声母 / 韵母并组合每个音节的全部变体，整韵母匹配不串位（`an/ang` 不会误改 `jiang`、`guang`），未输完的尾音节只套声母规则 |
-| **按词频动态规划组句** | 一次输入整句拼音，在全部可达音节边界上按词频动态规划切分（`mingtiandeshijie → 明天的世界`），并用完整编码词组与句末语气词（`吧` / `吗`）小加成消除歧义；零频补充词只保留整词精确检索，不参与句内拼接，因此不会以最长前缀劫持整句（如 `明天的事` + `接`）。也可先选单字继续输入 |
+| **按词频动态规划组句** | 一次输入整句拼音，在全部可达音节边界上按词频动态规划切分（`mingtiandeshijie → 明天的世界`），并用完整编码词组、句末语气词（`吧` / `吗`）与轻量 word bigram 搭配小加成消除歧义；零频补充词只保留整词精确检索，不参与句内拼接，因此不会以最长前缀劫持整句（如 `明天的事` + `接`）。也可先选单字继续输入 |
+| **离线上下文重排** | 组句动态规划读取随包附带的轻量通用词搭配表 `qingwu-bigrams.tsv`（`前词<TAB>后词<TAB>权重`），对相邻词转移加 `1.2 × log10(1+权重)` 小加成，帮助常见同音 / 分词歧义（如 `woxiangheyibeikafei` 的组句名次从第 6 提到第 4）；不参与精确匹配、前缀补全与简拼，未收录词对不扣分，表缺失或损坏时自动退回纯词频模型；可用 `enable_bigram` 关闭 |
+| **整句记忆** | 完整输入整句并上屏后，按输入编码记住该结果（`~/.local/share/qingwu/memory.tsv`，`编码<TAB>文字<TAB>次数`）；下次同编码以「记」候选置顶，优先于普通精确词但低于自定义短语。最多每编码 5 条、全局 5000 个编码，超出时按使用次数淘汰；仅记录完整输入的组句结果，不记录快捷工具、日期、自定义短语或部分选词；繁体模式下仍保存简体原文并在预览 / 上屏转换；可用 `enable_memory` 关闭 |
 | **自定义短语** | 编码直出长文本，支持 `{date}` / `{time}` / `{weekday}` 等模板，选词时展开；托盘或 `qingwu-config` 均可管理 |
 | **快捷符号 / 日期** | 全拼模式下以 `v` 开头：`v1`–`v9` 分类符号（中文标点、括号、数学、箭头图形、序号单位、常用标记、希腊字母、制表符 / 方块、Emoji），`vrq` 日期、`vsj` 时间、`vrqsj` 日期时间、`vxq` 星期、`vzt` 昨天、`vjt` 今天、`vmt` 明天、`vht` 后天、`vqt` 前天；仅内置快捷码前缀触发，其他 `v` 开头编码仍可作自定义短语（`vjs` / `vcalc`、`vrmb`、`vuni`、`vuuid` 也归快捷模式）；选择不计入词频自学习，双拼方案下停用 |
 | **本地工具箱** | 全拼模式下沿用 `v` 快捷码，候选窗实时显示结果，按空格上屏、计算器中按 `=` 立即上屏（UUID 候选也可按数字选择），不计入词频，双拼下停用。`vjs`（或 `vcalc`）+ 算式：`vjs12+3*4` → `24`、`vcalc(1+2)^3` → `27`，支持 `+ - * / ^ % ( )`、小数与括号（`^` 右结合、`%` 为后缀百分比，除零或格式错误时不显示候选，计算器内 `-` / `=` 作为运算符而不翻页）；`vrmb` + 金额：`vrmb1234.56` → `壹仟贰佰叁拾肆元伍角陆分`（最多 12 位整数、2 位小数）；`vuni` + 十六进制码位：`vuni4e2d` → `中`、`vuni0x1f600` / `vuniu+1f600` → `😀`（拒绝代理区、控制字符与超范围码位）；`vuuid` 生成随机 UUID v4 |
@@ -55,7 +58,7 @@
 ### 🖥️ 托盘与配置
 
 - 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示青羽图标（激活时青翠、失焦时青灰）
-- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、默认英文、标点成对、繁体中文与皮肤
+- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、整句记忆、上下文重排、默认英文、标点成对、繁体中文与皮肤
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
 ### 🐱 桌面桌宠
@@ -66,7 +69,7 @@
 - 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
 - GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；X11 会话完全原生
 
-> ℹ️ **未移植**（Windows 版特有或依赖未公开组件）：Laya 上文推荐模型、离线翻译、语音输入、任务栏菜单、自动更新、备份迁移 GUI、IMM 兼容层。
+> ℹ️ **未移植**（Windows 版特有或依赖未公开组件）：Laya 上文推荐模型、离线翻译、语音输入、任务栏菜单、自动更新、备份迁移 GUI、IMM 兼容层。青梧另提供可关闭的本地 word bigram 通用搭配重排与整句记忆，与 Laya 模型无关。
 
 ---
 
@@ -175,10 +178,11 @@ src/core/engine.cpp     —— 会话状态、候选生成、组句、自学习�
    ├── dictionary.cpp   —— mmap 只读索引（全拼 / 首字母两套）
    ├── pinyin.cpp       —— 音节切分、模糊音变体、双拼转换
    ├── traditional.cpp  —— OpenCC 简转繁映射（可选繁体输出）
+   ├── bigram.cpp       —— 离线 word bigram 常用搭配解析与评分
    ├── toolbox.cpp      —— 本地工具箱（算式 / 人民币大写 / Unicode / UUID）
    └── config.cpp       —— XDG 配置 (nlohmann/json)
    ▲
-data/                   —— 构建期从上游词库生成的二进制词典
+data/                   —— 构建期从上游词库生成的二进制词典 + 轻量 bigram 搭配表
 ```
 
 构建时自动检测主机可用的框架 SDK（`QINGWU_ENABLE_FCITX4` / `QINGWU_ENABLE_FCITX5`，默认 `AUTO`）：Fcitx 5 机器只编 Fcitx 5 插件，Fcitx 4 机器只编 Fcitx 4 插件；两者都装了就都编，deb 的 `Depends` 按实际产物自动生成 `fcitx-bin | fcitx5` 二选一。CI 用 `QINGWU_FRONTEND` 覆盖自动检测，确保每个发行版只生成目标框架的插件。
@@ -216,6 +220,8 @@ qingwu-config --set theme_light qingwu-zhuying
 qingwu-config --set theme_dark qingwu
 qingwu-config --set chinese_punctuation 1
 qingwu-config --set paired_punctuation 1  # 标点成对自动补全（默认 1）
+qingwu-config --set enable_memory 1     # 整句记忆（默认 1）
+qingwu-config --set enable_bigram 1     # 离线 word bigram 组句重排（默认 1）
 qingwu-config --set traditional 1       # 繁体中文输出（默认 0，候选预览与上屏转繁体）
 qingwu-config --add-phrase zg 中国
 qingwu-config --add-phrase rq "今天是{date}"
@@ -233,6 +239,8 @@ qingwu-config --list-phrases
 | `enable_initials` | 0 / 1 | `1` | 首字母简拼 |
 | `enable_sentence` | 0 / 1 | `1` | 逐音节组句 |
 | `enable_phrases` | 0 / 1 | `1` | 自定义短语 |
+| `enable_memory` | 0 / 1 | `1` | 本地整句记忆：记住完整输入的组句结果，下次同编码优先 |
+| `enable_bigram` | 0 / 1 | `1` | 离线 word bigram 上下文重排：轻量通用搭配表辅助组句，缺失表时自动回退 |
 | `paired_punctuation` | 0 / 1 | `1` | 中文标点成对自动补全（括号 / 引号） |
 | `traditional` | 0 / 1 | `0` | 繁体中文输出：候选预览与上屏按 OpenCC 映射转换，词频仍按简体记录 |
 | `default_english` | 0 / 1 | `0` | 仅 Fcitx 4 生效 |
@@ -240,7 +248,7 @@ qingwu-config --list-phrases
 | `theme_light` | 皮肤 id | `qingwu-zhuying` | 系统浅色时使用的皮肤 |
 | `theme_dark` | 皮肤 id | `qingwu` | 系统深色时使用的皮肤 |
 
-配置文件只由 `qingwu-config` 或手工编辑修改，引擎不会回写（框架退出时只保存用户词频 `user.tsv`）。`qingwu-config` 写完会自动探测运行中的框架并通知热加载：Fcitx 5 走 `Controller1.ReloadAddonConfig("qingwu")`（插件另有 inotify 监视 `~/.config/qingwu/` 兜底），Fcitx 4 走 `ReloadConfig`；均立即生效，无需重启框架。
+配置文件只由 `qingwu-config` 或手工编辑修改，引擎不会回写（框架退出时只保存用户词频 `user.tsv` 与本地整句记忆 `memory.tsv`）。`qingwu-config` 写完会自动探测运行中的框架并通知热加载：Fcitx 5 走 `Controller1.ReloadAddonConfig("qingwu")`（插件另有 inotify 监视 `~/.config/qingwu/` 兜底），Fcitx 4 走 `ReloadConfig`；均立即生效，无需重启框架。
 
 ### ✍️ 自定义短语
 
@@ -256,6 +264,12 @@ qingwu-config --list-phrases
 ```
 
 文字支持模板：`{date}`（2026-12-14）、`{cn_date}`（2026年12月14日）、`{time}`（20:53）、`{datetime}`、`{year}`、`{month}`、`{day}`、`{weekday}`（周日…周六）。候选窗预览模板原文，提交时才展开。短语是**精确编码**匹配，不参与前缀补全；编码用拼音全拼或简拼都行，但不要与常用全拼前缀重名（例如 `zg` 会顶掉「中国」的词典候选），也不要占用快捷模式保留的 `v` 前缀（如 `vj` / `vc` / `vr` / `vu` / `v1`–`v9`）。托盘菜单也有「编辑自定义短语…」直接打开该文件。
+
+### 🧠 整句记忆与离线上下文重排
+
+**整句记忆**（`enable_memory`，默认开启）：输入完整拼音并选择组句候选上屏后，引擎把「规范拼音编码 → 上屏文本」记入 `~/.local/share/qingwu/memory.tsv`，每行 `编码<TAB>文字<TAB>次数`。下次输入同一编码时，记忆项以注释「记」排在候选前列，优先于普通精确词、低于自定义短语；重复选择会累加次数。为避免无限增长，每个编码最多保留 5 条、全局最多 5000 个编码，加载或新增超限时淘汰使用次数最少的编码桶（同次数按编码稳定决胜）。只记录完整输入且属于组句层的候选，快捷符号 / 日期 / 计算器等工具结果、自定义短语与部分选词不写入；文件为空时不会创建空记忆文件。繁体模式下记忆仍保存简体原文，预览与上屏再按当前 `traditional` 设置转换，因此随时切换简繁不会丢记忆。关闭 `enable_memory` 后既不显示「记」候选也不记录新记忆。
+
+**离线上下文重排**（`enable_bigram`，默认开启）：引擎从数据目录读取 `qingwu-bigrams.tsv`，格式为 `前词<TAB>后词<TAB>权重`，随包附带 271 条人工整理的通用常用搭配（代词与动词、虚词、日常动作、处所、祝福语等），并非由评测语料生成或训练。组句动态规划在相邻词之间加入 `1.2 × log10(1+权重)` 的转移加分；未收录词对加分为 0，因此不会凭空压低原有词频选择。该表不参与精确整词、前缀补全与简拼排序；文件缺失、为空或包含损坏行时自动忽略坏行或退回纯词频模型，不影响输入。可用 `qingwu-config --set enable_bigram 0` 或托盘「上下文重排」关闭并热加载。
 
 ### 🧹 用户词库管理
 
@@ -366,7 +380,7 @@ cmake --build build -j$(nproc)
 ./build/qingwu-bench --data build/data
 ```
 
-`qingwu-eval` 在隔离的临时配置与空用户词库中驱动真实 `Engine` 跑完整评测集（415 条：全拼词 / 自然整句 / 简拼 / 前缀补全 / 简拼与全拼冲突 / 零频低频保留），输出各分类 top1 / top3 / top9、MRR、词典零频 / 低频分布与首页候选构成审计。当前基线为总 top1 95.7%、top3 98.8%、top9 100%、MRR 0.974（整句 top1 93.7%、top9 100%）。`--baseline` 逐条比较名次并在变差或缺项时失败，`--write-baseline` 刷新基线，`--json` 写入机器可读报告，`--min-top1-category 分类=比例` 设置分类 top1 下限，`--require-top N` 要求全部目标进入前 N。`tests/eval_known_limits.tsv` 单独记录当前纯词频模型仍有同音或分词歧义的样本，不计入门禁；`qingwu-bench` 输出初始化耗时、按键延迟 avg / p50 / p95 / p99 / max 与峰值 RSS（仅探针，不设时间门禁）。
+`qingwu-eval` 在隔离的临时配置与空用户词库中驱动真实 `Engine` 跑完整评测集（415 条：全拼词 / 自然整句 / 简拼 / 前缀补全 / 简拼与全拼冲突 / 零频低频保留），输出各分类 top1 / top3 / top9、MRR、词典零频 / 低频分布与首页候选构成审计。当前基线为总 top1 95.7%、top3 98.8%、top9 100%、MRR 0.974（整句 top1 93.7%、top9 100%）。P6 默认开启离线 bigram 重排后，这 415 条仍保持相同总基线、逐条名次无任何退步，其中 `woxiangheyibeikafei`（我想喝一杯咖啡）从第 6 名提升到第 4 名。`--baseline` 逐条比较名次并在变差或缺项时失败，`--write-baseline` 刷新基线，`--json` 写入机器可读报告，`--min-top1-category 分类=比例` 设置分类 top1 下限，`--require-top N` 要求全部目标进入前 N。`tests/eval_known_limits.tsv` 单独记录当前模型仍有同音或分词歧义的样本，不计入门禁；`qingwu-bench` 输出初始化耗时、按键延迟 avg / p50 / p95 / p99 / max 与峰值 RSS（仅探针，不设时间门禁）。整句记忆默认开启，但 `qingwu-eval` 使用隔离空用户目录，不会受本机记忆影响。
 
 `qingwu-query` 的按键转义：`\B` 退格、`\D` 删除、`\<` / `\>` 左右移动、`\H` 行首、`\]` 行尾、`\R` 回车、`\E` Esc、`\S` 空格、`\N` / `\P` 翻页、`\T` 切换中英文；`--expect` / `--expect-commit` 用于断言。
 
@@ -381,7 +395,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 
 | 测试 | 内容 |
 | --- | --- |
-| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、本地工具箱（四则 / 括号 / 幂 / 百分比、人民币大写边界、Unicode 码位与拒绝项、UUID v4、数字追加进算式、`=` 提交、不计词频）、以词定字（首 / 末字、单字候选回落成对标点、繁体词组上下文）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、繁体转换（词组优先、非中文保留、预览 / 提交 / 短语模板、词频仍按简体保存、热切换）、中英切换，以及按词频动态规划组句（零频片段不劫持整句、句末语气词优先、零频整词仍可检索且完整编码词不挤压精确同音词）、前缀补全压过组句、`'` 显式音节边界整句分词、零频候选治理与截断 / 全零词典头拒绝 |
+| `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、本地工具箱（四则 / 括号 / 幂 / 百分比、人民币大写边界、Unicode 码位与拒绝项、UUID v4、数字追加进算式、`=` 提交、不计词频）、以词定字（首 / 末字、单字候选回落成对标点、繁体词组上下文）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、繁体转换（词组优先、非中文保留、预览 / 提交 / 短语模板、词频仍按简体保存、热切换）、中英切换，以及按词频动态规划组句（零频片段不劫持整句、句末语气词优先、零频整词仍可检索且完整编码词不挤压精确同音词）、前缀补全压过组句、`'` 显式音节边界整句分词、零频候选治理、截断 / 全零词典头拒绝，以及 P6 的 bigram 解析（BOM、坏行跳过、重复项取大、缺表退化为空）、开关热重载、整句记忆（命中 / 落盘 / 重载 / 选择自增 / 关闭不写盘 / 繁体存简体并转换预览 / 5000 编码上限裁剪与最弱淘汰） |
 | `lexicon_eval` | `tests/eval_cases.tsv` 可复现评测集（415 条：全拼词 / 整句 / 简拼 / 前缀 / 简拼与全拼冲突 / 零频低频保留）；输出分类 top1 / top3 / top9 / MRR、词典零频与低频分布、首页候选构成审计；逐条对比 `tests/eval_baseline.tsv`（名次变差或缺失即失败），并写 `eval_report.json`；要求目标全部进入前 9、总 top1 ≥ 95%、整句 top1 ≥ 93%；已知歧义样本另存 `tests/eval_known_limits.tsv` |
 | `bench_smoke` | `qingwu-bench` 隔离配置冒烟：打开词典并计时少量按键，输出初始化耗时、延迟分位数与峰值 RSS |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | 词典索引、组句、简拼、小鹤方案加载与部分选词、双拼转换，以及 `z/zh`、`f/h`、`ian/iang`、`uan/uang` 模糊音端到端 |
@@ -389,7 +403,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | `quick_toolbox_calc` / `quick_toolbox_rmb` / `quick_toolbox_unicode` | 端到端验证 `vjs12+3*4=` → `24`、`vrmb1234.56` → 人民币大写、`vuni4e2d` → `中` |
 | `word_char_extract` | `nihao]` 从首选词「你好」取末字「好」上屏 |
 | `traditional_output` / `traditional_phrase` | 开启 `traditional` 后端到端验证候选预览与提交转为繁体（`中国→中國`），以及词组优先映射（`头发→頭髮`） |
-| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、标点成对、繁体中文键与 10 位模糊音掩码，拒绝非布尔繁体值） |
+| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、标点成对、繁体中文、`enable_memory`、`enable_bigram` 与 10 位模糊音掩码，拒绝非布尔值） |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
 | `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、socket 与退出流程；缺 Gtk 时跳过 |
@@ -472,6 +486,7 @@ qingwu-ime/
 ├── data/
 │   ├── qingwu-extra.tsv   # 青梧品牌词与现代词补充词库（构建期合并）
 │   ├── qingwu-full.tsv.gz # 上游全量未标注词组及 pypinyin 读音（构建期合并）
+│   ├── qingwu-bigrams.tsv # 离线 word bigram 通用搭配表（构建期复制到数据目录）
 │   ├── skins/             # 12 套 Fcitx 4 皮肤（已提交的生成产物）
 │   └── fcitx5-themes/     # 对应的 Fcitx 5 主题（由脚本转换）
 ├── scripts/               # 构建、打包、词典 / 皮肤生成、截图、qingwu-config / qingwu-tray

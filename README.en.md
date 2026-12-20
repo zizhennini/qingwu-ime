@@ -16,6 +16,7 @@
 - ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 10 fuzzy groups / 5 double-pinyin schemes / frequency-scored DP sentence composition / partial selection / custom phrases / `v` quick symbols and dates / local toolbox
 - ✍️ **Paired punctuation and quick input**: brackets and quotes auto-close with the caret inside; the matching closing key skips ahead. In full pinyin, `v1`–`v9` pick symbol sets (including Greek letters, box drawing and emoji), `vrq` / `vsj` / `vzt` insert date and time, `vjs` calculates, `vrmb` writes RMB uppercase, `vuni` looks up Unicode and `vuuid` generates a UUID; `[` / `]` take the first / last character of a candidate word
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 12 themes (7 exclusive to Qingwu), mouse selection and paging
+- 🧠 **Offline ranking v2**: complete-sentence commits are remembered per pinyin code as a top「记」candidate; a lightweight general word-bigram table reranks dynamic-programming composition, and both can be disabled independently
 - 🔤 **Simplified / traditional output**: enable `traditional` to convert candidate previews and commits to traditional Chinese using bundled OpenCC mappings, while frequency learning stays keyed by simplified words
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
 
@@ -32,7 +33,9 @@
 | **Full pinyin / initials** | Complete pinyin and first-letter initials, with prefix completion while typing |
 | **Double pinyin** | Xiaohe, Ziranma, Microsoft, Sogou and ABC schemes, switchable at any time |
 | **Fuzzy pinyin** | 10 optional groups: `z/zh`, `c/ch`, `s/sh`, `n/l`, `f/h`, `an/ang`, `en/eng`, `in/ing`, `ian/iang`, `uan/uang`; each complete syllable splits into initial and final before matching whole finals (so `an/ang` never rewrites `jiang` or `guang`), all syllable combinations are generated, and an unfinished trailing syllable only applies initial rules |
-| **Frequency-scored DP sentence composition** | Type a whole sentence's pinyin at once and the composer walks every reachable syllable boundary using word frequencies (`mingtiandeshijie → 明天的世界`), with a small bonus for whole-code phrases and sentence-final particles (`吧` / `吗`). Zero-frequency supplement entries stay available for exact whole-word lookup but never join internal sentence edges, so a long phrase such as `明天的事` can no longer hijack the sentence as `明天的事` + `接`. You can still select one syllable to keep typing |
+| **Frequency-scored DP sentence composition** | Type a whole sentence's pinyin at once and the composer walks every reachable syllable boundary using word frequencies (`mingtiandeshijie → 明天的世界`), with small bonuses for whole-code phrases, sentence-final particles (`吧` / `吗`) and lightweight word-bigram collocations. Zero-frequency supplement entries stay available for exact whole-word lookup but never join internal sentence edges, so a long phrase such as `明天的事` can no longer hijack the sentence as `明天的事` + `接`. You can still select one syllable to keep typing |
+| **Offline context reranking** | Sentence composition reads the bundled lightweight general collocation table `qingwu-bigrams.tsv` (`previous<TAB>next<TAB>weight`) and adds a small `1.2 × log10(1+weight)` transition bonus between adjacent words to resolve common homophone or segmentation ties (for example `woxiangheyibeikafei` moves from rank 6 to rank 4); it never affects exact matches, prefix completion or initials, missing pairs add zero, and a missing or damaged table falls back to the unigram model; disable with `enable_bigram` |
+| **Sentence memory** | After committing a full-input composed sentence, the engine remembers the code-to-text result in `~/.local/share/qingwu/memory.tsv` (`code<TAB>text<TAB>count`); the same code shows a「记」candidate at the top, above ordinary exact words but below custom phrases. Up to 5 entries per code and 5,000 codes overall, evicting the least-used code buckets; only complete-input sentence results are recorded, not quick tools/dates, custom phrases or partial selections; in traditional mode the simplified original is stored and converted on preview/commit; disable with `enable_memory` |
 | **Custom phrases** | Emit long text from a code, with `{date}` / `{time}` / `{weekday}` templates expanded on commit; manage from the tray or `qingwu-config` |
 | **Quick symbols / dates** | In full-pinyin mode a leading `v` opens built-ins: `v1`–`v9` list symbol categories (Chinese punctuation, brackets, math, arrows/shapes, circled numbers/units, common marks, Greek letters, box drawing/blocks, emoji); `vrq` date, `vsj` time, `vrqsj` date-time, `vxq` weekday, `vzt` yesterday, `vjt` today, `vmt` tomorrow, `vht` day after tomorrow, `vqt` day before yesterday and more. Only built-in quick prefixes trigger it, so other `v`-starting codes still work as custom phrases (`vjs` / `vcalc`, `vrmb`, `vuni` and `vuuid` are reserved too). Selections are not learned into the user dictionary; disabled in double-pinyin schemes |
 | **Local toolbox** | Uses the same full-pinyin `v` quick codes: candidates show live results, Space commits and `=` commits immediately in the calculator (a UUID candidate can also be picked by digit), nothing is learned and double-pinyin disables it. `vjs` (or `vcalc`) + expression: `vjs12+3*4` → `24`, `vcalc(1+2)^3` → `27`, supporting `+ - * / ^ % ( )`, decimals and parentheses (`^` is right-associative, `%` is postfix percent, malformed input or division by zero shows no candidate, and `-` / `=` act as operators instead of paging inside the calculator); `vrmb` + amount: `vrmb1234.56` → `壹仟贰佰叁拾肆元伍角陆分` (up to 12 integer digits and 2 decimals); `vuni` + hex codepoint: `vuni4e2d` → `中`, `vuni0x1f600` / `vuniu+1f600` → `😀` (surrogates, control codes and out-of-range values are rejected); `vuuid` generates a random UUID v4 |
@@ -55,7 +58,7 @@
 ### 🖥️ Tray and configuration
 
 - `qingwu-tray` starts at login and shows the phoenix-feather icon **only while Qingwu is active** (jade when active, muted gray-green when unfocused)
-- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, default English, paired punctuation, traditional Chinese and themes
+- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, sentence memory, context reranking, default English, paired punctuation, traditional Chinese and themes
 - It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
 
 ### 🐱 Desktop pet
@@ -66,7 +69,7 @@
 - The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
 - On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; X11 sessions are fully native
 
-> ℹ️ **Not ported** (Windows-only or dependent on closed components): the Laya context recommendation model, offline translation, voice input, taskbar menu, auto-update, backup/migration GUI and IMM compatibility layer.
+> ℹ️ **Not ported** (Windows-only or dependent on closed components): the Laya context recommendation model, offline translation, voice input, taskbar menu, auto-update, backup/migration GUI and IMM compatibility layer. Qingwu ships its own optional local word-bigram reranker and sentence memory, unrelated to the Laya model.
 
 ---
 
@@ -175,10 +178,11 @@ src/core/engine.cpp     —— session state, candidates, composition, learning,
    ├── dictionary.cpp   —— mmap read-only indexes (full pinyin / initials)
    ├── pinyin.cpp       —— syllable splitting, fuzzy variants, double-pinyin conversion
    ├── traditional.cpp  —— OpenCC simplified-to-traditional mappings (optional)
+   ├── bigram.cpp       —— offline word-bigram collocation parser and scorer
    ├── toolbox.cpp      —— local toolbox (calculator / RMB / Unicode / UUID)
    └── config.cpp       —— XDG configuration (nlohmann/json)
    ▲
-data/                   —— binary dictionaries generated at build time from upstream data
+data/                   —— binary dictionaries generated at build time + lightweight bigram table
 ```
 
 The build detects the framework SDKs available on the host (`QINGWU_ENABLE_FCITX4` / `QINGWU_ENABLE_FCITX5`, `AUTO` by default): an Fcitx 5 machine builds only the Fcitx 5 addon, an Fcitx 4 machine only the Fcitx 4 addon; with both installed, both are built and the deb's `Depends` picks `fcitx-bin | fcitx5` based on the actual artifacts. CI overrides auto-detection with `QINGWU_FRONTEND` so each distribution ships only its target framework.
@@ -216,6 +220,8 @@ qingwu-config --set theme_light qingwu-zhuying
 qingwu-config --set theme_dark qingwu
 qingwu-config --set chinese_punctuation 1
 qingwu-config --set paired_punctuation 1  # paired punctuation auto-close (default 1)
+qingwu-config --set enable_memory 1     # sentence memory (default 1)
+qingwu-config --set enable_bigram 1     # offline word-bigram sentence reranking (default 1)
 qingwu-config --set traditional 1       # traditional Chinese output (default 0)
 qingwu-config --add-phrase zg 中国
 qingwu-config --add-phrase rq "今天是{date}"
@@ -233,6 +239,8 @@ qingwu-config --list-phrases
 | `enable_initials` | 0 / 1 | `1` | First-letter initials |
 | `enable_sentence` | 0 / 1 | `1` | Syllable-by-syllable sentence composition |
 | `enable_phrases` | 0 / 1 | `1` | Custom phrases |
+| `enable_memory` | 0 / 1 | `1` | Local sentence memory: remember complete-input sentence results and rank them first for the same code |
+| `enable_bigram` | 0 / 1 | `1` | Offline word-bigram context reranking: lightweight general collocation table for composition, falling back automatically when absent |
 | `paired_punctuation` | 0 / 1 | `1` | Auto-close paired Chinese punctuation (brackets / quotes) |
 | `traditional` | 0 / 1 | `0` | Traditional Chinese output: previews and commits use OpenCC mappings; frequency learning stays simplified |
 | `default_english` | 0 / 1 | `0` | Fcitx 4 only |
@@ -240,7 +248,7 @@ qingwu-config --list-phrases
 | `theme_light` | skin id | `qingwu-zhuying` | Skin used when the desktop prefers light |
 | `theme_dark` | skin id | `qingwu` | Skin used when the desktop prefers dark |
 
-Only `qingwu-config` or manual editing writes the config; the engine never writes it back (on framework exit it saves only learned words to `user.tsv`). After writing, `qingwu-config` detects the running framework and requests a hot reload: Fcitx 5 via `Controller1.ReloadAddonConfig("qingwu")` (the addon also watches `~/.config/qingwu/` with inotify as a fallback), Fcitx 4 via `ReloadConfig`. Both take effect immediately without restarting the framework.
+Only `qingwu-config` or manual editing writes the config; the engine never writes it back (on framework exit it saves learned words to `user.tsv` and local sentence memory to `memory.tsv`). After writing, `qingwu-config` detects the running framework and requests a hot reload: Fcitx 5 via `Controller1.ReloadAddonConfig("qingwu")` (the addon also watches `~/.config/qingwu/` with inotify as a fallback), Fcitx 4 via `ReloadConfig`. Both take effect immediately without restarting the framework.
 
 ### ✍️ Custom phrases
 
@@ -256,6 +264,12 @@ qingwu-config --list-phrases
 ```
 
 Supported templates: `{date}` (2026-12-14), `{cn_date}` (2026年12月14日), `{time}` (20:53), `{datetime}`, `{year}`, `{month}`, `{day}`, `{weekday}` (周日…周六). The candidate window previews the template literally and expands it only on commit. Phrases match the **exact code** and do not participate in prefix completion; the code may be full pinyin or initials, but avoid clashing with a common full-pinyin prefix (for example `zg` shadows the dictionary candidate 中国). The tray's “Edit custom phrases…” item opens the file directly.
+
+### 🧠 Sentence memory and offline context reranking
+
+**Sentence memory** (`enable_memory`, on by default): after typing a complete pinyin string and committing a composed-sentence candidate, the engine stores “canonical pinyin code → committed text” in `~/.local/share/qingwu/memory.tsv`, one `code<TAB>text<TAB>count` row per line. On the next input of the same code, remembered entries appear at the top with the「记」comment, above ordinary exact words and below custom phrases; selecting one again increments its count. To keep the cache bounded, each code keeps at most 5 entries and the whole cache at most 5,000 codes, evicting the least-used code buckets on load or insertion (ties broken deterministically by code). Only complete-input sentence-tier selections are recorded; quick symbols, dates, calculator/toolbox results, custom phrases and partial selections are not. An empty cache does not create an empty memory file. In traditional mode the simplified original is stored and converted on preview/commit according to the current `traditional` setting, so switching scripts never loses memory. Disabling `enable_memory` hides「记」candidates and stops recording.
+
+**Offline context reranking** (`enable_bigram`, on by default): the engine reads `qingwu-bigrams.tsv` from its data directory, formatted as `previous<TAB>next<TAB>weight`. The bundled table contains 271 hand-curated general collocations (pronoun/verb, function words, daily actions, places, greetings), not generated or trained from the evaluation corpus. Sentence DP adds a `1.2 × log10(1+weight)` transition bonus between adjacent words; unlisted pairs add zero and are never penalized, so existing frequency choices are not overridden without evidence. The table does not affect exact matches, prefix completion or initials. A missing, empty or malformed file ignores bad rows or falls back to the unigram model without affecting input. Disable with `qingwu-config --set enable_bigram 0` or the tray's context-reranking toggle; it hot-reloads.
 
 ### 🧹 Learned word management
 
@@ -365,7 +379,7 @@ cmake --build build -j$(nproc)
 ./build/qingwu-bench --data build/data
 ```
 
-`qingwu-eval` drives the real `Engine` in an isolated temporary profile with an empty user dictionary across the full corpus (415 cases: words / natural sentences / initials / prefixes / initials-vs-full-pinyin conflicts / zero- and low-frequency retention). It reports per-category top-1 / top-3 / top-9 and MRR, dictionary zero/low-frequency distribution, and a top-page candidate audit. The current baseline is overall top-1 95.7%, top-3 98.8%, top-9 100% and MRR 0.974 (sentences top-1 93.7%, top-9 100%). `--baseline` compares every case's rank and fails on any regression or missing case, `--write-baseline` refreshes it, `--json` writes a machine-readable report, `--min-top1-category CATEGORY=RATIO` sets per-category top-1 floors, and `--require-top N` requires every target within the first N candidates. `tests/eval_known_limits.tsv` separately records cases where the frequency-only model still picks a homophone or ambiguous segmentation; they are not gated. `qingwu-bench` reports initialization time, average / p50 / p95 / p99 / max key latency and peak RSS as a probe, without a timing gate.
+`qingwu-eval` drives the real `Engine` in an isolated temporary profile with an empty user dictionary across the full corpus (415 cases: words / natural sentences / initials / prefixes / initials-vs-full-pinyin conflicts / zero- and low-frequency retention). It reports per-category top-1 / top-3 / top-9 and MRR, dictionary zero/low-frequency distribution, and a top-page candidate audit. The current baseline is overall top-1 95.7%, top-3 98.8%, top-9 100% and MRR 0.974 (sentences top-1 93.7%, top-9 100%). With the default P6 offline bigram reranking enabled, those 415 cases keep the same overall baseline with no per-case rank regression, while `woxiangheyibeikafei` (我想喝一杯咖啡) improves from rank 6 to rank 4. `--baseline` compares every case's rank and fails on any regression or missing case, `--write-baseline` refreshes it, `--json` writes a machine-readable report, `--min-top1-category CATEGORY=RATIO` sets per-category top-1 floors, and `--require-top N` requires every target within the first N candidates. `tests/eval_known_limits.tsv` separately records cases where the model still picks a homophone or ambiguous segmentation; they are not gated. `qingwu-bench` reports initialization time, average / p50 / p95 / p99 / max key latency and peak RSS as a probe, without a timing gate. Sentence memory is on by default, but `qingwu-eval` uses an isolated empty profile, so local memory never affects it.
 
 `qingwu-query` key escapes: `\B` Backspace, `\D` Delete, `\<` / `\>` move left/right, `\H` line start, `\]` line end, `\R` Enter, `\E` Esc, `\S` Space, `\N` / `\P` page, `\T` toggle Chinese/English; `--expect` / `--expect-commit` assert results.
 
@@ -380,7 +394,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 
 | Test | Coverage |
 | --- | --- |
-| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (`v1`–`v9` categories, emoji paging, relative dates, `v`-prefixed custom phrase fallback), local toolbox (arithmetic / parentheses / powers / percent, RMB uppercase edge cases, Unicode codepoints and rejected values, UUID v4, digits extending expressions, `=` commit, no frequency learning), take-character-from-word (first / last character, single-character fallback to paired punctuation, traditional phrase context), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and 10 fuzzy groups (initial/final split, whole-final matching, initial-only tails, 24-variant cap), traditional conversion (phrase priority, non-Chinese preserved, preview / commit / phrase templates, simplified frequency storage, live toggle), Chinese/English switching, and frequency-scored DP sentence composition (zero-frequency fragments cannot hijack sentences, sentence-final particles win over homophones, zero-frequency whole words stay searchable, and full-word inputs do not bury exact homophones), prefix completions outranking composition, explicit `'` syllable boundaries in sentence composition, zero-frequency candidate governance, and rejection of truncated or zeroed dictionary headers |
+| `engine_regressions` | Cursor editing, Caps Lock, config reload, paging, initials, punctuation, paired bracket/quote caret movement and skipping, `v` quick symbols and dates (`v1`–`v9` categories, emoji paging, relative dates, `v`-prefixed custom phrase fallback), local toolbox (arithmetic / parentheses / powers / percent, RMB uppercase edge cases, Unicode codepoints and rejected values, UUID v4, digits extending expressions, `=` commit, no frequency learning), take-character-from-word (first / last character, single-character fallback to paired punctuation, traditional phrase context), out-of-range digit selection keeping the composition, custom phrases, staged dictionary hot reload (`#replace` plus incremental `#remove` keeping other unsaved counts), syllable splitting and 10 fuzzy groups (initial/final split, whole-final matching, initial-only tails, 24-variant cap), traditional conversion (phrase priority, non-Chinese preserved, preview / commit / phrase templates, simplified frequency storage, live toggle), Chinese/English switching, frequency-scored DP sentence composition (zero-frequency fragments cannot hijack sentences, sentence-final particles win over homophones, zero-frequency whole words stay searchable, and full-word inputs do not bury exact homophones), prefix completions outranking composition, explicit `'` syllable boundaries in sentence composition, zero-frequency candidate governance, rejection of truncated or zeroed dictionary headers, and P6 checks for bigram parsing (BOM, bad-row skipping, duplicate max weight, missing-table empty fallback), live option reload, and sentence memory (hit / persistence / reload / increment on selection / disabled writes nothing / simplified storage with traditional preview conversion / 5,000-code cap pruning and least-used eviction) |
 | `lexicon_eval` | Reproducible corpus `tests/eval_cases.tsv` (415 cases: words / sentences / initials / prefixes / initials-vs-full-pinyin conflicts / zero- and low-frequency retention); reports per-category top-1 / top-3 / top-9 / MRR, dictionary zero/low-frequency distribution and top-page candidate audit; compares every case against `tests/eval_baseline.tsv` (any rank regression or missing case fails) and writes `eval_report.json`; requires every target in the top 9, overall top-1 ≥ 95% and sentence top-1 ≥ 93%; ambiguous known limits live in `tests/eval_known_limits.tsv` |
 | `bench_smoke` | `qingwu-bench` isolated-profile smoke run: opens the dictionary and times a few keys, reporting initialization time, latency percentiles and peak RSS |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | Dictionary indexes, sentence composition, initials, Xiaohe loading and partial selection, double-pinyin conversion and end-to-end `z/zh`, `f/h`, `ian/iang` and `uan/uang` fuzzy pinyin |
@@ -388,7 +402,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 | `quick_toolbox_calc` / `quick_toolbox_rmb` / `quick_toolbox_unicode` | End-to-end `vjs12+3*4=` → `24`, `vrmb1234.56` → RMB uppercase, `vuni4e2d` → `中` |
 | `word_char_extract` | `nihao]` takes the last character `好` from the first candidate `你好` |
 | `traditional_output` / `traditional_phrase` | End-to-end traditional preview and commit with `traditional` enabled (`中国→中國`), plus phrase-first mapping (`头发→頭髮`) |
-| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including follow-system, paired-punctuation, traditional and ten-bit fuzzy mask keys, with non-boolean traditional values rejected |
+| `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including follow-system, paired-punctuation, traditional, `enable_memory`, `enable_bigram` and ten-bit fuzzy mask keys, with non-boolean values rejected |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`, incremental `#remove` directives and `#replace` snapshots, ordered replay after removal plus merge import, pending semantics and empty-dictionary messages |
 | `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
@@ -471,6 +485,7 @@ qingwu-ime/
 ├── data/
 │   ├── qingwu-extra.tsv   # curated Qingwu and modern-word supplement (merged at build time)
 │   ├── qingwu-full.tsv.gz # full upstream untagged phrases with pypinyin readings (merged at build time)
+│   ├── qingwu-bigrams.tsv # offline general word-bigram collocation table (copied to data dir at build time)
 │   ├── skins/             # 12 Fcitx 4 skins (committed generated artifacts)
 │   └── fcitx5-themes/     # matching Fcitx 5 themes (converted by script)
 ├── scripts/               # build, packaging, dictionary/skin generation, screenshots, qingwu-config / qingwu-tray

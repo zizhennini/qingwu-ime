@@ -7,6 +7,7 @@
 // page-size guard. Each scenario gets its own Engine because the config is
 // read from XDG_CONFIG_HOME at initialize()/reload time.
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -16,6 +17,7 @@
 #include <unistd.h>
 #include <vector>
 
+#include "core/bigram.h"
 #include "core/engine.h"
 #include "core/toolbox.h"
 
@@ -79,6 +81,14 @@ bool contains(const std::vector<qingwu::Candidate>& list, const std::string& tex
         if (c.text == text) return true;
     }
     return false;
+}
+
+std::size_t index_of(const std::vector<qingwu::Candidate>& list,
+                     const std::string& text) {
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (list[i].text == text) return i;
+    }
+    return list.size();
 }
 
 }  // namespace
@@ -1396,6 +1406,316 @@ int main(int argc, char** argv) {
         type(engine, "toufa");
         CHECK_MSG(engine.process(ch('[')).commit == "頭",
                   "[ takes the converted first character");
+    }
+
+    // ---- P6: lightweight word bigram reranking and local memory cache ----
+    {
+        // Direct parser/model checks: malformed rows are ignored, duplicates
+        // keep the largest weight, and a missing table degrades to empty.
+        char bigram_tpl[] = "/tmp/qingwu-bigram-XXXXXX";
+        char* bigram_dir = ::mkdtemp(bigram_tpl);
+        CHECK_MSG(bigram_dir != nullptr, "create bigram test dir");
+        if (bigram_dir) {
+            const std::string table_path =
+                std::string(bigram_dir) + "/qingwu-bigrams.tsv";
+            {
+                std::ofstream table(table_path, std::ios::binary | std::ios::trunc);
+                table << "\xef\xbb\xbf# comment\n"
+                      << "我\t想\t99\n"
+                      << "我\t想\t999\n"
+                      << "你\t好\t1\n"
+                      << "缺列\n"
+                      << "坏\t权重\t0\n"
+                      << "坏\t权重\tabc\n"
+                      << "多\t一\t列\t2\n";
+            }
+            qingwu::BigramModel model;
+            CHECK_MSG(model.load(table_path), "bigram table loads");
+            CHECK_MSG(model.size() == 2, "bigram parser keeps valid pairs only");
+            CHECK_MSG(std::fabs(model.score("我", "想") -
+                                std::log10(1000.0)) < 1e-9,
+                      "bigram duplicate keeps larger weight");
+            CHECK_MSG(std::fabs(model.score("你", "好") -
+                                std::log10(2.0)) < 1e-9,
+                      "bigram score is log10(1+weight)");
+            CHECK_MSG(model.score("没", "有") == 0.0,
+                      "missing bigram pair contributes zero");
+            qingwu::BigramModel missing;
+            CHECK_MSG(!missing.load(std::string(bigram_dir) + "/absent.tsv") &&
+                          missing.empty(),
+                      "missing bigram table degrades to empty");
+            ::unlink(table_path.c_str());
+            ::rmdir(bigram_dir);
+        }
+
+        write_phrases(config_home, "");
+        write_config(config_home, "{}");
+        const std::string bigram_user = user_dir + "-p6-bigram";
+        ::mkdir(bigram_user.c_str(), 0755);
+        std::remove((bigram_user + "/memory.tsv").c_str());
+        std::remove((bigram_user + "/user.tsv").c_str());
+
+        // The bundled table resolves a natural-sentence tie better with the
+        // feature enabled (我想喝一杯咖啡 moves from 6th to 4th).
+        write_config(config_home,
+                     "{\"enable_bigram\": true, \"enable_memory\": false}");
+        qingwu::Engine enabled;
+        CHECK_MSG(enabled.initialize(data_dir, bigram_user),
+                  "initialize bigram enabled");
+        type(enabled, "woxiangheyibeikafei");
+        const std::size_t enabled_rank =
+            index_of(enabled.display_candidates(), "我想喝一杯咖啡");
+
+        write_config(config_home,
+                     "{\"enable_bigram\": false, \"enable_memory\": false}");
+        qingwu::Engine disabled;
+        CHECK_MSG(disabled.initialize(data_dir, bigram_user),
+                  "initialize bigram disabled");
+        type(disabled, "woxiangheyibeikafei");
+        const std::size_t disabled_rank =
+            index_of(disabled.display_candidates(), "我想喝一杯咖啡");
+        CHECK_MSG(enabled_rank == 3 && disabled_rank == 5,
+                  "bundled bigram table improves sentence rank");
+        CHECK_MSG(enabled_rank < disabled_rank,
+                  "enabling bigram outranks the unigram-only rank");
+
+        // Toggling the option hot-reloads on the same composition.
+        write_config(config_home,
+                     "{\"enable_bigram\": false, \"enable_memory\": false}");
+        enabled.reload_config();
+        CHECK_MSG(index_of(enabled.display_candidates(), "我想喝一杯咖啡") ==
+                      disabled_rank,
+                  "hot reload turns bigram reranking off");
+        write_config(config_home,
+                     "{\"enable_bigram\": true, \"enable_memory\": false}");
+        enabled.reload_config();
+        CHECK_MSG(index_of(enabled.display_candidates(), "我想喝一杯咖啡") ==
+                      enabled_rank,
+                  "hot reload turns bigram reranking back on");
+
+        // Memory hit, persistence, increment and reload.
+        write_config(config_home,
+                     "{\"enable_memory\": true, \"enable_bigram\": false}");
+        const std::string mem_dir = user_dir + "-p6-memory";
+        ::mkdir(mem_dir.c_str(), 0755);
+        std::remove((mem_dir + "/memory.tsv").c_str());
+        std::remove((mem_dir + "/user.tsv").c_str());
+        {
+            qingwu::Engine first;
+            CHECK_MSG(first.initialize(data_dir, mem_dir),
+                      "initialize memory writer");
+            type(first, "yuannimeitiankaixin");
+            const auto list = first.display_candidates();
+            const std::size_t hit = index_of(list, "愿你每天开心");
+            CHECK_MSG(hit < list.size(), "sentence candidate available to remember");
+            CHECK_MSG(first.select_visible(hit) == "愿你每天开心",
+                      "select sentence to remember");
+            CHECK_MSG(first.save(), "save local memory");
+        }
+        {
+            std::ifstream in(mem_dir + "/memory.tsv");
+            std::string line;
+            bool header = false;
+            bool row = false;
+            while (std::getline(in, line)) {
+                if (!line.empty() && line[0] == '#') header = true;
+                if (line == "yuannimeitiankaixin\t愿你每天开心\t1") row = true;
+            }
+            CHECK_MSG(header && row, "memory.tsv stores code, text and count");
+        }
+        {
+            qingwu::Engine second;
+            CHECK_MSG(second.initialize(data_dir, mem_dir),
+                      "initialize memory reader");
+            type(second, "yuannimeitiankaixin");
+            const auto list = second.display_candidates();
+            CHECK_MSG(!list.empty() && list.front().text == "愿你每天开心" &&
+                          list.front().comment == "记",
+                      "remembered sentence wins for the same code after reload");
+            CHECK_MSG(type_space(second) == "愿你每天开心",
+                      "remembered sentence commits again");
+            CHECK_MSG(second.save(), "save incremented memory");
+        }
+        {
+            std::ifstream in(mem_dir + "/memory.tsv");
+            std::string line;
+            bool row = false;
+            while (std::getline(in, line)) {
+                if (line == "yuannimeitiankaixin\t愿你每天开心\t2") row = true;
+            }
+            CHECK_MSG(row, "selecting a remembered candidate increments count");
+        }
+        {
+            // An explicit custom phrase always outranks the local memory.
+            // Keep the code within the 16-letter phrase-code limit.
+            write_config(config_home,
+                         "{\"enable_memory\": true, \"enable_bigram\": false}");
+            write_phrases(config_home, "");
+            const std::string phrase_dir = user_dir + "-p6-memory-phrase";
+            ::mkdir(phrase_dir.c_str(), 0755);
+            std::remove((phrase_dir + "/memory.tsv").c_str());
+            std::remove((phrase_dir + "/user.tsv").c_str());
+            qingwu::Engine phrase;
+            CHECK_MSG(phrase.initialize(data_dir, phrase_dir),
+                      "initialize memory/phrase precedence");
+            type(phrase, "woyoudianleile");
+            CHECK_MSG(phrase.select_visible(0) == "我有点累了",
+                      "select composed sentence for phrase precedence");
+            CHECK_MSG(phrase.save(), "save memory before phrase reload");
+            {
+                std::ifstream in(phrase_dir + "/memory.tsv");
+                std::string line;
+                bool row = false;
+                while (std::getline(in, line)) {
+                    if (line == "woyoudianleile\t我有点累了\t1") row = true;
+                }
+                CHECK_MSG(row, "phrase precedence fixture recorded memory");
+            }
+            write_phrases(config_home, "woyoudianleile\t自定义累了\n");
+            phrase.reload_config();
+            type(phrase, "woyoudianleile");
+            const auto with_phrase = phrase.display_candidates();
+            CHECK_MSG(!with_phrase.empty() &&
+                          with_phrase.front().text == "自定义累了" &&
+                          with_phrase.front().comment == "自",
+                      "custom phrase outranks remembered sentence");
+            write_phrases(config_home, "");
+        }
+        {
+            // Disabled memory neither surfaces nor records sentences.
+            write_config(config_home,
+                         "{\"enable_memory\": false, \"enable_bigram\": false}");
+            const std::string off_dir = user_dir + "-p6-memory-off";
+            ::mkdir(off_dir.c_str(), 0755);
+            std::remove((off_dir + "/memory.tsv").c_str());
+            std::remove((off_dir + "/user.tsv").c_str());
+            qingwu::Engine off;
+            CHECK_MSG(off.initialize(data_dir, off_dir),
+                      "initialize memory disabled");
+            type(off, "yuannimeitiankaixin");
+            for (const auto& c : off.display_candidates()) {
+                CHECK_MSG(c.comment != "记", "disabled memory shows no 记 entry");
+            }
+            const auto list = off.display_candidates();
+            const std::size_t hit = index_of(list, "愿你每天开心");
+            CHECK_MSG(hit < list.size(), "sentence candidate available when off");
+            CHECK_MSG(off.select_visible(hit) == "愿你每天开心",
+                      "select sentence with memory disabled");
+            CHECK_MSG(off.save(), "save with memory disabled");
+            std::ifstream check(off_dir + "/memory.tsv");
+            CHECK_MSG(!check.good(), "disabled memory writes no memory.tsv");
+        }
+        {
+            // Traditional preview converts output, but the cache stores the
+            // simplified canonical sentence so toggling script still works.
+            write_config(config_home,
+                         "{\"enable_memory\": true, \"traditional\": true, "
+                         "\"enable_bigram\": false}");
+            const std::string trad_dir = user_dir + "-p6-memory-trad";
+            ::mkdir(trad_dir.c_str(), 0755);
+            std::remove((trad_dir + "/memory.tsv").c_str());
+            std::remove((trad_dir + "/user.tsv").c_str());
+            qingwu::Engine trad;
+            CHECK_MSG(trad.initialize(data_dir, trad_dir),
+                      "initialize traditional memory writer");
+            type(trad, "yuannimeitiankaixin");
+            const auto list = trad.display_candidates();
+            const std::size_t hit = index_of(list, "願你每天開心");
+            CHECK_MSG(hit < list.size(), "traditional sentence candidate exists");
+            CHECK_MSG(trad.select_visible(hit) == "願你每天開心",
+                      "traditional sentence commits");
+            CHECK_MSG(trad.save(), "save traditional memory");
+            std::ifstream in(trad_dir + "/memory.tsv");
+            std::string line;
+            bool simplified = false;
+            bool traditional_stored = false;
+            while (std::getline(in, line)) {
+                if (line == "yuannimeitiankaixin\t愿你每天开心\t1") {
+                    simplified = true;
+                }
+                if (line == "yuannimeitiankaixin\t願你每天開心\t1") {
+                    traditional_stored = true;
+                }
+            }
+            CHECK_MSG(simplified && !traditional_stored,
+                      "memory stores simplified text under traditional output");
+            qingwu::Engine trad_reader;
+            CHECK_MSG(trad_reader.initialize(data_dir, trad_dir),
+                      "initialize traditional memory reader");
+            type(trad_reader, "yuannimeitiankaixin");
+            const auto list2 = trad_reader.display_candidates();
+            CHECK_MSG(!list2.empty() && list2.front().text == "願你每天開心",
+                      "remembered sentence previews converted to traditional");
+        }
+        {
+            // Capacity: a damaged/oversized file is pruned to the 5000-code
+            // cap by total selections, and a new code evicts the least used.
+            write_config(config_home,
+                         "{\"enable_memory\": true, \"enable_bigram\": false}");
+            const std::string cap_dir = user_dir + "-p6-memory-cap";
+            ::mkdir(cap_dir.c_str(), 0755);
+            std::remove((cap_dir + "/memory.tsv").c_str());
+            std::remove((cap_dir + "/user.tsv").c_str());
+            auto make_code = [](int value) {
+                std::string code(4, 'a');
+                for (int i = 3; i >= 0; --i) {
+                    code[static_cast<std::size_t>(i)] =
+                        static_cast<char>('a' + value % 26);
+                    value /= 26;
+                }
+                return code;
+            };
+            {
+                std::ofstream out(cap_dir + "/memory.tsv", std::ios::trunc);
+                out << "# memory cap fixture\n";
+                for (int i = 0; i <= 5000; ++i) {
+                    out << make_code(i) << "\t记忆" << i << "\t" << (i + 1)
+                        << "\n";
+                }
+                out << "bad\tline\n";
+            }
+            qingwu::Engine cap;
+            CHECK_MSG(cap.initialize(data_dir, cap_dir),
+                      "initialize capped memory");
+            const std::string low_code = make_code(0);
+            type(cap, low_code);
+            bool low_remembered = false;
+            for (const auto& c : cap.display_candidates()) {
+                if (c.comment == "记") low_remembered = true;
+            }
+            CHECK_MSG(!low_remembered,
+                      "load prunes the lowest-count code above the cap");
+            cap.reset();
+            const std::string high_code = make_code(5000);
+            type(cap, high_code);
+            const auto high_list = cap.display_candidates();
+            CHECK_MSG(!high_list.empty() &&
+                          high_list.front().text == "记忆5000" &&
+                          high_list.front().comment == "记",
+                      "load keeps the highest-count codes");
+            // Selecting a new sentence at capacity evicts the smallest bucket.
+            cap.reset();
+            type(cap, "yuannimeitiankaixin");
+            const auto sentences = cap.display_candidates();
+            const std::size_t hit = index_of(sentences, "愿你每天开心");
+            CHECK_MSG(hit < sentences.size(), "sentence exists at memory cap");
+            cap.select_visible(hit);
+            CHECK_MSG(cap.save(), "save memory at cap");
+            std::ifstream in(cap_dir + "/memory.tsv");
+            std::string line;
+            std::size_t rows = 0;
+            bool has_new = false;
+            bool has_evicted = false;
+            const std::string evicted = make_code(1) + "\t记忆1\t2";
+            while (std::getline(in, line)) {
+                if (line.empty() || line[0] == '#') continue;
+                ++rows;
+                if (line == "yuannimeitiankaixin\t愿你每天开心\t1") has_new = true;
+                if (line == evicted) has_evicted = true;
+            }
+            CHECK_MSG(rows == 5000 && has_new && !has_evicted,
+                      "memory record evicts least-used code at capacity");
+        }
     }
 
     // ---- truncated / invalid dictionary files fail closed -----------------
