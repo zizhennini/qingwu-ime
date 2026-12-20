@@ -420,10 +420,12 @@ static void run_tests_part2(Instance* instance, const ICUUID& uuid,
             out << "{\"fuzzy\": 1}";
         }
         addon->reloadConfig();
-        // z/zh fuzzy: zongguo resolves to 中国 (candidate 2).
+        // z/zh fuzzy: zongguo resolves to 中国 as the top candidate (the
+        // frequency-ranked DP/exact pipeline no longer inserts a greedy
+        // zong-guó sentence above the exact zhongguo result).
         frontend->call<ITestFrontend::pushCommitExpectation>("中国");
         type(instance, uuid,
-             {"z", "o", "n", "g", "g", "u", "o", "2"});
+             {"z", "o", "n", "g", "g", "u", "o", "space"});
         CHECK(ic->inputPanel().clientPreedit().toString().empty());
 
         {

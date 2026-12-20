@@ -132,6 +132,13 @@ int main(int argc, char** argv) {
                   "split keeps zhong before an incomplete final syllable");
         CHECK_MSG(table.split("zho") == zho,
                   "split keeps an incomplete first syllable whole");
+        // Every minimal syllable boundary is reachable: nimenanjing offers
+        // ni-men-an-jing (4 syllables) as well as ambiguous junctions.
+        const auto min_counts = table.min_syllable_counts("nimenanjing");
+        CHECK_MSG(min_counts.size() == 12 && min_counts[0] == 0 &&
+                      min_counts[5] == 2 && min_counts[7] == 3 &&
+                      min_counts[11] == 4,
+                  "min_syllable_counts exposes every reachable boundary");
 
         auto has = [](const std::vector<std::string>& list,
                       const std::string& value) {
@@ -266,6 +273,44 @@ int main(int argc, char** argv) {
         type(engine, "cei");
         CHECK_MSG(contains(engine.visible_candidates(), "𤭢"),
                   "extension-plane character retained");
+    }
+
+    // ---- P4 ranking: DP sentences, particles and zero-frequency audit ----
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir),
+                  "initialize p4 ranking");
+        auto top = [&](const std::string& keys) {
+            engine.reset();
+            type(engine, keys);
+            const auto candidates = engine.display_candidates();
+            return candidates.empty() ? std::string{} : candidates.front().text;
+        };
+        CHECK_MSG(top("mingtiandeshijie") == "明天的世界",
+                  "DP sentence avoids zero-frequency 明天的事 + 接");
+        CHECK_MSG(top("zhegedianyingzhenhaokan") == "这个电影真好看",
+                  "DP sentence recovers natural word segmentation");
+        CHECK_MSG(top("tamenzaikanshu") == "他们在看书",
+                  "DP sentence chooses 他们 / 在 / 看书");
+        CHECK_MSG(top("woshishui") == "我是谁",
+                  "DP combines 我 + 是谁 instead of text-order 我是水");
+        CHECK_MSG(top("womenyiqiqugongyuanba") == "我们一起去公园吧",
+                  "sentence-final particle 吧 beats 把");
+        CHECK_MSG(top("zuonvrennan") == "做女人难",
+                  "zero-frequency whole-code word stays first");
+        engine.reset();
+        type(engine, "mingtiandeshi");
+        CHECK_MSG(contains(engine.display_candidates(), "明天的事"),
+                  "zero-frequency exact phrase remains searchable");
+        // A full-word input keeps the exact tier right below its top
+        // hypothesis; extra DP segmentations must not flood page one.
+        engine.reset();
+        type(engine, "shurufa");
+        const auto shuru = engine.display_candidates();
+        CHECK_MSG(shuru.size() >= 2 && shuru[0].text == "输入法" &&
+                      shuru[1].text == "输入方法",
+                  "DP does not push exact homophones off page one");
     }
 
     // ---- selecting a candidate once promotes it within its tier -----------

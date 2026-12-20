@@ -175,6 +175,12 @@ add_executable(qingwu-query tools/query.cpp)
 target_link_libraries(qingwu-query PRIVATE qingwu-core)
 add_dependencies(qingwu-query qingwu-dictionaries)
 
+# Reproducible lexicon / sentence ranking evaluation over a versioned corpus.
+add_executable(qingwu-eval tools/eval.cpp)
+target_link_libraries(qingwu-eval PRIVATE qingwu-core)
+target_compile_options(qingwu-eval PRIVATE -Wall -Wextra -Wno-unused-parameter)
+add_dependencies(qingwu-eval qingwu-dictionaries)
+
 # Engine-level regression tests (shuangpin, partial selection, reload, quotes).
 add_executable(qingwu-engine-test tools/engine_test.cpp)
 target_link_libraries(qingwu-engine-test PRIVATE qingwu-core)
@@ -275,6 +281,13 @@ if(BUILD_TESTING)
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys nihao --expect "你好")
+    # Reproducible lexicon / sentence ranking evaluation. Every expected target
+    # must stay in the first page (top 9), and overall top-1 accuracy is guarded
+    # by a floor so ranking regressions fail the build.
+    add_test(NAME lexicon_eval
+        COMMAND qingwu-eval --data "${QINGWU_GENERATED_DATA}"
+                --corpus "${CMAKE_SOURCE_DIR}/tests/eval_cases.tsv"
+                --require-top 9 --min-top1 0.90)
     add_test(NAME dictionary_sentence
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"

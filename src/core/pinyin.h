@@ -20,6 +20,13 @@ public:
 
     // Dynamic-programming segmentation, longest syllable first.
     std::vector<std::string> split(const std::string& input) const;
+    // Minimum number of legal syllables needed to spell each byte prefix of
+    // `input`, or -1 when that prefix cannot be segmented. The sentence
+    // composer walks between these canonical prefix counts so every edge has
+    // a fixed syllable count and the whole sentence stays on the minimal
+    // syllable path (allowing extra syllables inside a word would let
+    // "shijie" become 实际 + 饿 and inflate the frequency score).
+    std::vector<int> min_syllable_counts(const std::string& input) const;
     // First letters of the segmented syllables ("nihao" -> "nh").
     std::string initials(const std::string& input) const;
 

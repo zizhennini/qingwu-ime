@@ -1,0 +1,132 @@
+# 青梧输入法 P4 可复现评测集（UTF-8，无 BOM）
+# 格式：category<TAB>input<TAB>expected[<TAB>note]
+# 输入为全拼键序列（可含 ' 分隔符），默认配置、空用户词库；每行 expected 必须
+# 解释为自然、明确的目标结果，不用临时生成的不自然句子凑数。
+#
+# 分类：
+#   word     全拼完整词
+#   sentence 自然整句
+#   initials 简拼缩写
+#   prefix   全拼前缀补全
+#   conflict 简拼/全拼/同音或分词边界冲突
+#   lowfreq  零频、低频词保留与降权（不再劫持整句，完整编码仍可查）
+#
+# 评分口径：expected 在所有候选中的名次；top1/top3/top9 为命中率，MRR 为
+# 1/rank 的平均值。工具默认隔离配置，不受本机 ~/.config/qingwu 影响。
+
+# ---- word：完整全拼词 ----
+word	nihao	你好
+word	zhongguo	中国
+word	shijie	世界
+word	pengyou	朋友
+word	dianying	电影
+word	shouji	手机
+word	xuexi	学习
+word	gongyuan	公园
+word	yinyue	音乐
+word	kafei	咖啡
+word	beijing	北京
+word	shurufa	输入法
+word	jisuanji	计算机
+word	wangluo	网络
+word	chengxu	程序
+word	wenti	问题
+word	jiejue	解决
+word	kaixin	开心
+word	xiexie	谢谢
+word	duibuqi	对不起
+word	meiguanxi	没关系
+word	qingwu	青梧
+word	qingwushurufa	青梧输入法
+word	dongxi	东西
+word	zhongguoren	中国人
+
+# ---- sentence：自然整句 ----
+sentence	jintiantianqi	今天天气
+sentence	jintiantianqizhenhao	今天天气真好
+sentence	mingtiantianqi	明天天气
+sentence	mingtiandetianqi	明天的天气
+sentence	mingtiantianqizenmeyang	明天天气怎么样
+sentence	womenyiqiqugongyuan	我们一起去公园
+sentence	womenyiqiqugongyuanba	我们一起去公园吧	句末语气词 吧 压过同音 把
+sentence	woxiangqubeijing	我想去北京
+sentence	woxiangqubeijingkankan	我想去北京看看
+sentence	zhegewentibixujiejue	这个问题必须解决
+sentence	zheshiyigeceshi	这是一个测试
+sentence	woxihuanxuexi	我喜欢学习
+sentence	zheshiwodepengyou	这是我的朋友
+sentence	wobuzhidaozenmeban	我不知道怎么办
+sentence	nizaiganshenme	你在干什么
+sentence	xiexienibangzhuwo	谢谢你帮助我
+sentence	duibuqiwocuole	对不起我错了
+sentence	meiguanxibuyaojin	没关系不要紧
+sentence	mingtianhuixiayuma	明天会下雨吗
+sentence	wokanyixiashouji	我看一下手机
+sentence	nishishui	你是谁
+sentence	qingnibangzhuwo	请你帮助我
+sentence	woxiangmaidongxi	我想买东西
+sentence	tashiyigelaoshi	他是一个老师
+sentence	wozhengzaixuexi	我正在学习
+sentence	tamenzaikanshu	他们在看书
+sentence	zuotianwanshangxiayule	昨天晚上下雨了
+sentence	zhegedianyingzhenhaokan	这个电影真好看
+sentence	qingnimenanjing	请你们安静
+sentence	woyaohuijia	我要回家
+sentence	womenquchifanba	我们去吃饭吧
+sentence	jintianwanshangyoukongma	今天晚上有空吗
+sentence	tamenxihuankanshu	他们喜欢看书
+sentence	wozuijinzailianxi	我最近在练习
+sentence	wodeshenghuozhendehenhao	我的生活真的很好
+sentence	qichuangchifan	起床吃饭
+sentence	qingwushurufazhenhaoyong	青梧输入法真好用
+sentence	shijienamedawoxiangqukankan	世界那么大我想去看看
+sentence	womenyizhizainuli	我们一直在努力
+sentence	zhegedifanghenmei	这个地方很美
+sentence	zhegeshijiehenmei	这个世界很美
+sentence	shenghuobuzhiyanqiandegouqie	生活不止眼前的苟且	单字词频模型仍把 不知 排前，目标保持第 3
+
+# ---- initials：简拼缩写 ----
+initials	zg	中国
+initials	srf	输入法
+initials	zhrmghg	中华人民共和国
+initials	bgs	办公室
+initials	yn	一年
+initials	zgr	中国人
+initials	xh	喜欢
+initials	py	朋友
+initials	xx	学校
+initials	wsm	为什么
+initials	qwsrf	青梧输入法
+initials	zgrm	中国人民
+
+# ---- prefix：全拼前缀补全 ----
+prefix	zhongguor	中国人
+prefix	qingwushur	青梧输入法
+prefix	shuru	输入
+prefix	beijingd	北京大学
+prefix	jisuanj	计算机
+prefix	zhonghuarenm	中华人民共和国
+prefix	shenghuoz	生活中
+prefix	dianyingy	电影院
+prefix	shoujih	手机号码
+prefix	jiejuef	解决方案
+prefix	wentij	问题解决
+prefix	zhongguorenm	中国人民
+
+# ---- conflict：简拼 / 全拼 / 同音 / 分词边界冲突 ----
+conflict	sh	是	全拼前缀 是 压过简拼候选
+conflict	nh	你好	简拼冲突：女孩 频次更高，你好 当前排第 8
+conflict	xian	先	单音节全拼领先，西安 需显式分隔符
+conflict	xi'an	西安	分隔符消歧分词边界
+conflict	zhongguoren	中国人	完整全拼词压过更长前缀
+conflict	shurufa	输入法	完整全拼词压过前缀式串接
+conflict	fangan	方案	同码同音 方案 / 反感
+conflict	qingwu	青梧	品牌词压过同码常用词
+conflict	sj	时间	简拼多义词按词频排序
+conflict	zg	中国	简拼多义词按词频排序
+
+# ---- lowfreq：零频/低频词审计 ----
+lowfreq	mingtiandeshijie	明天的世界	零频 明天的事 不再以最长前缀劫持整句
+lowfreq	woshishui	我是谁	零频同码整词改由常用词切分取胜
+lowfreq	zuonvrennan	做女人难	零频完整词组仍保留并排首位
+lowfreq	mingtiandeshi	明天的事	零频完整词组仍可检索（当前第 2）

@@ -116,7 +116,6 @@ private:
     void add_candidates(const std::vector<DictCandidate>& source, int kind,
                         std::size_t consumed, std::size_t raw_consumed,
                         std::size_t limit);
-    std::string compose_greedy(const std::string& input) const;
     std::string compose_syllables(const std::string& input) const;
     std::string english_punctuation(char ch);
     std::string commit_raw();

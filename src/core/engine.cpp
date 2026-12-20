@@ -6,6 +6,7 @@
 #include "toolbox.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -262,6 +263,186 @@ std::string local_date_with_offset(int days) {
         return {};
     }
     return std::string(buffer);
+}
+
+bool is_cjk_codepoint(std::uint32_t cp) {
+    return cp == 0x3007 || (cp >= 0x3400 && cp <= 0x4dbf) ||
+           (cp >= 0x4e00 && cp <= 0x9fff) || (cp >= 0xf900 && cp <= 0xfaff) ||
+           (cp >= 0x20000 && cp <= 0x323af);
+}
+
+// Validate a UTF-8 string and count its Chinese characters. Sentence
+// composition only uses pure-Han dictionary entries, so Latin supplements and
+// malformed mappings cannot leak into a composed sentence.
+bool count_han_codepoints(const std::string& text, std::size_t* count) {
+    std::size_t pos = 0;
+    std::size_t total = 0;
+    while (pos < text.size()) {
+        const unsigned char lead = static_cast<unsigned char>(text[pos]);
+        std::size_t len = 1;
+        std::uint32_t cp = lead;
+        if (lead < 0x80) {
+            len = 1;
+        } else if (lead >= 0xc2 && lead <= 0xdf) {
+            len = 2;
+            cp = lead & 0x1f;
+        } else if (lead >= 0xe0 && lead <= 0xef) {
+            len = 3;
+            cp = lead & 0x0f;
+        } else if (lead >= 0xf0 && lead <= 0xf4) {
+            len = 4;
+            cp = lead & 0x07;
+        } else {
+            return false;
+        }
+        if (pos + len > text.size()) return false;
+        for (std::size_t i = 1; i < len; ++i) {
+            const unsigned char byte =
+                static_cast<unsigned char>(text[pos + i]);
+            if ((byte & 0xc0) != 0x80) return false;
+            cp = (cp << 6) | (byte & 0x3f);
+        }
+        if ((len == 3 && cp < 0x800) ||
+            (len == 4 && (cp < 0x10000 || cp > 0x10ffff)) ||
+            !is_cjk_codepoint(cp)) {
+            return false;
+        }
+        ++total;
+        pos += len;
+    }
+    if (count) *count = total;
+    return total > 0;
+}
+
+constexpr double kSentenceLengthBonus = 9.5;
+// A positive-frequency dictionary entry matching the complete input is an
+// exact phrase candidate: give it a small tie-break over a segmentation that
+// merely happens to use more frequent single characters (你是谁 vs 你是水).
+constexpr double kSentenceWholeCodeBonus = 1.0;
+// Sentence-final modal particles (公园吧, 有空吗) are much more likely at the
+// end of an utterance than homophones such as 把/马. A small structural bonus
+// resolves that ambiguity without overriding a clear word-frequency gap.
+constexpr double kSentenceFinalParticleBonus = 0.8;
+constexpr std::size_t kSentenceBeamWidth = 8;
+constexpr std::size_t kSentenceWordOptions = 4;
+constexpr std::size_t kSentenceExactScan = 16;
+
+struct SentenceHypothesis {
+    double score = 0.0;
+    std::string text;
+    bool has_multi_char_word = false;
+};
+
+bool is_sentence_final_particle(const std::string& text) {
+    static const char* const kParticles[] = {
+        "吧", "吗", "呢", "啊", "呀", "啦", "嘛", "哦",
+        "哈", "嗯", "哪", "呐", "哇", "咯", "喽", "呗",
+    };
+    for (const char* particle : kParticles) {
+        if (text == particle) return true;
+    }
+    return false;
+}
+
+// Frequency-scored segmentation over every reachable syllable boundary.
+// Greedy longest-prefix composition let a long zero/low-frequency phrase
+// ("明天的事" + "接") beat a natural segmentation ("明天的" + "世界"), and a
+// single split() path missed ambiguous junctions such as "nimenanjing"
+// (你们 + 安静 vs 你 + 么 + 南京). Each edge is a pure-Han dictionary word
+// whose character count matches its syllable span. Positive-frequency entries
+// compete freely; zero-frequency supplement entries stay available for exact
+// lookup but are only admitted as a whole-code fallback, so they cannot win
+// sentence composition by length alone.
+std::vector<SentenceHypothesis> compose_sentences(
+    const PinyinTable& pinyin, const Dictionary& dict, const std::string& input,
+    std::size_t limit) {
+    std::vector<SentenceHypothesis> result;
+    if (input.empty() || limit == 0) return result;
+    const std::vector<int> dist = pinyin.min_syllable_counts(input);
+    const std::size_t n = input.size();
+    if (dist.size() != n + 1 || dist[n] < 3) return result;
+
+    std::vector<std::vector<SentenceHypothesis>> states(n + 1);
+    states[0].push_back(SentenceHypothesis{0.0, std::string{}, false});
+    for (std::size_t i = 0; i < n; ++i) {
+        if (dist[i] < 0 || states[i].empty()) continue;
+        for (std::size_t j = i + 1; j <= n; ++j) {
+            if (dist[j] < 0) continue;
+            const int syllables = dist[j] - dist[i];
+            if (syllables <= 0) continue;
+            const std::string code = input.substr(i, j - i);
+            const auto hits = dict.exact(code, kSentenceExactScan);
+            const bool whole_code = i == 0 && j == n;
+            std::size_t taken = 0;
+            std::size_t zero_taken = 0;
+            for (const auto& hit : hits) {
+                if (hit.freq <= 0) {
+                    // Zero-frequency supplements still supply exact whole-code
+                    // words (做女人难), but must not become free multi-syllable
+                    // edges inside a longer sentence (明天的事 + 接). Allow a
+                    // couple of whole-code fallbacks; the positive-frequency
+                    // exact layer below still lists every other zero entry.
+                    if (!whole_code || zero_taken >= 2) break;
+                }
+                std::size_t characters = 0;
+                if (!count_han_codepoints(hit.text, &characters) ||
+                    characters != static_cast<std::size_t>(syllables)) {
+                    continue;
+                }
+                double edge =
+                    std::log10(1.0 + static_cast<double>(
+                                         std::max(0, hit.freq))) +
+                    kSentenceLengthBonus *
+                        static_cast<double>(syllables - 1);
+                if (whole_code) edge += kSentenceWholeCodeBonus;
+                if (j == n && i > 0 && syllables == 1 &&
+                    is_sentence_final_particle(hit.text)) {
+                    edge += kSentenceFinalParticleBonus;
+                }
+                for (const auto& base : states[i]) {
+                    SentenceHypothesis candidate;
+                    candidate.score = base.score + edge;
+                    candidate.text = base.text + hit.text;
+                    candidate.has_multi_char_word =
+                        base.has_multi_char_word || characters > 1;
+                    auto& list = states[j];
+                    bool merged = false;
+                    for (auto& existing : list) {
+                        if (existing.text == candidate.text) {
+                            if (candidate.score > existing.score) {
+                                existing = std::move(candidate);
+                            }
+                            merged = true;
+                            break;
+                        }
+                    }
+                    if (!merged) list.push_back(std::move(candidate));
+                    std::stable_sort(
+                        list.begin(), list.end(),
+                        [](const SentenceHypothesis& a,
+                           const SentenceHypothesis& b) {
+                            return a.score > b.score;
+                        });
+                    if (list.size() > kSentenceBeamWidth) {
+                        list.resize(kSentenceBeamWidth);
+                    }
+                }
+                ++taken;
+                if (hit.freq <= 0) ++zero_taken;
+                if (taken >= kSentenceWordOptions && hit.freq > 0) break;
+            }
+        }
+    }
+    for (const auto& item : states[n]) {
+        if (result.size() >= limit) break;
+        // A one-character-per-syllable chain is already emitted by the
+        // compose_syllables() fallback below, and is rarely a sentence the
+        // user meant; keep the sentence tier for hypotheses that contain at
+        // least one multi-character word.
+        if (item.text.empty() || !item.has_multi_char_word) continue;
+        result.push_back(item);
+    }
+    return result;
 }
 
 }  // namespace
@@ -631,22 +812,6 @@ void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
     }
 }
 
-std::string Engine::compose_greedy(const std::string& input) const {
-    std::string out;
-    std::string rest = input;
-    // One word per iteration at worst, so the input length is the hard bound.
-    for (std::size_t guard = 0; !rest.empty() && guard <= input.size(); ++guard) {
-        std::size_t consumed = 0;
-        DictCandidate best;
-        if (!dict_.longest_prefix_word(rest, &consumed, &best) || consumed == 0) {
-            return {};
-        }
-        out += best.text;
-        rest.erase(0, consumed);
-    }
-    return rest.empty() ? out : std::string{};
-}
-
 std::string Engine::compose_syllables(const std::string& input) const {
     if (pinyin_.empty()) return {};
     const auto parts = pinyin_.split(input);
@@ -889,7 +1054,24 @@ void Engine::refresh_candidates() {
             sentence.push_back(std::move(c));
         };
         for (const auto& variant : variants) {
-            add_sentence(compose_greedy(variant), 10LL * 1000000000LL);
+            const auto hypotheses =
+                compose_sentences(pinyin_, dict_, variant, 4);
+            // When the spelling is itself a dictionary word (nihao, shurufa)
+            // only the top hypothesis belongs in the sentence tier; the exact
+            // tier already lists every homophone, and extra DP alternatives
+            // would push those real words off page one. For a composed
+            // sentence without a whole-code entry, keep a few ranked
+            // hypotheses so the second-best segmentation stays reachable.
+            const bool whole_word =
+                !dict_.exact(variant, 1).empty();
+            const std::size_t keep = whole_word ? 1 : hypotheses.size();
+            for (std::size_t i = 0; i < hypotheses.size() && i < keep; ++i) {
+                // Keep every sentence hypothesis above exact words, while
+                // preserving the DP ranking within the sentence tier.
+                add_sentence(hypotheses[i].text,
+                             10LL * 1000000000LL -
+                                 static_cast<std::int64_t>(i));
+            }
         }
         for (const auto& variant : variants) {
             add_sentence(compose_syllables(variant), 7500000000LL);

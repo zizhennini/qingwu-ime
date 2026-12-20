@@ -163,6 +163,25 @@ std::vector<std::string> PinyinTable::split(const std::string& input) const {
     return result;
 }
 
+std::vector<int> PinyinTable::min_syllable_counts(const std::string& input) const {
+    const std::size_t n = input.size();
+    std::vector<int> dist(n + 1, -1);
+    if (n == 0) return dist;
+    dist[0] = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (dist[i] < 0) continue;
+        const std::size_t limit = std::min(max_len_, n - i);
+        for (std::size_t len = limit; len > 0; --len) {
+            if (syllables_.count(input.substr(i, len)) == 0) continue;
+            const int next = dist[i] + 1;
+            if (dist[i + len] < 0 || next < dist[i + len]) {
+                dist[i + len] = next;
+            }
+        }
+    }
+    return dist;
+}
+
 std::string PinyinTable::initials(const std::string& input) const {
     std::string out;
     for (const auto& syllable : split(input)) {
