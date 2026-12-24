@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "dict_format.h"
@@ -60,6 +61,12 @@ private:
     // First entry with code >= key (byte-wise strcmp semantics).
     std::size_t lower_bound(const std::string& key) const;
     std::size_t lower_bound_bytes(const char* key, std::size_t key_len) const;
+    // Exact-code lower-bound memo. Sentence composition repeats the same
+    // substrings across fuzzy variants and across consecutive keystrokes;
+    // keeping the first matching row avoids most of the binary searches.
+    std::size_t first_exact_index(const std::string& code) const;
+
+    mutable std::unordered_map<std::string, std::uint32_t> exact_index_cache_;
 };
 
 }  // namespace qingwu

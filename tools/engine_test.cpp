@@ -126,6 +126,23 @@ int main(int argc, char** argv) {
                   "longest_prefix_word finds >24-byte code");
         CHECK_MSG(consumed == long_code.size(), "consumed the whole long code");
         CHECK_MSG(best.text == "全面建设小康社会", "long code text");
+
+        // Repeated exact lookups hit the bounded index memo; filling it past
+        // its cap must still preserve exact-text hits.
+        for (int round = 0; round < 3; ++round) {
+            const auto hits = dict.exact("nihao", 20);
+            CHECK_MSG(!hits.empty() && hits.front().text == "你好" &&
+                          hits.front().code == "nihao",
+                      "repeated exact lookup keeps 你好");
+            CHECK_MSG(dict.has_code("nihao"), "has_code keeps 你好");
+            CHECK_MSG(!dict.has_code("zzzzzz"), "has_code rejects a miss");
+        }
+        for (int i = 0; i < 4200; ++i) {
+            dict.has_code("zzzz" + std::to_string(i));
+        }
+        const auto after_evict = dict.exact("nihao", 20);
+        CHECK_MSG(!after_evict.empty() && after_evict.front().text == "你好",
+                  "exact lookup survives index memo eviction");
     }
 
     // ---- syllable split and fuzzy variants ---------------------------------

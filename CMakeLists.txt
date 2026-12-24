@@ -306,6 +306,9 @@ if(BUILD_TESTING)
     add_test(NAME bench_smoke
         COMMAND qingwu-bench --data "${QINGWU_GENERATED_DATA}"
                 --iterations 1)
+    add_test(NAME bench_fuzzy_smoke
+        COMMAND qingwu-bench --data "${QINGWU_GENERATED_DATA}"
+                --fuzzy 1023 --iterations 1)
     add_test(NAME dictionary_sentence
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"

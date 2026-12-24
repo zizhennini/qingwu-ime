@@ -41,6 +41,7 @@ struct FreqGreater {
 Dictionary::~Dictionary() { close(); }
 
 void Dictionary::close() {
+    exact_index_cache_.clear();
     if (data_) {
         ::munmap(const_cast<char*>(data_), size_);
         data_ = nullptr;
@@ -67,6 +68,7 @@ bool Dictionary::open(const std::string& path) {
     if (mapped == MAP_FAILED) return false;
     ::madvise(mapped, file_size, MADV_WILLNEED);
 
+    exact_index_cache_.clear();
     const auto* header = static_cast<const DictHeader*>(mapped);
     if (std::memcmp(header->magic, kDictMagic, sizeof(kDictMagic)) != 0 ||
         header->version != kDictVersion ||
@@ -130,13 +132,33 @@ bool Dictionary::entry_has_code(const DictEntry& e,
            std::memcmp(strings_ + e.code_off, code.data(), code.size()) == 0;
 }
 
+std::size_t Dictionary::first_exact_index(const std::string& code) const {
+    const auto found = exact_index_cache_.find(code);
+    if (found != exact_index_cache_.end()) return found->second;
+    const std::size_t index = lower_bound(code);
+    // Keep the hot lookup memo bounded. Clearing wholesale is cheap, rare,
+    // and cannot affect results: a miss simply re-runs the binary search.
+    constexpr std::size_t kMaxExactCacheEntries = 4096;
+    if (exact_index_cache_.size() >= kMaxExactCacheEntries) {
+        exact_index_cache_.clear();
+    }
+    if (index <= UINT32_MAX) {
+        exact_index_cache_.emplace(code, static_cast<std::uint32_t>(index));
+    }
+    return index;
+}
+
 std::vector<DictCandidate> Dictionary::exact(const std::string& code,
                                              std::size_t limit) const {
     std::vector<DictCandidate> result;
     if (!is_open() || code.empty() || limit == 0) return result;
-    std::size_t i = lower_bound(code);
+    std::size_t i = first_exact_index(code);
+    if (i >= count_ || !entry_has_code(entries_[i], code)) return result;
     // Entries with the same code are stored by frequency descending, so the
-    // first `limit` rows already are the best candidates.
+    // first `limit` rows already are the best candidates. Only reserve once a
+    // match exists: sentence composition issues thousands of lookups for
+    // codes that are not dictionary words, and allocating a buffer for every
+    // miss was a measurable part of fuzzy-input latency.
     result.reserve(std::min<std::size_t>(limit, 32));
     for (; i < count_ && result.size() < limit; ++i) {
         const DictEntry& e = entries_[i];
@@ -150,7 +172,7 @@ std::vector<DictCandidate> Dictionary::exact(const std::string& code,
 
 bool Dictionary::has_code(const std::string& code) const {
     if (!is_open() || code.empty()) return false;
-    const std::size_t i = lower_bound(code);
+    const std::size_t i = first_exact_index(code);
     return i < count_ && entry_has_code(entries_[i], code);
 }
 

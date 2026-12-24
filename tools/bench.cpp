@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -42,6 +43,8 @@ double percentile_us(const std::vector<double>& sorted, double fraction) {
 int main(int argc, char** argv) {
     std::string data_dir;
     std::size_t iterations = 40;
+    bool has_fuzzy = false;
+    long fuzzy = 0;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         auto next = [&]() -> std::string {
@@ -52,8 +55,19 @@ int main(int argc, char** argv) {
         } else if (arg == "--iterations") {
             iterations = static_cast<std::size_t>(
                 std::strtoul(next().c_str(), nullptr, 10));
+        } else if (arg == "--fuzzy") {
+            const std::string value = next();
+            char* end = nullptr;
+            fuzzy = std::strtol(value.c_str(), &end, 10);
+            if (value.empty() || !end || *end != '\0') {
+                std::cerr << "--fuzzy requires a mask from 0 to 1023\n";
+                return 2;
+            }
+            has_fuzzy = true;
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "usage: qingwu-bench --data DIR [--iterations N]\n";
+            std::cout
+                << "usage: qingwu-bench --data DIR [--iterations N] "
+                   "[--fuzzy MASK]\n";
             return 0;
         } else {
             std::cerr << "unknown argument: " << arg << "\n";
@@ -62,6 +76,10 @@ int main(int argc, char** argv) {
     }
     if (data_dir.empty() || iterations == 0) {
         std::cerr << "--data is required and --iterations must be > 0\n";
+        return 2;
+    }
+    if (has_fuzzy && (fuzzy < 0 || fuzzy > 1023)) {
+        std::cerr << "--fuzzy must be between 0 and 1023\n";
         return 2;
     }
 
@@ -73,6 +91,15 @@ int main(int argc, char** argv) {
     }
     const std::string temp_root = temp_dir;
     std::filesystem::create_directories(temp_root + "/qingwu");
+    if (has_fuzzy) {
+        std::ofstream config(temp_root + "/qingwu/config.json");
+        config << "{\"fuzzy\": " << fuzzy << "}\n";
+        if (!config) {
+            std::cerr << "cannot write temporary config\n";
+            std::filesystem::remove_all(temp_root);
+            return 2;
+        }
+    }
     ::setenv("XDG_CONFIG_HOME", temp_root.c_str(), 1);
     ::setenv("QINGWU_CONFIG_NO_RELOAD", "1", 1);
 

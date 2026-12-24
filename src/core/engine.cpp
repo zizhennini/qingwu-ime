@@ -11,7 +11,6 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
-#include <set>
 #include <sstream>
 #include <sys/stat.h>
 #include <unordered_set>
@@ -327,7 +326,7 @@ bool is_multi_han_word(const std::string& text) {
 // example zuonvrennan -> 做女人难) are left untouched so rare exact words
 // remain selectable.
 std::vector<DictCandidate> limit_zero_frequency_variants(
-    const std::vector<DictCandidate>& source, std::size_t max_zero_multi) {
+    std::vector<DictCandidate> source, std::size_t max_zero_multi) {
     bool has_positive = false;
     for (const auto& hit : source) {
         if (hit.freq > 0) {
@@ -336,17 +335,19 @@ std::vector<DictCandidate> limit_zero_frequency_variants(
         }
     }
     if (!has_positive) return source;
-    std::vector<DictCandidate> filtered;
-    filtered.reserve(source.size());
+    std::size_t write = 0;
     std::size_t zero_multi = 0;
-    for (const auto& hit : source) {
+    for (std::size_t read = 0; read < source.size(); ++read) {
+        auto& hit = source[read];
         if (hit.freq <= 0 && is_multi_han_word(hit.text)) {
             if (zero_multi >= max_zero_multi) continue;
             ++zero_multi;
         }
-        filtered.push_back(hit);
+        if (write != read) source[write] = std::move(hit);
+        ++write;
     }
-    return filtered;
+    source.resize(write);
+    return source;
 }
 
 constexpr double kSentenceLengthBonus = 9.5;
@@ -500,37 +501,45 @@ std::vector<SentenceHypothesis> compose_sentences(
                     edge += kSentenceFinalParticleBonus;
                 }
                 for (const auto& base : states[i]) {
-                    SentenceHypothesis candidate;
                     double transition = 0.0;
                     if (bigram && !base.last_word.empty()) {
                         const double weight =
                             bigram->score(base.last_word, hit.text);
                         if (weight > 0.0) transition = kBigramWeight * weight;
                     }
-                    candidate.score = base.score + edge + transition;
+                    const double score = base.score + edge + transition;
+                    auto& list = states[j];
+                    // Keep the beam sorted by descending score, with ties in
+                    // insertion order. A hypothesis that cannot enter it does
+                    // not need its text concatenated at all.
+                    if (list.size() >= kSentenceBeamWidth &&
+                        score <= list.back().score) {
+                        continue;
+                    }
+                    SentenceHypothesis candidate;
+                    candidate.score = score;
                     candidate.text = base.text + hit.text;
                     candidate.last_word = hit.text;
                     candidate.has_multi_char_word =
                         base.has_multi_char_word || characters > 1;
-                    auto& list = states[j];
-                    bool merged = false;
-                    for (auto& existing : list) {
-                        if (existing.text == candidate.text &&
-                            existing.last_word == candidate.last_word) {
-                            if (candidate.score > existing.score) {
-                                existing = std::move(candidate);
+                    bool duplicate = false;
+                    for (auto it = list.begin(); it != list.end(); ++it) {
+                        if (it->text == candidate.text &&
+                            it->last_word == candidate.last_word) {
+                            if (candidate.score > it->score) {
+                                list.erase(it);
+                            } else {
+                                duplicate = true;
                             }
-                            merged = true;
                             break;
                         }
                     }
-                    if (!merged) list.push_back(std::move(candidate));
-                    std::stable_sort(
-                        list.begin(), list.end(),
-                        [](const SentenceHypothesis& a,
-                           const SentenceHypothesis& b) {
-                            return a.score > b.score;
-                        });
+                    if (duplicate) continue;
+                    auto pos = list.begin();
+                    while (pos != list.end() && pos->score >= candidate.score) {
+                        ++pos;
+                    }
+                    list.insert(pos, std::move(candidate));
                     if (list.size() > kSentenceBeamWidth) {
                         list.resize(kSentenceBeamWidth);
                     }
@@ -1353,64 +1362,78 @@ void Engine::refresh_candidates() {
     //     per-syllable chain: the latter is a useful fallback for unknown
     //     sentences, but e.g. "shurufa" should not show 书如发 above 输入法.
     if (config_.enable_sentence) {
-        std::vector<Candidate> sentence;
-        std::set<std::string> seen_sentence;
-        auto add_sentence = [&](const std::string& text,
-                                std::int64_t score) {
-            if (text.empty() || text.size() < 6 ||
-                !seen_sentence.insert(text).second) {
-                return;
+        // Only this many sentence candidates can ever reach the final list
+        // (user phrases/memory above already occupy the rest). Once they are
+        // filled, further fuzzy variants cannot change the outcome, so long
+        // all-fuzzy input does not pay for DP runs whose results are dropped.
+        const std::size_t sentence_slots =
+            candidates_.size() < kMaxCandidates
+                ? kMaxCandidates - candidates_.size()
+                : 0;
+        if (sentence_slots > 0) {
+            std::vector<Candidate> sentence;
+            std::unordered_set<std::string> seen_sentence;
+            auto add_sentence = [&](const std::string& text,
+                                    std::int64_t score) {
+                if (text.empty() || text.size() < 6 ||
+                    !seen_sentence.insert(text).second) {
+                    return;
+                }
+                Candidate c;
+                c.text = text;
+                c.comment = "句";
+                c.consumed = input_.size();
+                c.kind = 0;
+                c.score = score;
+                sentence.push_back(std::move(c));
+            };
+            std::vector<int> explicit_dist;
+            if (!shuangpin_.valid() &&
+                raw_input_.find('\'') != std::string::npos) {
+                explicit_dist = syllable_counts_with_separators(
+                    pinyin_, input_, raw_input_);
             }
-            Candidate c;
-            c.text = text;
-            c.comment = "句";
-            c.consumed = input_.size();
-            c.kind = 0;
-            c.score = score;
-            sentence.push_back(std::move(c));
-        };
-        std::vector<int> explicit_dist;
-        if (!shuangpin_.valid() &&
-            raw_input_.find('\'') != std::string::npos) {
-            explicit_dist = syllable_counts_with_separators(
-                pinyin_, input_, raw_input_);
-        }
-        for (const auto& variant : variants) {
-            const std::vector<int>* dist_override =
-                (variant == input_ && !explicit_dist.empty())
-                    ? &explicit_dist
-                    : nullptr;
-            const BigramModel* bigram =
-                (config_.enable_bigram && !bigram_.empty()) ? &bigram_
-                                                           : nullptr;
-            const auto hypotheses = compose_sentences(
-                pinyin_, dict_, variant, kSentenceHypotheses, dist_override,
-                bigram);
-            // When the spelling is itself a dictionary word (nihao, shurufa)
-            // only the top hypothesis belongs in the sentence tier; the exact
-            // tier already lists every homophone, and extra DP alternatives
-            // would push those real words off page one. For a composed
-            // sentence without a whole-code entry, keep a few ranked
-            // hypotheses so the second-best segmentation stays reachable.
-            const bool whole_word =
-                !dict_.exact(variant, 1).empty();
-            const std::size_t keep = whole_word ? 1 : hypotheses.size();
-            for (std::size_t i = 0; i < hypotheses.size() && i < keep; ++i) {
-                // A real positive-frequency word or prefix completion
-                // (tier 9e9 / 8e9) outranks a synthesized sentence, while
-                // sentences stay above zero-frequency supplements (7.3e9),
-                // the per-syllable fallback (7.4e9) and single characters.
-                add_sentence(hypotheses[i].text,
-                             7500000000LL -
-                                 static_cast<std::int64_t>(i));
+            for (const auto& variant : variants) {
+                if (sentence.size() >= sentence_slots) break;
+                const std::vector<int>* dist_override =
+                    (variant == input_ && !explicit_dist.empty())
+                        ? &explicit_dist
+                        : nullptr;
+                const BigramModel* bigram =
+                    (config_.enable_bigram && !bigram_.empty()) ? &bigram_
+                                                               : nullptr;
+                const auto hypotheses = compose_sentences(
+                    pinyin_, dict_, variant, kSentenceHypotheses,
+                    dist_override, bigram);
+                // When the spelling is itself a dictionary word (nihao,
+                // shurufa) only the top hypothesis belongs in the sentence
+                // tier; the exact tier already lists every homophone, and
+                // extra DP alternatives would push those real words off page
+                // one. For a composed sentence without a whole-code entry,
+                // keep a few ranked hypotheses so the second-best
+                // segmentation stays reachable.
+                const bool whole_word =
+                    !dict_.exact(variant, 1).empty();
+                const std::size_t keep = whole_word ? 1 : hypotheses.size();
+                for (std::size_t i = 0;
+                     i < hypotheses.size() && i < keep; ++i) {
+                    // A real positive-frequency word or prefix completion
+                    // (tier 9e9 / 8e9) outranks a synthesized sentence, while
+                    // sentences stay above zero-frequency supplements (7.3e9),
+                    // the per-syllable fallback (7.4e9) and single characters.
+                    add_sentence(hypotheses[i].text,
+                                 7500000000LL -
+                                     static_cast<std::int64_t>(i));
+                }
             }
-        }
-        for (const auto& variant : variants) {
-            add_sentence(compose_syllables(variant), 7400000000LL);
-        }
-        for (auto& c : sentence) {
-            if (candidates_.size() >= kMaxCandidates) break;
-            candidates_.push_back(std::move(c));
+            for (const auto& variant : variants) {
+                if (sentence.size() >= sentence_slots) break;
+                add_sentence(compose_syllables(variant), 7400000000LL);
+            }
+            for (auto& c : sentence) {
+                if (candidates_.size() >= kMaxCandidates) break;
+                candidates_.push_back(std::move(c));
+            }
         }
     }
 
@@ -1454,16 +1477,15 @@ void Engine::refresh_candidates() {
     //    prefix completions for an unfinished spelling.
     for (const auto& variant : variants) {
         if (candidates_.size() < kMaxCandidates) {
-            const auto exact = limit_zero_frequency_variants(
-                dict_.exact(variant, 20), 2);
-            add_candidates(exact, 1, input_.size(), raw_input_.size(),
-                           kMaxCandidates);
+            add_candidates(
+                limit_zero_frequency_variants(dict_.exact(variant, 20), 2),
+                1, input_.size(), raw_input_.size(), kMaxCandidates);
         }
         if (candidates_.size() < kMaxCandidates) {
-            const auto prefix = limit_zero_frequency_variants(
-                dict_.prefix(variant, kPrefixCandidates), 0);
-            add_candidates(prefix, 2, input_.size(), raw_input_.size(),
-                           kMaxCandidates);
+            add_candidates(
+                limit_zero_frequency_variants(
+                    dict_.prefix(variant, kPrefixCandidates), 0),
+                2, input_.size(), raw_input_.size(), kMaxCandidates);
         }
         // Abbreviation matches share the prefix-completion tier and are
         // arbitrated by frequency: "sh" still leads with 是 while "nh" lets
@@ -1472,10 +1494,10 @@ void Engine::refresh_candidates() {
         // build_dictionary.py.
         if (config_.enable_initials && initials_.is_open() &&
             candidates_.size() < kMaxCandidates) {
-            const auto initials = limit_zero_frequency_variants(
-                initials_.exact(variant, 12), 0);
-            add_candidates(initials, 3, input_.size(), raw_input_.size(),
-                           kMaxCandidates);
+            add_candidates(
+                limit_zero_frequency_variants(
+                    initials_.exact(variant, 12), 0),
+                3, input_.size(), raw_input_.size(), kMaxCandidates);
         }
     }
 

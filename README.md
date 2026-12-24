@@ -384,7 +384,7 @@ cmake --build build -j$(nproc)
 ./build/qingwu-bench --data build/data
 ```
 
-`qingwu-eval` 在隔离的临时配置与空用户词库中驱动真实 `Engine` 跑完整评测集（415 条：全拼词 / 自然整句 / 简拼 / 前缀补全 / 简拼与全拼冲突 / 零频低频保留），输出各分类 top1 / top3 / top9、MRR、词典零频 / 低频分布与首页候选构成审计。当前基线为总 top1 95.7%、top3 98.8%、top9 100%、MRR 0.974（整句 top1 93.7%、top9 100%）。P6 默认开启离线 bigram 重排后，这 415 条仍保持相同总基线、逐条名次无任何退步，其中 `woxiangheyibeikafei`（我想喝一杯咖啡）从第 6 名提升到第 4 名。`--baseline` 逐条比较名次并在变差或缺项时失败，`--write-baseline` 刷新基线，`--json` 写入机器可读报告，`--min-top1-category 分类=比例` 设置分类 top1 下限，`--require-top N` 要求全部目标进入前 N。`tests/eval_known_limits.tsv` 单独记录当前模型仍有同音或分词歧义的样本，不计入门禁；`qingwu-bench` 输出初始化耗时、按键延迟 avg / p50 / p95 / p99 / max 与峰值 RSS（仅探针，不设时间门禁）。整句记忆默认开启，但 `qingwu-eval` 使用隔离空用户目录，不会受本机记忆影响。
+`qingwu-eval` 在隔离的临时配置与空用户词库中驱动真实 `Engine` 跑完整评测集（415 条：全拼词 / 自然整句 / 简拼 / 前缀补全 / 简拼与全拼冲突 / 零频低频保留），输出各分类 top1 / top3 / top9、MRR、词典零频 / 低频分布与首页候选构成审计。当前基线为总 top1 95.7%、top3 98.8%、top9 100%、MRR 0.974（整句 top1 93.7%、top9 100%）。P6 默认开启离线 bigram 重排后，这 415 条仍保持相同总基线、逐条名次无任何退步，其中 `woxiangheyibeikafei`（我想喝一杯咖啡）从第 6 名提升到第 4 名。`--baseline` 逐条比较名次并在变差或缺项时失败，`--write-baseline` 刷新基线，`--json` 写入机器可读报告，`--min-top1-category 分类=比例` 设置分类 top1 下限，`--require-top N` 要求全部目标进入前 N。`tests/eval_known_limits.tsv` 单独记录当前模型仍有同音或分词歧义的样本，不计入门禁；`qingwu-bench` 输出初始化耗时、按键延迟 avg / p50 / p95 / p99 / max 与峰值 RSS（仅探针，不设时间门禁），`--fuzzy MASK`（0–1023）可按指定模糊音掩码复测同一探针（例如 `qingwu-bench --data build/data --fuzzy 1023`）。整句记忆默认开启，但 `qingwu-eval` 使用隔离空用户目录，不会受本机记忆影响。
 
 `qingwu-query` 的按键转义：`\B` 退格、`\D` 删除、`\<` / `\>` 左右移动、`\H` 行首、`\]` 行尾、`\R` 回车、`\E` Esc、`\S` 空格、`\N` / `\P` 翻页、`\T` 切换中英文；`--expect` / `--expect-commit` 用于断言。
 
@@ -401,7 +401,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | --- | --- |
 | `engine_regressions` | 光标编辑、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、本地工具箱（四则 / 括号 / 幂 / 百分比、人民币大写边界、Unicode 码位与拒绝项、UUID v4、数字追加进算式、`=` 提交、不计词频）、以词定字（首 / 末字、单字候选回落成对标点、繁体词组上下文）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、繁体转换（词组优先、非中文保留、预览 / 提交 / 短语模板、词频仍按简体保存、热切换）、中英切换，以及按词频动态规划组句（零频片段不劫持整句、句末语气词优先、零频整词仍可检索且完整编码词不挤压精确同音词）、前缀补全压过组句、`'` 显式音节边界整句分词、零频候选治理、截断 / 全零词典头拒绝，以及 P6 的 bigram 解析（BOM、坏行跳过、重复项取大、缺表退化为空）、开关热重载、整句记忆（命中 / 落盘 / 重载 / 选择自增 / 关闭不写盘 / 繁体存简体并转换预览 / 5000 编码上限裁剪与最弱淘汰） |
 | `lexicon_eval` | `tests/eval_cases.tsv` 可复现评测集（415 条：全拼词 / 整句 / 简拼 / 前缀 / 简拼与全拼冲突 / 零频低频保留）；输出分类 top1 / top3 / top9 / MRR、词典零频与低频分布、首页候选构成审计；逐条对比 `tests/eval_baseline.tsv`（名次变差或缺失即失败），并写 `eval_report.json`；要求目标全部进入前 9、总 top1 ≥ 95%、整句 top1 ≥ 93%；已知歧义样本另存 `tests/eval_known_limits.tsv` |
-| `bench_smoke` | `qingwu-bench` 隔离配置冒烟：打开词典并计时少量按键，输出初始化耗时、延迟分位数与峰值 RSS |
+| `bench_smoke` / `bench_fuzzy_smoke` | `qingwu-bench` 隔离配置冒烟（默认与 `--fuzzy 1023`）：打开词典并计时少量按键，输出初始化耗时、延迟分位数与峰值 RSS |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | 词典索引、组句、简拼、小鹤方案加载与部分选词、双拼转换，以及 `z/zh`、`f/h`、`ian/iang`、`uan/uang` 模糊音端到端 |
 | `quick_symbols` / `paired_punctuation` | `v1` 符号分类与数字选词；`(` / `)` 成对提交与匹配跳过 |
 | `quick_toolbox_calc` / `quick_toolbox_rmb` / `quick_toolbox_unicode` | 端到端验证 `vjs12+3*4=` → `24`、`vrmb1234.56` → 人民币大写、`vuni4e2d` → `中` |

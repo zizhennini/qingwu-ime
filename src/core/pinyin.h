@@ -4,9 +4,9 @@
 #pragma once
 
 #include <cstdint>
-#include <set>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace qingwu {
@@ -37,7 +37,7 @@ public:
                                             std::uint32_t mask) const;
 
 private:
-    std::set<std::string> syllables_;
+    std::unordered_set<std::string> syllables_;
     std::size_t max_len_ = 6;
 };
 
