@@ -36,7 +36,7 @@ except ImportError:
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('AppIndicator3', '0.1')
-from gi.repository import AppIndicator3, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import AppIndicator3, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 try:
     import dbus
@@ -783,6 +783,61 @@ def ensure_watcher_service_file():
         log.warning('service file write failed error=%s', error)
 
 
+def check_report(backend):
+    """Return the headless diagnostic report shared by --check and the tray."""
+    config = load_config()
+    im = backend.current_im()
+    state = backend.current_state()
+    lines = ['framework=%s im=%s state=%s qingwu_active=%s dbus=%s' %
+             (backend.NAME, im, state,
+              im == IM_NAME and state == 2,
+              backend.bus() is not None)]
+    if backend.NAME == 'fcitx5':
+        # 接管状态：--setup 生效时用户级覆盖文件带 Enabled=False，
+        # fcitx5 自带的 notificationitem 托盘就不会再注册
+        override = backend.ADDON_OVERRIDE_DIR / 'notificationitem.conf'
+        try:
+            disabled = 'Enabled=False' in override.read_text(
+                encoding='utf-8', errors='replace')
+        except OSError:
+            disabled = False
+        lines.append('fcitx5_tray_takeover: override_exists=%s disabled=%s '
+                     '(qingwu-tray --setup 可禁用 fcitx5 自带托盘)' %
+                     (override.is_file(), disabled))
+    lines.append('config=%s' % json.dumps(config, ensure_ascii=False,
+                                         sort_keys=True))
+    lines.append('skin=%s skins=%s' % (backend.current_skin(),
+                                       ','.join(backend.available_skins())))
+    dark = system_prefers_dark()
+    lines.append('follow_system=%s theme_light=%s theme_dark=%s '
+                 'system_dark=%s' %
+                 (config['theme_follow_system'], config['theme_light'],
+                  config['theme_dark'],
+                  'unknown' if dark is None else dark))
+    lines.append('icons=%s' % ('%s,%s' % (icon_path(ICON_CN),
+                                          icon_path(ICON_EN))))
+    lines.append('gtk=%s appindicator=%s dbus_module=%s' %
+                 (bool(Gtk), bool(AppIndicator3), dbus is not None))
+    return '\n'.join(lines)
+
+
+def clear_user_dictionary(owner):
+    """Clear learned word frequencies through qingwu-config and reload.
+
+    Returns (ok, message). The tray already owns a live framework connection,
+    so it reloads explicitly after staging the clear; custom phrases and the
+    sentence-memory cache are separate files and are not touched here.
+    """
+    result = owner.run_qingwu_config('--clear-user')
+    if result is None:
+        return False, '找不到 qingwu-config'
+    if result.returncode != 0:
+        return False, (result.stderr.strip() or result.stdout.strip()
+                       or '清空失败')
+    owner.backend.reload_config()
+    return True, result.stdout.strip()
+
+
 class Tray:
     def __init__(self, backend):
         self.backend = backend
@@ -885,6 +940,10 @@ class Tray:
         phrases.connect('activate', self.on_edit_phrases)
         self.menu.append(phrases)
 
+        clear_user = Gtk.MenuItem(label='清理用户词库…')
+        clear_user.connect('activate', self.on_clear_user)
+        self.menu.append(clear_user)
+
         backup_menu = Gtk.Menu()
         export_item = Gtk.MenuItem(label='导出配置与词库…')
         export_item.connect('activate', self.on_export_backup)
@@ -921,6 +980,9 @@ class Tray:
         self.append_submenu('皮肤', skin_menu)
 
         self.menu.append(Gtk.SeparatorMenuItem())
+        diagnostics = Gtk.MenuItem(label='诊断信息…')
+        diagnostics.connect('activate', self.on_show_diagnostics)
+        self.menu.append(diagnostics)
         restart = Gtk.MenuItem(label='重新启动 %s' % self.backend.DISPLAY)
         restart.connect('activate', self.on_restart)
         self.menu.append(restart)
@@ -1101,6 +1163,50 @@ class Tray:
         dialog.run()
         dialog.destroy()
 
+    def on_show_diagnostics(self, _item):
+        report = check_report(self.backend)
+        dialog = Gtk.Dialog(title='青梧输入法诊断信息')
+        dialog.add_buttons('复制并关闭', 1, '关闭', Gtk.ResponseType.CLOSE)
+        dialog.set_default_size(720, 420)
+        view = Gtk.TextView()
+        view.set_editable(False)
+        view.set_cursor_visible(False)
+        view.set_monospace(True)
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        view.get_buffer().set_text(report)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(view)
+        dialog.get_content_area().pack_start(scroll, True, True, 0)
+        dialog.show_all()
+        try:
+            response = dialog.run()
+        finally:
+            dialog.destroy()
+        if response == 1:
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.set_text(report, -1)
+            clipboard.store()
+
+    def on_clear_user(self, _item):
+        confirm = Gtk.MessageDialog(
+            None, 0, Gtk.MessageType.QUESTION, Gtk.ButtonsType.OK_CANCEL,
+            '清空用户词库？')
+        confirm.format_secondary_text(
+            '将清除已学习的用户词频（user.tsv），之后从零重新累计。\n'
+            '自定义短语与整句记忆不受影响。')
+        try:
+            response = confirm.run()
+        finally:
+            confirm.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+        ok, message = clear_user_dictionary(self)
+        if not ok:
+            self.show_message(Gtk.MessageType.ERROR, '清空失败', message)
+        else:
+            self.show_message(Gtk.MessageType.INFO, '用户词库已清空', message)
+
     def on_export_backup(self, _item):
         dialog = Gtk.FileChooserDialog(title='导出配置与词库',
                                        action=Gtk.FileChooserAction.SAVE)
@@ -1223,36 +1329,7 @@ def main():
         backend.undo_overrides()
         return 0
     if args == ['--check']:
-        config = load_config()
-        im = backend.current_im()
-        state = backend.current_state()
-        print('framework=%s im=%s state=%s qingwu_active=%s dbus=%s' %
-              (backend.NAME, im, state,
-               im == IM_NAME and state == 2,
-               backend.bus() is not None))
-        if backend.NAME == 'fcitx5':
-            # 接管状态：--setup 生效时用户级覆盖文件带 Enabled=False，
-            # fcitx5 自带的 notificationitem 托盘就不会再注册
-            override = backend.ADDON_OVERRIDE_DIR / 'notificationitem.conf'
-            try:
-                disabled = 'Enabled=False' in override.read_text(
-                    encoding='utf-8', errors='replace')
-            except OSError:
-                disabled = False
-            print('fcitx5_tray_takeover: override_exists=%s disabled=%s '
-                  '(qingwu-tray --setup 可禁用 fcitx5 自带托盘)' %
-                  (override.is_file(), disabled))
-        print('config=%s' % json.dumps(config, ensure_ascii=False, sort_keys=True))
-        print('skin=%s skins=%s' % (backend.current_skin(),
-                                    ','.join(backend.available_skins())))
-        dark = system_prefers_dark()
-        print('follow_system=%s theme_light=%s theme_dark=%s system_dark=%s' %
-              (config['theme_follow_system'], config['theme_light'],
-               config['theme_dark'],
-               'unknown' if dark is None else dark))
-        print('icons=%s' % ('%s,%s' % (icon_path(ICON_CN), icon_path(ICON_EN))))
-        print('gtk=%s appindicator=%s dbus_module=%s' %
-              (bool(Gtk), bool(AppIndicator3), dbus is not None))
+        print(check_report(backend))
         return 0
     if args:
         print('用法：qingwu-tray [--setup | --undo-setup | --check]', file=sys.stderr)

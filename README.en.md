@@ -10,7 +10,7 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.2.0**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.0) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
 - ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / 10 fuzzy groups / 5 double-pinyin schemes / frequency-scored DP sentence composition / partial selection / custom phrases / `v` quick symbols and dates / local toolbox
@@ -58,7 +58,7 @@
 ### 🖥️ Tray and configuration
 
 - `qingwu-tray` starts at login and shows the phoenix-feather icon **only while Qingwu is active** (jade when active, muted gray-green when unfocused)
-- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, sentence memory, context reranking, default English, paired punctuation, traditional Chinese and themes
+- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, sentence composition, custom phrases, sentence memory, context reranking, default English, paired punctuation, traditional Chinese and themes, plus “清理用户词库…” (clear learned words) and “诊断信息…” (diagnostics) maintenance entries
 - It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
 
 ### 🐱 Desktop pet
@@ -129,7 +129,7 @@ Download the `.deb` for your distribution from [Releases](https://github.com/ziz
 
 ```bash
 # The file name includes the distribution; replace it with the one you downloaded
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.2_amd64.deb   # resolves dependencies
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.0_amd64.deb   # resolves dependencies
 fcitx5 -r                                                        # use fcitx -r on Fcitx 4
 ```
 
@@ -281,7 +281,7 @@ qingwu-config --remove-user 你好     # remove one learned word
 qingwu-config --clear-user           # clear the whole learned dictionary
 ```
 
-Removal, clearing and imports all stage their changes in `~/.local/share/qingwu/user.import.tsv` and **try to hot-reload a running input method immediately**: when the engine receives the reload it applies the staged edits to its in-memory counts, persists `user.tsv` and deletes the staged file. If no input method is running (or the notification fails), the staged file stays in place and is applied on the next start. `--remove-user` appends a single `#remove` directive, so a hot reload only drops the named word and **keeps counts learned during the current session for every other word**; `--clear-user` and `--import --replace` use an authoritative `#replace` snapshot. This takes effect immediately while still preventing an old instance from overwriting the edit with its stale counts on exit. `--list-user` and `--show` replay the staged directives in order, so you can verify before restarting.
+Removal, clearing and imports all stage their changes in `~/.local/share/qingwu/user.import.tsv` and **try to hot-reload a running input method immediately**: when the engine receives the reload it applies the staged edits to its in-memory counts, persists `user.tsv` and deletes the staged file. If no input method is running (or the notification fails), the staged file stays in place and is applied on the next start. `--remove-user` appends a single `#remove` directive, so a hot reload only drops the named word and **keeps counts learned during the current session for every other word**; `--clear-user` and `--import --replace` use an authoritative `#replace` snapshot. This takes effect immediately while still preventing an old instance from overwriting the edit with its stale counts on exit. `--list-user` and `--show` replay the staged directives in order, so you can verify before restarting. The tray's “清理用户词库…” entry asks for confirmation, calls `qingwu-config --clear-user` and explicitly asks the framework to hot reload; it only clears learned word counts in `user.tsv` and **does not touch custom phrases or sentence memory**.
 
 ### 💾 Backup and migration
 
@@ -312,11 +312,13 @@ Double pinyin    ▸  full pinyin / Xiaohe / Ziranma / Microsoft / Sogou / ABC
 Fuzzy pinyin     ▸  10 checkboxes
 Chinese punctuation ✓  Full shape ✓  Initials ✓  Sentence ✓  Phrases ✓  Default English ✓
 Edit custom phrases…
+Clear learned words…
 Backup & restore ▸  Export… / Import…
 Themes           ▸  installed skins / themes (Fcitx built-ins + 12 Qingwu skins)
                     ├ Follow system light/dark ☐
                     ├ Use when light ▸
                     └ Use when dark ▸
+Diagnostics…
 Restart Fcitx4 / Fcitx5 / Quit tray
 ```
 
@@ -329,6 +331,8 @@ qingwu-tray --check        # headless check: framework / current IM / state / co
 qingwu-tray --setup        # disable the framework's built-in tray (plus Sogou dbusmenu on Fcitx 4)
 qingwu-tray --undo-setup   # restore
 ```
+
+The tray's “诊断信息…” entry shares the same headless report as `qingwu-tray --check` (framework, current IM and state, Fcitx 5 tray takeover status, config JSON, skins and light/dark follow mapping, icon paths and dependency availability), shows it in a dialog and copies it in one click for issue reports.
 
 `--setup` follows the same approach as Qingjian's `qingjian-tray --setup`: Fcitx 4's notificationitem draws the wrong icon while inactive, and Sogou's dbusmenu addon steals menu clicks, so qingwu-tray registers its own tray; on Fcitx 5 it disables the `notificationitem` addon with a user-level override file (`--check` reports whether it is active).
 
@@ -360,7 +364,7 @@ bash scripts/install-local.sh --build-only  # build only, do not install
 bash scripts/install-local.sh --no-restart  # install without restarting the IME
 ```
 
-The local package version looks like `0.1.2+local.20261215.1123.ac10697`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
+The local package version looks like `0.2.0+local.20261224.1200.e9e4ff7`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
 
 Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the ~126 MiB binary dictionaries, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
 
@@ -404,7 +408,8 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 | `traditional_output` / `traditional_phrase` | End-to-end traditional preview and commit with `traditional` enabled (`中国→中國`), plus phrase-first mapping (`头发→頭髮`) |
 | `config_backup` | `qingwu-config` JSON export / merge import / exact replace / stdin-stdout, including follow-system, paired-punctuation, traditional, `enable_memory`, `enable_bigram` and ten-bit fuzzy mask keys, with non-boolean values rejected |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`, incremental `#remove` directives and `#replace` snapshots, ordered replay after removal plus merge import, pending semantics and empty-dictionary messages |
-| `theme_follow` | Tray light/dark skin selection; skipped when Gtk / AppIndicator is unavailable |
+| `theme_follow` | Tray light/dark skin selection plus the shared `--check` report used by “诊断信息…” and the success / failure / missing-tool paths for clearing the user dictionary; skipped when Gtk / AppIndicator is unavailable |
+| `theme_audit` | Read-only audit of the 12 Fcitx 4 skins and Fcitx 5 themes: UTF-8 without BOM, Chinese/English names and descriptions, `RespectDPI` / `ScaleWithDPI`, 9-patch margins matching `ShadowPad + PanelRadius` / pill corners / `ContentMargin`, and contrast ≥ 4.5 for Fcitx 5 normal text, preedit and selected pill plus Fcitx 4 input text and hints; skipped when Pillow is unavailable |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
 | `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, socket and shutdown; skipped without Gtk |
 | `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
@@ -438,11 +443,13 @@ To publish a new version, create and push a tag (the version is the tag without 
 
 ```bash
 # First add the matching ## [x.y.z] section to CHANGELOG.md
-git tag v0.1.2-beta
-git push origin v0.1.2-beta
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 The Release “What's changed” text comes from the `CHANGELOG.md` section matching the tag version, written for users. If that section is missing, the workflow falls back to listing commits between the two tags.
+
+**Processor architecture**: CI and the official `.deb` files currently cover **amd64 (x86_64) only**. The source uses `CMAKE_LIBRARY_ARCHITECTURE` for Fcitx library paths and takes the package architecture from the host's `dpkg --print-architecture`; nothing hardcodes x86_64, so a native build on an arm64 host should work with the same flow. However, arm64 is not covered by CI yet, so no official arm64 package is published.
 
 Downloads: <https://github.com/zizhennini/qingwu-ime/releases>
 
@@ -470,7 +477,7 @@ Mostly the two binary dictionaries totalling about 126 MiB (71.9 MiB / 1,909,940
 
 ### 🐞 Reporting issues
 
-Please open an [issue](https://github.com/zizhennini/qingwu-ime/issues) with the output of `qingwu-tray --check`, your distribution and your Fcitx version; that makes diagnosis much easier.
+Please open an [issue](https://github.com/zizhennini/qingwu-ime/issues); Chinese bug-report and feature-request forms are provided. Include the output of `qingwu-tray --check` (or the tray's “诊断信息…”), your distribution and your Fcitx version; that makes diagnosis much easier. Remove private information before uploading logs, configs or screenshots.
 
 ---
 

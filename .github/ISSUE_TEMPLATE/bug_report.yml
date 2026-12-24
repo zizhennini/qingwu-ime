@@ -1,0 +1,101 @@
+name: 问题反馈（Bug）
+description: 报告青梧输入法在安装、输入、皮肤或托盘上的问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供可复现的步骤和诊断信息。**上传前请检查并移除日志、配置和截图中的隐私内容**（姓名、邮箱、路径中的用户名、聊天记录等）。
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索现有 Issue，没有找到相同问题
+          required: true
+        - label: 我已查看 README 的「已知限制与故障排除」
+          required: true
+        - label: 我已检查将要粘贴的日志、配置和截图，并移除了隐私信息
+          required: true
+  - type: input
+    id: qingwu_version
+    attributes:
+      label: 青梧版本
+      description: 来自 Release 标签、`qingwu-tray --check` 或 `qingwu-config --show`
+      placeholder: "例如 0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: 发行版与版本
+      placeholder: "例如 Ubuntu 24.04（其他发行版请注明）"
+    validations:
+      required: true
+  - type: input
+    id: fcitx_version
+    attributes:
+      label: Fcitx 版本
+      description: 可运行 `fcitx5 --version` 或 `fcitx --version` 查看
+      placeholder: "例如 Fcitx 5.1.11 / Fcitx 4.2.9.7"
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: 桌面环境与显示协议
+      placeholder: "例如 GNOME 46 Wayland / KDE Plasma X11"
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题描述
+      description: 简要说明发生了什么，以及影响的输入法功能
+      placeholder: "例如：开启繁体输出后，输入 nihao 的候选预览没有转换"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 执行 ...
+        2. 输入 ...
+        3. 观察 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+      placeholder: 原本希望看到什么
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      placeholder: 实际发生了什么；如与期望不同，请说明是必现还是偶现
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断信息
+      description: 请粘贴 `qingwu-tray --check` 与 `qingwu-config --show` 的输出（也可复制托盘菜单「诊断信息…」），并先移除隐私内容
+      render: shell
+      placeholder: |
+        $ qingwu-tray --check
+        $ qingwu-config --show
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或其他补充
+      description: 可选；例如运行 `qingwu-tray`、`fcitx5 -r` 的终端输出，或其它能帮助定位的线索。请先移除隐私内容
+      render: shell
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他信息
+      description: 可选；例如是否使用双拼、模糊音、自定义短语、备份导入或特定皮肤

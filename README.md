@@ -10,7 +10,7 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.1.2-beta**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.1.2-beta) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.2.0**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.0) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
 - ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 10 组模糊音 / 5 种双拼 / 按词频动态规划组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期 / 本地工具箱
@@ -58,7 +58,7 @@
 ### 🖥️ 托盘与配置
 
 - 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示青羽图标（激活时青翠、失焦时青灰）
-- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、整句记忆、上下文重排、默认英文、标点成对、繁体中文与皮肤
+- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、组句、自定义短语、整句记忆、上下文重排、默认英文、标点成对、繁体中文与皮肤；另有「清理用户词库…」与「诊断信息…」维护入口
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
 ### 🐱 桌面桌宠
@@ -129,7 +129,7 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
 
 ```bash
 # 文件名带发行版前缀，按实际下载的包替换
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.1.2_amd64.deb   # 自动补齐依赖
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.0_amd64.deb   # 自动补齐依赖
 fcitx5 -r                                                        # Fcitx 4 机器改用 fcitx -r
 ```
 
@@ -281,7 +281,7 @@ qingwu-config --remove-user 你好     # 移除一个词条
 qingwu-config --clear-user           # 清空全部学习记录
 ```
 
-移除、清空与导入都会先把改动暂存到 `~/.local/share/qingwu/user.import.tsv`，并**尝试通知运行中的输入法热加载立即生效**：引擎收到重载后把暂存改动应用到内存词频、落盘 `user.tsv` 并删除暂存文件；输入法未运行或通知失败时则保留暂存文件，在下次启动时应用。其中 `--remove-user` 只追加一条 `#remove` 增量指令，热加载时仅移除指定词条，**不会丢掉本次会话尚未保存的其他词频**；`--clear-user` 与 `--import --replace` 使用 `#replace` 权威快照。这样既能立即看到效果，也不会被旧进程退出时保存的内存旧词频覆盖。`--list-user` 与 `--show` 会按顺序重放暂存指令后的结果，可在重启前确认。
+移除、清空与导入都会先把改动暂存到 `~/.local/share/qingwu/user.import.tsv`，并**尝试通知运行中的输入法热加载立即生效**：引擎收到重载后把暂存改动应用到内存词频、落盘 `user.tsv` 并删除暂存文件；输入法未运行或通知失败时则保留暂存文件，在下次启动时应用。其中 `--remove-user` 只追加一条 `#remove` 增量指令，热加载时仅移除指定词条，**不会丢掉本次会话尚未保存的其他词频**；`--clear-user` 与 `--import --replace` 使用 `#replace` 权威快照。这样既能立即看到效果，也不会被旧进程退出时保存的内存旧词频覆盖。`--list-user` 与 `--show` 会按顺序重放暂存指令后的结果，可在重启前确认。托盘菜单的「清理用户词库…」会在二次确认后调用 `qingwu-config --clear-user` 并显式通知框架热加载；它只清空用户词频 `user.tsv`，**不影响自定义短语与整句记忆**。
 
 ### 💾 备份与迁移
 
@@ -313,11 +313,13 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  自定义短语 ✓  默认英文 ✓
 标点成对 ✓  繁体中文 ☐
 编辑自定义短语…
+清理用户词库…
 备份与恢复 ▸  导出配置与词库… / 导入配置与词库…
 皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 12 套）
             ├ 深浅色跟随系统 ☐
             ├ 浅色时使用 ▸
             └ 深色时使用 ▸
+诊断信息…
 重新启动 Fcitx4 / Fcitx5 / 退出托盘
 ```
 
@@ -330,6 +332,8 @@ qingwu-tray --check        # 无界面检查：框架 / 当前 IM / 状态 / 配
 qingwu-tray --setup        # 禁用框架自带托盘（Fcitx 4 另含搜狗 dbusmenu 插件）
 qingwu-tray --undo-setup   # 恢复
 ```
+
+托盘菜单的「诊断信息…」与 `qingwu-tray --check` 复用同一份无界面报告（框架、当前 IM 与状态、Fcitx 5 托盘接管状态、配置 JSON、皮肤与深浅色跟随、图标路径和依赖可用性），在对话框里展示并可一键复制，反馈问题时直接附上即可。
 
 `--setup` 与青简 `qingjian-tray --setup` 的做法相同：Fcitx 4 的 notificationitem 在未激活时会画错图标，搜狗的 dbusmenu 插件会抢菜单点击事件，托盘由 qingwu-tray 自己注册；Fcitx 5 下则是禁用 `notificationitem` 插件（用户级覆盖文件，`qingwu-tray --check` 可查看生效状态）。
 
@@ -361,7 +365,7 @@ bash scripts/install-local.sh --build-only  # 只构建，不安装
 bash scripts/install-local.sh --no-restart  # 安装后不重启输入法
 ```
 
-本地包版本形如 `0.1.2+local.20261215.1123.ac10697`，高于最近的正式版，后续正式包仍能正常覆盖升级；工作区有未提交改动时会追加 `.dirty` 后缀。安装优先使用无密码 `sudo`，否则弹出桌面授权框；随后自动重启 fcitx 与 `qingwu-tray`，并打印当前状态摘要。
+本地包版本形如 `0.2.0+local.20261224.1200.e9e4ff7`，高于最近的正式版，后续正式包仍能正常覆盖升级；工作区有未提交改动时会追加 `.dirty` 后缀。安装优先使用无密码 `sudo`，否则弹出桌面授权框；随后自动重启 fcitx 与 `qingwu-tray`，并打印当前状态摘要。
 
 打包用 `cmake --install` 到 staging 目录再 `dpkg-deb -b -Zgzip -z1`：CPack 默认的 xz 压缩在约 126 MiB 的二进制词典上会耗时过久，快速 gzip 只需几秒。产物在 `dist/qingwu-ime_<版本>_<架构>.deb`。
 
@@ -407,7 +411,8 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
 | `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、socket 与退出流程；缺 Gtk 时跳过 |
-| `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑；缺 Gtk / AppIndicator 时跳过 |
+| `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑，以及「诊断信息…」共用的 `--check` 报告与清理用户词库的成功 / 失败 / 缺少工具路径；缺 Gtk / AppIndicator 时跳过 |
+| `theme_audit` | 只读审计 12 套 Fcitx 4 皮肤与 Fcitx 5 主题：UTF-8 无 BOM、中英文名称与描述、`RespectDPI` / `ScaleWithDPI`、9-patch 边距与 `ShadowPad + PanelRadius` / 胶囊圆角 / `ContentMargin` 几何一致，以及 Fcitx 5 正文 / 拼音 / 首候选胶囊与 Fcitx 4 输入文字 / 提示对比度 ≥ 4.5；缺 Pillow 时跳过 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
 | `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、快捷符号、本地工具箱（`-` / `=` 在计算器中作运算符且退出计算器后仍可翻页、人民币大写、Unicode、UUID）、以词定字、成对括号、Caps Lock、双拼与模糊音热切换、繁体输出热切换（候选列表与提交）、配置热加载（inotify 与 `reloadConfig` 两路径）、暂存用户词库热重载、`Ctrl+Space` 去激活 / 再激活 |
 
@@ -439,11 +444,13 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # 真实 fcitx5 守护进程 +
 
 ```bash
 # 先在 CHANGELOG.md 补好对应版本的 ## [x.y.z] 章节
-git tag v0.1.2-beta
-git push origin v0.1.2-beta
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对应的章节，是面向用户的版本摘要；若该章节缺失，工作流会退化为列出两个标签之间的提交记录。
+
+**处理器架构**：当前 CI 与官方 `.deb` 仅提供 **amd64（x86_64）**。源码的 Fcitx 库路径使用 `CMAKE_LIBRARY_ARCHITECTURE`、打包架构取自宿主 `dpkg --print-architecture`，没有写死 x86_64，因此可以在 arm64 主机按上述流程原生构建；但 arm64 构建尚未纳入 CI 验证，本项目暂不发布 arm64 官方安装包。
 
 下载页面：<https://github.com/zizhennini/qingwu-ime/releases>
 
@@ -471,7 +478,7 @@ Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对�
 
 ### 🐞 反馈问题
 
-欢迎到 [Issues](https://github.com/zizhennini/qingwu-ime/issues) 反馈，附上 `qingwu-tray --check` 输出、发行版与 Fcitx 版本会更容易定位。
+欢迎到 [Issues](https://github.com/zizhennini/qingwu-ime/issues) 反馈；仓库提供中文问题反馈与功能建议表单，附上 `qingwu-tray --check` 输出（或托盘「诊断信息…」）、发行版与 Fcitx 版本会更容易定位。上传日志、配置或截图前请先移除隐私信息。
 
 ---
 

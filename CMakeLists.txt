@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(qingwu-ime VERSION 0.1.2 LANGUAGES CXX)
+project(qingwu-ime VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -489,6 +489,12 @@ if(BUILD_TESTING)
         COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/theme_follow_test.py"
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray")
     set_tests_properties(theme_follow PROPERTIES SKIP_RETURN_CODE 77)
+    # Theme geometry / DPI scaling / contrast audit for all 12 skins/themes.
+    # Read-only; skipped (77) when Pillow is unavailable.
+    add_test(NAME theme_audit
+        COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/theme_audit_test.py"
+                "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(theme_audit PROPERTIES SKIP_RETURN_CODE 77)
     # Desktop pet: renderer binding, key/pointer events, config and socket.
     # Without the Cairo dev packages there is no library to bind, so skip the
     # test instead of referencing a missing target.

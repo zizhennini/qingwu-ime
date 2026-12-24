@@ -119,6 +119,102 @@ def check_apply_follow(tray):
             tray.system_prefers_dark = original_preference
 
 
+def check_diagnostics(tray):
+    """check_report is the headless diagnostic shared by --check and the menu."""
+    with tempfile.TemporaryDirectory(prefix="qingwu-check-") as tmp:
+        root = Path(tmp)
+        config = dict(tray.DEFAULTS)
+        config.update({"page_size": 9, "layout": "horizontal",
+                       "theme_follow_system": True,
+                       "theme_light": "light", "theme_dark": "qingwu"})
+        original_config = tray.CONFIG
+        original_preference = tray.system_prefers_dark
+        tray.CONFIG = root / "config.json"
+        tray.CONFIG.write_text(json.dumps(config, ensure_ascii=False),
+                               encoding="utf-8")
+        override = root / "override" / "notificationitem.conf"
+        override.parent.mkdir(parents=True)
+        override.write_text("[Addon]\nEnabled=False\n", encoding="utf-8")
+
+        class FakeBackend:
+            NAME = "fcitx5"
+            ADDON_OVERRIDE_DIR = root / "override"
+
+            def current_im(self):
+                return "qingwu"
+
+            def current_state(self):
+                return 2
+
+            def bus(self):
+                return object()
+
+            def current_skin(self):
+                return "qingwu-zhuying"
+
+            def available_skins(self):
+                return ["qingwu", "qingwu-zhuying"]
+
+        tray.system_prefers_dark = lambda: True
+        try:
+            report = tray.check_report(FakeBackend())
+        finally:
+            tray.CONFIG = original_config
+            tray.system_prefers_dark = original_preference
+        lines = report.splitlines()
+        check(lines[0] ==
+              "framework=fcitx5 im=qingwu state=2 qingwu_active=True dbus=True",
+              "check report starts with framework state")
+        check("fcitx5_tray_takeover: override_exists=True disabled=True" in report,
+              "check report shows tray takeover status")
+        check("config=" in report and "\"layout\": \"horizontal\"" in report,
+              "check report embeds the effective config JSON")
+        check("skin=qingwu-zhuying skins=qingwu,qingwu-zhuying" in report,
+              "check report lists current skin and all skins")
+        check("follow_system=True theme_light=light theme_dark=qingwu "
+              "system_dark=True" in report,
+              "check report includes follow-theme state")
+        check("icons=" in report and "gtk=" in report,
+              "check report includes icons and GTK availability")
+
+
+def check_clear_user(tray):
+    """The tray clear action calls --clear-user, reloads, and reports errors."""
+    calls = []
+
+    class Backend:
+        def reload_config(self):
+            calls.append("reload")
+
+    def owner(result):
+        return types.SimpleNamespace(
+            backend=Backend(),
+            run_qingwu_config=lambda *args: calls.append(args) or result)
+
+    result = types.SimpleNamespace(returncode=0, stdout="已暂存清空用户词库",
+                                   stderr="")
+    ok, message = tray.clear_user_dictionary(owner(result))
+    check(ok is True, "clear user succeeds on returncode 0")
+    check(message == "已暂存清空用户词库", "clear user returns CLI output")
+    check(calls == [("--clear-user",), "reload"],
+          "clear user calls --clear-user then reloads the backend")
+
+    calls.clear()
+    result = types.SimpleNamespace(returncode=1, stdout="", stderr="磁盘只读")
+    ok, message = tray.clear_user_dictionary(owner(result))
+    check(ok is False and "磁盘只读" in message,
+          "clear user surfaces CLI failure")
+    check(calls == [("--clear-user",)],
+          "failed clear does not reload the backend")
+
+    calls.clear()
+    ok, message = tray.clear_user_dictionary(owner(None))
+    check(ok is False and "qingwu-config" in message,
+          "missing qingwu-config is reported")
+    check(calls == [("--clear-user",)],
+          "missing qingwu-config does not reload the backend")
+
+
 def main():
     if len(sys.argv) != 2:
         print("usage: %s QINGWU_TRAY" % sys.argv[0], file=sys.stderr)
@@ -162,6 +258,8 @@ def main():
     check_skin_write(tray, tray.Fcitx5Backend, "theme.conf")
     check_skin_write(tray, tray.Fcitx4Backend, "fcitx_skin.conf")
     check_apply_follow(tray)
+    check_diagnostics(tray)
+    check_clear_user(tray)
 
     if FAILURES:
         print("%d theme assertion(s) failed" % len(FAILURES), file=sys.stderr)

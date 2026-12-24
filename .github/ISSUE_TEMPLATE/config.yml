@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用说明、配置与已知限制
+    url: https://github.com/zizhennini/qingwu-ime/blob/main/README.md
+    about: 安装、配置项、托盘功能、主题、已知限制与故障排除
+  - name: 在线效果演示
+    url: https://zizhennini.github.io/qingwu-ime/
+    about: 无需安装即可查看输入演示、主题与托盘菜单
+  - name: 下载安装包
+    url: https://github.com/zizhennini/qingwu-ime/releases
+    about: 获取 Ubuntu 20.04 / 22.04 / 24.04 / 26.04 的 .deb 与版本更新内容

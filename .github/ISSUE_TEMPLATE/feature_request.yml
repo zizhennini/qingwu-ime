@@ -1,0 +1,42 @@
+name: 功能建议
+description: 为青梧输入法提出新功能或体验改进建议
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢建议！青梧目前明确暂不做云拼音 / 联网候选、语音、手写、九键 / 移动端手势、自动更新和在线词库商店；提交前请先查看 README 的功能范围与「未移植」说明。
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索现有 Issue，没有找到相同建议
+          required: true
+        - label: 我已查看 README 的功能特点与暂不支持范围
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与问题
+      description: 这个建议解决什么实际输入或使用中的不便？
+      placeholder: 请描述触发场景、当前做法与希望改善的地方
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+      description: 希望青梧如何表现？如有配置项、快捷键或托盘入口，也欢迎一并说明
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+      description: 可选；是否有其他实现方式，或现有功能能否组合达成
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 可选；例如相关截图、示例输入编码或参考的其他输入法
