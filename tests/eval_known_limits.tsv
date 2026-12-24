@@ -1,9 +1,9 @@
 # 青梧输入法已知词频模型限制（UTF-8，无 BOM）
 # 与 tests/eval_cases.tsv 同格式，但不纳入 top9 门禁；用于记录纯词频、无上下文
 # 模型在典型自然句上的错误切分/同音选择。P6 离线上下文模型的目标是把这些
-# 用例逐步纳入正式评测集。
+# 用例逐步纳入正式评测集；P7 后仍未解决的条目继续如实记录。
 # 格式：category<TAB>input<TAB>expected[<TAB>note]
 
-sentence	zhegecikuliyouhenduoci	这个词库里有很多词	里/有 被并成 理由，首选 这个词库理由很多次
-sentence	yuannisuoyuanjiechengzhen	愿你所愿皆成真	皆成真 不敌 接城镇，目标当前未进前 9
-initials	dsj	大数据	简拼按词频排序，大数据 当前第 13
+sentence	zhegecikuliyouhenduoci	这个词库里有很多词	纯词频模型仍把末字选为此/次，首选 这个词库里有很多此，目标未进前 9
+sentence	yuannisuoyuanjiechengzhen	愿你所愿皆成真	首选 愿你所愿接城镇，目标当前未进前 9
+initials	dsj	大数据	简拼按词频排序，首选 电视剧，大数据 当前第 8

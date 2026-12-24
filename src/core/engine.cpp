@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
@@ -385,8 +386,46 @@ struct SentenceHypothesis {
     double score = 0.0;
     std::string text;
     std::string last_word;
+    // For hypotheses whose final word is a short numeral+measure phrase,
+    // remember the last content word before it so a bigram pair can bridge
+    // e.g. 喝 + 一杯 + 咖啡.
+    std::string context_word;
     bool has_multi_char_word = false;
 };
+
+// Short numeral + measure phrases are grammatical scaffolding rather than
+// content words. Keep the list to complete multi-character tokens so a
+// split like "这/个/是" cannot bridge "这 是" across 个, and a bare "年" cannot
+// bridge "没 有" across it. The bridge lets a content-word bigram such as
+// 喝 -> 咖啡 still fire across 一杯 in "喝一杯咖啡", whether the DP keeps
+// 一杯 as its own token or attaches it to the preceding word (喝一杯).
+const char* const kBigramBridgeWords[] = {
+    "一杯", "一碗", "一瓶", "一盘", "一份", "一个", "一些", "一下",
+    "一点", "一种", "一件", "一位", "一只", "一本", "一张", "一条",
+    "一台", "一辆", "一座", "一间", "一句", "一声", "一次", "一遍",
+    "一趟", "一场", "一段", "一篇", "一页", "一半", "两个", "三个",
+    "几个", "半个", "两杯", "几分钟", "几个小时",
+};
+
+bool is_bigram_bridge_word(const std::string& text) {
+    for (const char* word : kBigramBridgeWords) {
+        if (text == word) return true;
+    }
+    return false;
+}
+
+// "喝一杯" is one dictionary token, but the following noun can still use
+// the 喝 -> 咖啡 pair: strip a trailing measure phrase to expose its head.
+std::string bigram_bridge_head(const std::string& text) {
+    for (const char* measure : kBigramBridgeWords) {
+        const std::size_t len = std::strlen(measure);
+        if (text.size() > len &&
+            text.compare(text.size() - len, len, measure) == 0) {
+            return text.substr(0, text.size() - len);
+        }
+    }
+    return {};
+}
 
 bool is_sentence_final_particle(const std::string& text) {
     static const char* const kParticles[] = {
@@ -463,8 +502,7 @@ std::vector<SentenceHypothesis> compose_sentences(
     if (dist.size() != n + 1 || dist[n] < 3) return result;
 
     std::vector<std::vector<SentenceHypothesis>> states(n + 1);
-    states[0].push_back(
-        SentenceHypothesis{0.0, std::string{}, std::string{}, false});
+    states[0].push_back(SentenceHypothesis{});
     for (std::size_t i = 0; i < n; ++i) {
         if (dist[i] < 0 || states[i].empty()) continue;
         for (std::size_t j = i + 1; j <= n; ++j) {
@@ -500,11 +538,19 @@ std::vector<SentenceHypothesis> compose_sentences(
                     is_sentence_final_particle(hit.text)) {
                     edge += kSentenceFinalParticleBonus;
                 }
+                const bool bridge = is_bigram_bridge_word(hit.text);
                 for (const auto& base : states[i]) {
                     double transition = 0.0;
                     if (bigram && !base.last_word.empty()) {
-                        const double weight =
+                        double weight =
                             bigram->score(base.last_word, hit.text);
+                        // Only bridge states store a previous content word;
+                        // use the stronger of the adjacent and bridged pairs.
+                        if (!base.context_word.empty()) {
+                            const double bridged =
+                                bigram->score(base.context_word, hit.text);
+                            if (bridged > weight) weight = bridged;
+                        }
                         if (weight > 0.0) transition = kBigramWeight * weight;
                     }
                     const double score = base.score + edge + transition;
@@ -520,12 +566,21 @@ std::vector<SentenceHypothesis> compose_sentences(
                     candidate.score = score;
                     candidate.text = base.text + hit.text;
                     candidate.last_word = hit.text;
+                    if (bridge && !base.last_word.empty()) {
+                        candidate.context_word = base.context_word.empty()
+                                                     ? base.last_word
+                                                     : base.context_word;
+                    } else {
+                        const std::string head = bigram_bridge_head(hit.text);
+                        if (!head.empty()) candidate.context_word = head;
+                    }
                     candidate.has_multi_char_word =
                         base.has_multi_char_word || characters > 1;
                     bool duplicate = false;
                     for (auto it = list.begin(); it != list.end(); ++it) {
                         if (it->text == candidate.text &&
-                            it->last_word == candidate.last_word) {
+                            it->last_word == candidate.last_word &&
+                            it->context_word == candidate.context_word) {
                             if (candidate.score > it->score) {
                                 list.erase(it);
                             } else {

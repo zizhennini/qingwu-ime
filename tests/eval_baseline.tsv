@@ -177,8 +177,8 @@ sentence	jintianzaoshangwoqidehenzao	今天早上我起得很早	1	今天早上�
 sentence	waimianxiazhexiaoyu	外面下着小雨	1	外面下着小雨
 sentence	womenyiqiquchifanba	我们一起去吃饭吧	1	我们一起去吃饭吧
 sentence	nixianghedianshenme	你想喝点什么	1	你想喝点什么
-sentence	woxiangheyibeikafei	我想喝一杯咖啡	6	我想和一杯咖啡
-sentence	zhejiacantingdecaihenhaochi	这家餐厅的菜很好吃	4	这家餐厅的才很好吃
+sentence	woxiangheyibeikafei	我想喝一杯咖啡	1	我想喝一杯咖啡
+sentence	zhejiacantingdecaihenhaochi	这家餐厅的菜很好吃	1	这家餐厅的菜很好吃
 sentence	zhoumoniyoushenmeanpai	周末你有什么安排	1	周末你有什么安排
 sentence	wodasuanzaijiaxiuxi	我打算在家休息	1	我打算在家休息
 sentence	zuotianwoqukanledianying	昨天我去看了电影	1	昨天我去看了电影
@@ -210,7 +210,7 @@ sentence	haiyoushifenzhong	还有十分钟	1	还有十分钟
 sentence	buyaochidaole	不要迟到了	1	不要迟到了
 sentence	shoujikuaimeidianle	手机快没电了	1	手机快没电了
 sentence	nidaichongdianqilema	你带充电器了吗	1	你带充电器了吗
-sentence	wofangzaibaolile	我放在包里了	4	我放在暴力了
+sentence	wofangzaibaolile	我放在包里了	1	我放在包里了
 sentence	zhegedifangzhenpiaoliang	这个地方真漂亮	1	这个地方真漂亮
 sentence	womenpaizhangzhaopianba	我们拍张照片吧	1	我们拍张照片吧
 sentence	woxiangqugongyuansanbu	我想去公园散步	1	我想去公园散步
@@ -225,7 +225,7 @@ sentence	xindeyiniankaishile	新的一年开始了	1	新的一年开始了
 sentence	xiwangyiqieshunli	希望一切顺利	1	希望一切顺利
 sentence	wozhengzaixuexizhongwen	我正在学习中文	1	我正在学习中文
 sentence	xuexiyimenxindeyuyan	学习一门新的语言	1	学习一门新的语言
-sentence	meitianlianxibangexiaoshi	每天练习半个小时	2	每天联系半个小时
+sentence	meitianlianxibangexiaoshi	每天练习半个小时	1	每天练习半个小时
 sentence	jianchijiushishengli	坚持就是胜利	1	坚持就是胜利
 sentence	zhegewentibutairongyi	这个问题不太容易	1	这个问题不太容易
 sentence	womenxuyaogengduoshijian	我们需要更多时间	1	我们需要更多时间
@@ -236,7 +236,7 @@ sentence	wojuedekeyi	我觉得可以	1	我觉得可以
 sentence	mingtianshangwukaihui	明天上午开会	1	明天上午开会
 sentence	huiyigaidaoxiawule	会议改到下午了	1	会议改到下午了
 sentence	qingbawenjianfageiwo	请把文件发给我	1	请把文件发给我
-sentence	woyijingshoudaole	我已经收到了	2	我已经受到了
+sentence	woyijingshoudaole	我已经收到了	1	我已经收到了
 sentence	diannaoturansijile	电脑突然死机了	1	电脑突然死机了
 sentence	jidebaocunwenjian	记得保存文件	1	记得保存文件
 sentence	daimahaixuyaoceshi	代码还需要测试	1	代码还需要测试
@@ -340,7 +340,7 @@ initials	zgrmjfj	中国人民解放军	1	中国人民解放军
 initials	ggkf	改革开放	1	改革开放
 initials	ydyl	一带一路	9	一滴眼泪
 initials	rgzn	人工智能	1	人工智能
-initials	jqxx	机器学习	2	加强学习
+initials	jqxx	机器学习	1	机器学习
 initials	hlw	互联网	1	互联网
 initials	jsj	计算机	1	计算机
 initials	sjhp	世界和平	1	世界和平

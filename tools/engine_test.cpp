@@ -1473,7 +1473,8 @@ int main(int argc, char** argv) {
         std::remove((bigram_user + "/user.tsv").c_str());
 
         // The bundled table resolves a natural-sentence tie better with the
-        // feature enabled (我想喝一杯咖啡 moves from 6th to 4th).
+        // feature enabled; measure-phrase bridging pushes 我想喝一杯咖啡 from
+        // 6th to 1st by letting 喝 -> 咖啡 fire across the attached 一杯 token.
         write_config(config_home,
                      "{\"enable_bigram\": true, \"enable_memory\": false}");
         qingwu::Engine enabled;
@@ -1491,12 +1492,30 @@ int main(int argc, char** argv) {
         type(disabled, "woxiangheyibeikafei");
         const std::size_t disabled_rank =
             index_of(disabled.display_candidates(), "我想喝一杯咖啡");
-        CHECK_MSG(enabled_rank == 3 && disabled_rank == 5,
-                  "bundled bigram table improves sentence rank");
+        CHECK_MSG(enabled_rank == 0 && disabled_rank == 5,
+                  "bridged bigram table ranks sentence first");
         CHECK_MSG(enabled_rank < disabled_rank,
                   "enabling bigram outranks the unigram-only rank");
 
+        // Bridging is limited to multi-character measure phrases: a bare
+        // measure character must not bridge a pair such as 没 -> 有 across 年.
+        enabled.reset();
+        type(enabled, "meinianyouhenduoyoukelaicanguan");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text ==
+                          "每年有很多游客来参观",
+                  "measure bridge stays conservative across bare 年");
+
+        // Modern-word frequency supplements rank 机器学习 first for jqxx.
+        enabled.reset();
+        type(enabled, "jqxx");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text == "机器学习",
+                  "modern lexicon supplement ranks 机器学习 first");
+
         // Toggling the option hot-reloads on the same composition.
+        enabled.reset();
+        type(enabled, "woxiangheyibeikafei");
         write_config(config_home,
                      "{\"enable_bigram\": false, \"enable_memory\": false}");
         enabled.reload_config();
