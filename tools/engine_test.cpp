@@ -685,6 +685,75 @@ int main(int argc, char** argv) {
                   "explicit syllable separators disable mixed lookup");
     }
 
+    // ---- abbreviation sentence composition: initials and mixed spellings --
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir),
+                  "initialize abbreviation sentences");
+        auto top = [&](const std::string& keys) {
+            engine.reset();
+            type(engine, keys);
+            const auto candidates = engine.display_candidates();
+            return candidates.empty() ? std::string{} : candidates.front().text;
+        };
+        CHECK_MSG(top("wmmtqgy") == "我们明天去公园",
+                  "pure initials compose a multi-word sentence");
+        CHECK_MSG(top("wmmtqgyba") == "我们明天去公园吧",
+                  "pure initials compose a sentence-final particle");
+        CHECK_MSG(top("wmdgsh") == "我们的故事会",
+                  "pure initials prefer the bigram-supported final word");
+        CHECK_MSG(top("wmdgshba") == "我们的故事会吧",
+                  "pure initials compose multi-character words plus particle");
+        CHECK_MSG(top("zhrmghgcl") == "中华人民共和国成立",
+                  "long initials phrase composes with its following word");
+        CHECK_MSG(top("nmtqgy") == "你明天去公园",
+                  "single-letter initials compose around two-letter words");
+        CHECK_MSG(top("bjdxjsjxy") == "北京大学计算机学院",
+                  "pure initials compose a multi-word institution name");
+        CHECK_MSG(top("womenmtqgy") == "我们明天去公园",
+                  "mixed spelling composes full syllables and trailing initials");
+        CHECK_MSG(top("womenmtqgyba") == "我们明天去公园吧",
+                  "mixed spelling composes a trailing single-letter particle");
+        CHECK_MSG(top("womenyiqiqugy") == "我们一起去公园",
+                  "mixed spelling composes full syllables with an initials tail");
+        CHECK_MSG(top("wsyigexuesheng") == "我是一个学生",
+                  "mixed spelling composes full syllables and initials words");
+
+        // Mixed sentence composition still composes pure initials when mixed
+        // lookup is disabled, and pure-initials input stays off without
+        // enable_initials. Mixed sentences require enable_mixed.
+        write_config(config_home, "{\"enable_mixed\": false}");
+        engine.reload_config();
+        CHECK_MSG(top("wmmtqgy") == "我们明天去公园",
+                  "enable_mixed=false keeps pure-initials sentence composition");
+        CHECK_MSG(top("womenmtqgy") != "我们明天去公园",
+                  "enable_mixed=false disables mixed sentence composition");
+
+        write_config(config_home, "{\"enable_initials\": false}");
+        engine.reload_config();
+        CHECK_MSG(top("wmmtqgy").empty(),
+                  "enable_initials=false disables pure-initials composition");
+        CHECK_MSG(top("womenmtqgy") == "我们明天去公园",
+                  "mixed sentence composition remains with enable_initials=false");
+
+        write_config(config_home, "{\"enable_sentence\": false}");
+        engine.reload_config();
+        CHECK_MSG(top("wmmtqgy").empty(),
+                  "enable_sentence=false disables abbreviation composition");
+
+        // The bundled bigram table resolves the 故事会 / 故事或 tie inside an
+        // abbreviation sentence just like it does for full pinyin.
+        write_config(config_home, "{\"enable_bigram\": true}");
+        engine.reload_config();
+        CHECK_MSG(top("wmdgsh") == "我们的故事会",
+                  "abbreviation composition uses the bigram table");
+        write_config(config_home, "{\"enable_bigram\": false}");
+        engine.reload_config();
+        CHECK_MSG(top("wmdgsh") == "我们的故事或",
+                  "disabling bigram falls back to unigram order in abbreviations");
+    }
+
     // ---- an apostrophe forces syllable segmentation -----------------------
     {
         write_config(config_home, "{}");

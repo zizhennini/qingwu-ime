@@ -391,6 +391,10 @@ struct SentenceHypothesis {
     // e.g. 喝 + 一杯 + 咖啡.
     std::string context_word;
     bool has_multi_char_word = false;
+    // True once a tokenization used at least one complete multi-letter
+    // syllable (not just single-letter initials); mixed lookup uses this to
+    // stay out of pure-initials input.
+    bool has_full_syllable = false;
 };
 
 // Short numeral + measure phrases are grammatical scaffolding rather than
@@ -612,6 +616,282 @@ std::vector<SentenceHypothesis> compose_sentences(
         // user meant; keep the sentence tier for hypotheses that contain at
         // least one multi-character word.
         if (item.text.empty() || !item.has_multi_char_word) continue;
+        result.push_back(item);
+    }
+    return result;
+}
+
+double sentence_edge_score(std::int32_t freq, std::size_t syllables,
+                           bool whole_code, bool final_particle) {
+    double edge =
+        std::log10(1.0 + static_cast<double>(std::max(0, freq))) +
+        kSentenceLengthBonus * static_cast<double>(syllables - 1);
+    if (whole_code) edge += kSentenceWholeCodeBonus;
+    if (final_particle) edge += kSentenceFinalParticleBonus;
+    return edge;
+}
+
+// Extend one beam state with a dictionary edge, sharing the same unigram,
+// bigram, bridge, final-particle and duplicate rules as compose_sentences().
+// Abbreviation composition uses a wider beam because a single long initials
+// span can offer many same-frequency homophones at one state.
+void relax_sentence_edge(
+    std::vector<std::vector<SentenceHypothesis>>& states, std::size_t from,
+    std::size_t to, const std::string& text, bool multi_char, double edge,
+    bool uses_full_syllable, const BigramModel* bigram,
+    std::size_t beam_width) {
+    if (from >= states.size() || to >= states.size() || beam_width == 0 ||
+        states[from].empty()) {
+        return;
+    }
+    const bool bridge = is_bigram_bridge_word(text);
+    const std::string head = bigram_bridge_head(text);
+    for (const auto& base : states[from]) {
+        double transition = 0.0;
+        if (bigram && !base.last_word.empty()) {
+            double weight = bigram->score(base.last_word, text);
+            if (!base.context_word.empty()) {
+                const double bridged = bigram->score(base.context_word, text);
+                if (bridged > weight) weight = bridged;
+            }
+            if (weight > 0.0) transition = kBigramWeight * weight;
+        }
+        const double score = base.score + edge + transition;
+        auto& list = states[to];
+        if (list.size() >= beam_width && score <= list.back().score) {
+            continue;
+        }
+        SentenceHypothesis candidate;
+        candidate.score = score;
+        candidate.text = base.text + text;
+        candidate.last_word = text;
+        if (bridge && !base.last_word.empty()) {
+            candidate.context_word =
+                base.context_word.empty() ? base.last_word : base.context_word;
+        } else if (!head.empty()) {
+            candidate.context_word = head;
+        }
+        candidate.has_multi_char_word = base.has_multi_char_word || multi_char;
+        candidate.has_full_syllable =
+            base.has_full_syllable || uses_full_syllable;
+        bool duplicate = false;
+        for (auto it = list.begin(); it != list.end(); ++it) {
+            if (it->text == candidate.text &&
+                it->last_word == candidate.last_word &&
+                it->context_word == candidate.context_word) {
+                if (candidate.score > it->score) {
+                    list.erase(it);
+                } else {
+                    duplicate = true;
+                }
+                break;
+            }
+        }
+        if (duplicate) continue;
+        auto pos = list.begin();
+        while (pos != list.end() && pos->score >= candidate.score) ++pos;
+        list.insert(pos, std::move(candidate));
+        if (list.size() > beam_width) list.resize(beam_width);
+    }
+}
+
+// True when `input` can be split into single-character initials plus at
+// least one complete multi-letter syllable (for example "wsyige" or
+// "xianzc"). The old mixed lookup uses this to keep pure-initials input out of
+// the mixed path; the unified abbreviation DP uses it only for switch gating.
+bool has_full_syllable_parse(const PinyinTable& pinyin,
+                             const std::string& input) {
+    const std::size_t n = input.size();
+    if (n == 0 || pinyin.empty()) return false;
+    std::vector<std::array<unsigned char, 2>> reachable(n + 1);
+    reachable[0][0] = 1;
+    const std::size_t max_len = pinyin.max_syllable_length();
+    for (std::size_t i = 0; i < n; ++i) {
+        if (!reachable[i][0] && !reachable[i][1]) continue;
+        // A single letter is always allowed as an initial.
+        reachable[i + 1][0] |= reachable[i][0];
+        reachable[i + 1][1] |= reachable[i][1];
+        const std::size_t bound = std::min(max_len, n - i);
+        for (std::size_t len = 2; len <= bound; ++len) {
+            if (!pinyin.is_syllable(input.substr(i, len))) continue;
+            reachable[i + len][1] |= reachable[i][0];
+            reachable[i + len][1] |= reachable[i][1];
+        }
+    }
+    return reachable[n][1] != 0;
+}
+
+// Sentence composition for abbreviation-shaped input: pure initials
+// (wmmtqgy -> 我们明天去公园) and mixed full-syllable/initial spellings
+// (womenmtqgy -> 我们明天去公园, womenmtqgyba -> 我们明天去公园吧).
+//
+// Both readings share one token graph: initials-index spans (a word whose
+// character count equals the span length) and complete-syllable word edges
+// (one or more complete syllables whose dictionary word has one character
+// per syllable). The caller skips ordinary full-pinyin prefixes and explicit
+// separators, so only abbreviation/mixed spellings reach this DP.
+std::vector<SentenceHypothesis> compose_abbreviation_sentences(
+    const PinyinTable& pinyin, const Dictionary& dict,
+    const Dictionary& initials, const std::string& input,
+    bool allow_initials, bool allow_mixed, std::size_t limit,
+    const BigramModel* bigram) {
+    std::vector<SentenceHypothesis> result;
+    const std::size_t n = input.size();
+    if (n < 2 || n > 64 || limit == 0) return result;
+    if (!allow_initials && !allow_mixed) return result;
+    if (!initials.is_open()) return result;
+    if (allow_mixed && (pinyin.empty() || !dict.is_open())) return result;
+    for (char ch : input) {
+        if (ch < 'a' || ch > 'z') return result;
+    }
+
+    constexpr std::size_t kAbbrevBeamWidth = 16;
+    constexpr std::size_t kAbbrevWordOptions = 12;
+    constexpr std::size_t kAbbrevSingleOptions = 12;
+    constexpr std::size_t kAbbrevScan = kSentenceExactScan;
+    constexpr std::size_t kMaxAbbrevWordChars = 32;
+    constexpr std::size_t kMaxInitialSpan = 32;
+    // Mixed spellings can read the same letters as fewer full-syllable
+    // characters or as many single-letter initials. Without a per-character
+    // offset, splitting "ba" into two single-character initials (把 + 按) or
+    // reading it as a two-character initials word adds an extra log-frequency
+    // term and outranks the full syllable 吧. Subtracting this constant per
+    // emitted character keeps tokenizations of one spelling comparable; pure
+    // initials parses all emit the same character count, so their relative
+    // ranking is unchanged.
+    constexpr double kAbbrevCharacterPenalty = 9.0;
+    // Bound the full-syllable DFS for very ambiguous abbreviation strings.
+    constexpr std::size_t kMaxMixedNodes = 8192;
+    constexpr std::size_t kMaxMixedStartNodes = 512;
+
+    std::vector<std::vector<SentenceHypothesis>> states(n + 1);
+    states[0].push_back(SentenceHypothesis{});
+    std::size_t mixed_nodes = 0;
+    const std::size_t max_syllable_len = pinyin.max_syllable_length();
+
+    for (std::size_t i = 0; i < n; ++i) {
+        if (states[i].empty()) continue;
+
+        // Initials-index spans, valid both as a whole abbreviation word and
+        // as one word inside a mixed spelling.
+        const std::size_t initial_bound = std::min(kMaxInitialSpan, n - i);
+        for (std::size_t len = 1; len <= initial_bound; ++len) {
+            const auto hits =
+                initials.exact(input.substr(i, len), kAbbrevScan);
+            if (hits.empty()) continue;
+            const std::size_t option_limit =
+                len == 1 ? kAbbrevSingleOptions : kAbbrevWordOptions;
+            std::size_t used = 0;
+            for (const auto& hit : hits) {
+                if (hit.freq <= 0) break;
+                std::size_t characters = 0;
+                if (!count_han_codepoints(hit.text, &characters) ||
+                    characters != len) {
+                    continue;
+                }
+                const std::size_t end = i + len;
+                const bool whole = i == 0 && end == n;
+                const bool final_particle =
+                    end == n && i > 0 && characters == 1 &&
+                    is_sentence_final_particle(hit.text);
+                const double edge =
+                    sentence_edge_score(hit.freq, characters, whole,
+                                        final_particle) -
+                    kAbbrevCharacterPenalty *
+                        static_cast<double>(characters);
+                relax_sentence_edge(states, i, end, hit.text,
+                                    characters > 1, edge, false, bigram,
+                                    kAbbrevBeamWidth);
+                if (++used >= option_limit) break;
+            }
+        }
+
+        // Complete-syllable dictionary words. Single-letter syllables are
+        // deliberately left to the initials spans above. Full syllables are
+        // only generated for mixed composition, so disabling mixed pinyin
+        // leaves pure initials behavior untouched.
+        if (allow_mixed && !pinyin.empty() && dict.is_open()) {
+            std::vector<std::uint64_t> seen(n + 1, 0);
+            std::size_t start_nodes = 0;
+            std::string code;
+            auto dfs = [&](auto&& self, std::size_t pos,
+                           std::size_t tokens) -> void {
+                if (pos >= n || start_nodes >= kMaxMixedStartNodes ||
+                    mixed_nodes >= kMaxMixedNodes) {
+                    return;
+                }
+                const std::size_t bound =
+                    std::min(max_syllable_len, n - pos);
+                const std::size_t original = code.size();
+                for (std::size_t len = bound; len >= 2; --len) {
+                    if (start_nodes >= kMaxMixedStartNodes ||
+                        mixed_nodes >= kMaxMixedNodes) {
+                        code.resize(original);
+                        return;
+                    }
+                    const std::string piece = input.substr(pos, len);
+                    if (!pinyin.is_syllable(piece)) continue;
+                    const std::size_t next_tokens = tokens + 1;
+                    if (next_tokens > kMaxAbbrevWordChars) continue;
+                    code.append(piece);
+                    if (!dict.has_prefix(code)) {
+                        code.resize(original);
+                        continue;
+                    }
+                    const std::size_t end = pos + len;
+                    const std::uint64_t bit =
+                        1ULL << (next_tokens - 1);
+                    if ((seen[end] & bit) != 0) {
+                        code.resize(original);
+                        continue;
+                    }
+                    seen[end] |= bit;
+                    if (++start_nodes > kMaxMixedStartNodes ||
+                        ++mixed_nodes > kMaxMixedNodes) {
+                        code.resize(original);
+                        return;
+                    }
+                    const auto hits = dict.exact(code, kAbbrevScan);
+                    const bool whole = i == 0 && end == n;
+                    std::size_t used = 0;
+                    for (const auto& hit : hits) {
+                        if (hit.freq <= 0) break;
+                        std::size_t characters = 0;
+                        if (!count_han_codepoints(hit.text, &characters) ||
+                            characters != next_tokens) {
+                            continue;
+                        }
+                        const bool final_particle =
+                            end == n && i > 0 && characters == 1 &&
+                            is_sentence_final_particle(hit.text);
+                        const double edge =
+                            sentence_edge_score(hit.freq, characters, whole,
+                                                final_particle) -
+                            kAbbrevCharacterPenalty *
+                                static_cast<double>(characters);
+                        relax_sentence_edge(states, i, end, hit.text,
+                                            characters > 1, edge, true,
+                                            bigram, kAbbrevBeamWidth);
+                        if (++used >= kAbbrevWordOptions) break;
+                    }
+                    self(self, end, next_tokens);
+                    code.resize(original);
+                }
+            };
+            dfs(dfs, i, 0);
+        }
+    }
+
+    std::unordered_set<std::string> seen_text;
+    for (const auto& item : states[n]) {
+        if (result.size() >= limit) break;
+        if (item.text.empty() || !item.has_multi_char_word) continue;
+        if (item.has_full_syllable) {
+            if (!allow_mixed) continue;
+        } else if (!allow_initials) {
+            continue;
+        }
+        if (!seen_text.insert(item.text).second) continue;
         result.push_back(item);
     }
     return result;
@@ -1712,6 +1992,44 @@ void Engine::refresh_candidates() {
             add_candidates(
                 limit_zero_frequency_variants(std::move(mixed), 0),
                 2, input_.size(), raw_input_.size(), kMaxCandidates);
+        }
+    }
+
+    // 3c. Compose sentences from abbreviations: pure initials (wmmtqgy ->
+    //     我们明天去公园) and mixed full-syllable/initial spellings
+    //     (womenmtqgy -> 我们明天去公园). Uses the same beam, frequency,
+    //     bigram and final-particle scoring as full-pinyin sentence
+    //     composition, but only for complete abbreviation-shaped input.
+    if (config_.enable_sentence && !shuangpin_.valid() &&
+        raw_input_.find('\'') == std::string::npos &&
+        input_.size() >= 2 && input_.size() <= kMaxInput &&
+        !pinyin_.is_pinyin_prefix(input_) &&
+        candidates_.size() < kMaxCandidates) {
+        const bool has_full = has_full_syllable_parse(pinyin_, input_);
+        // Existing switch contract: a spelling that has a mixed/full-syllable
+        // reading belongs to enable_mixed; pure initials belong to
+        // enable_initials. The unified DP still generates both edge kinds
+        // when enabled, so pure initials inside a mixed spelling can help.
+        if ((!has_full && config_.enable_initials) ||
+            (has_full && config_.enable_mixed)) {
+            const BigramModel* bigram =
+                (config_.enable_bigram && !bigram_.empty()) ? &bigram_
+                                                           : nullptr;
+            const auto hyps = compose_abbreviation_sentences(
+                pinyin_, dict_, initials_, input_, config_.enable_initials,
+                config_.enable_mixed, kSentenceHypotheses, bigram);
+            for (std::size_t i = 0;
+                 i < hyps.size() && candidates_.size() < kMaxCandidates; ++i) {
+                if (hyps[i].text.empty()) continue;
+                Candidate c;
+                c.text = hyps[i].text;
+                c.comment = "句";
+                c.consumed = input_.size();
+                c.raw_consumed = raw_input_.size();
+                c.kind = 0;
+                c.score = 7500000000LL - static_cast<std::int64_t>(i);
+                candidates_.push_back(std::move(c));
+            }
         }
     }
 
