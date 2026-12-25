@@ -1,6 +1,7 @@
 # 青梧补充词库（构建期合并进主索引与简拼索引）
 # 三列，制表符分隔：词条<TAB>拼音音节（空格分隔；拉丁词条只写一个全小写编码）<TAB>词频
 # 汉字词条每个汉字对应一个音节；拉丁词条只进入全拼精确/前缀检索，不生成简拼键。
+# 只收录青梧品牌词、开源与开发工具、现代科技与 AI 专用名词；不收录网络流行语或梗词。
 青梧	qing wu	300000
 青梧输入法	qing wu shu ru fa	120000
 青梧桌面	qing wu zhuo mian	20000
@@ -8,18 +9,7 @@
 青梧皮肤	qing wu pi fu	12000
 梧小喵	wu xiao miao	80000
 开源输入法	kai yuan shu ru fa	20000
-大模型	da mo xing	80000
-大语言模型	da yu yan mo xing	80000
-生成式人工智能	sheng cheng shi ren gong zhi neng	50000
-信创	xin chuang	30000
-统信	tong xin	20000
-申威	shen wei	10000
-兆芯	zhao xin	10000
-显眼包	xian yan bao	20000
-你说的对	ni shuo de dui	30000
-泰裤辣	tai ku la	10000
-特种兵旅游	te zhong bing lv you	10000
-尊嘟假嘟	zun du jia du	10000
+# Linux / 开源生态与开发工具
 Linux	linux	60000
 Ubuntu	ubuntu	50000
 Debian	debian	30000
@@ -27,15 +17,1524 @@ Fcitx	fcitx	30000
 Fcitx 5	fcitx	15000
 Wayland	wayland	15000
 GitHub	github	30000
+GitLab	gitlab	30000
+Kubernetes	kubernetes	30000
+Docker	docker	30000
+Python	python	60000
+Rust	rust	50000
+TypeScript	typescript	40000
+JavaScript	javascript	40000
+PyTorch	pytorch	40000
+TensorFlow	tensorflow	35000
+# 现代科技与人工智能常用词
+大模型	da mo xing	80000
+大语言模型	da yu yan mo xing	80000
+生成式人工智能	sheng cheng shi ren gong zhi neng	50000
+人工智能	ren gong zhi neng	90000
+机器学习	ji qi xue xi	70000
+深度学习	shen du xue xi	46000
+神经网络	shen jing wang luo	35000
+自然语言处理	zi ran yu yan chu li	40000
+计算机视觉	ji suan ji shi jue	35000
+多模态	duo mo tai	45000
+智能体	zhi neng ti	45000
+具身智能	ju shen zhi neng	40000
+检索增强生成	jian suo zeng qiang sheng cheng	25000
+向量数据库	xiang liang shu ju ku	25000
+提示词	ti shi ci	30000
+大数据	da shu ju	80000
+数据科学	shu ju ke xue	30000
+云计算	yun ji suan	60000
+区块链	qu kuai lian	50000
+物联网	wu lian wang	42000
+算力	suan li	30000
+# AI 模型、产品与机构（专用名词）
 OpenAI	openai	50000
 ChatGPT	chatgpt	50000
 DeepSeek	deepseek	50000
-# 现代科技与数据领域常用词（补充/校正现代语料词频）
-大数据	da shu ju	80000
-人工智能	ren gong zhi neng	90000
-机器学习	ji qi xue xi	70000
-云计算	yun ji suan	60000
-区块链	qu kuai lian	50000
-深度学习	shen du xue xi	46000
-物联网	wu lian wang	42000
-数据科学	shu ju ke xue	30000
+Claude	claude	40000
+Gemini	gemini	40000
+Copilot	copilot	30000
+Grok	grok	30000
+Llama	llama	30000
+Kimi	kimi	40000
+Qwen	qwen	35000
+Mistral	mistral	20000
+Anthropic	anthropic	30000
+Perplexity	perplexity	25000
+Midjourney	midjourney	25000
+Hugging Face	huggingface	20000
+Stable Diffusion	stablediffusion	25000
+深度求索	shen du qiu suo	40000
+月之暗面	yue zhi an mian	30000
+通义千问	tong yi qian wen	40000
+文心一言	wen xin yi yan	40000
+智谱清言	zhi pu qing yan	30000
+讯飞星火	xun fei xing huo	30000
+腾讯混元	teng xun hun yuan	30000
+百川智能	bai chuan zhi neng	25000
+零一万物	ling yi wan wu	25000
+阶跃星辰	jie yue xing chen	20000
+# 硬件、芯片与计算平台
+NVIDIA	nvidia	50000
+AMD	amd	30000
+Intel	intel	30000
+RISC-V	riscv	25000
+英伟达	ying wei da	30000
+台积电	tai ji dian	25000
+光刻机	guang ke ji	20000
+鸿蒙	hong meng	25000
+龙芯	long xin	25000
+昇腾	sheng teng	20000
+鲲鹏	kun peng	20000
+信创	xin chuang	30000
+统信	tong xin	20000
+申威	shen wei	10000
+兆芯	zhao xin	10000
+
+# ---- 编程语言与运行时 ----
+Java	java	18000
+C++	cpp	18000
+C#	csharp	18000
+Go	go	18000
+Kotlin	kotlin	18000
+Swift	swift	18000
+Ruby	ruby	18000
+PHP	php	18000
+Perl	perl	18000
+Scala	scala	18000
+Haskell	haskell	18000
+Clojure	clojure	18000
+Erlang	erlang	18000
+Elixir	elixir	18000
+Dart	dart	18000
+Lua	lua	18000
+Julia	julia	18000
+MATLAB	matlab	18000
+Groovy	groovy	18000
+Objective-C	objectivec	18000
+F#	fsharp	18000
+OCaml	ocaml	18000
+Scheme	scheme	18000
+Common Lisp	commonlisp	18000
+Prolog	prolog	18000
+Fortran	fortran	18000
+COBOL	cobol	18000
+Pascal	pascal	18000
+Delphi	delphi	18000
+Ada	ada	18000
+Zig	zig	18000
+Nim	nim	18000
+Crystal	crystal	18000
+D	dlang	18000
+Chapel	chapel	18000
+Odin	odin	18000
+Gleam	gleam	18000
+Roc	roc	18000
+ReScript	rescript	18000
+PureScript	purescript	18000
+Elm	elm	18000
+ReasonML	reasonml	18000
+Haxe	haxe	18000
+ActionScript	actionscript	18000
+CoffeeScript	coffeescript	18000
+Tcl	tcl	18000
+AWK	awk	18000
+Sed	sed	18000
+PowerShell	powershell	18000
+Bash	bash	18000
+Zsh	zsh	18000
+Fish	fish	18000
+WebAssembly	webassembly	18000
+Solidity	solidity	18000
+Move	move	18000
+Cairo	cairo	18000
+Motoko	motoko	18000
+Verilog	verilog	18000
+VHDL	vhdl	18000
+SystemVerilog	systemverilog	18000
+Chisel	chisel	18000
+GLSL	glsl	18000
+HLSL	hlsl	18000
+WGSL	wgsl	18000
+CUDA	cuda	18000
+OpenCL	opencl	18000
+SPIR-V	spirv	18000
+SQL	sql	18000
+PL-SQL	plsql	18000
+T-SQL	tsql	18000
+GraphQL	graphql	18000
+SPARQL	sparql	18000
+Cypher	cypher	18000
+PromQL	promql	18000
+Jsonnet	jsonnet	18000
+Nix	nix	18000
+Starlark	starlark	18000
+Ballerina	ballerina	18000
+Vala	vala	18000
+Smalltalk	smalltalk	18000
+Forth	forth	18000
+APL	apl	18000
+Raku	raku	18000
+Assembly	assembly	18000
+Node.js	nodejs	18000
+Deno	deno	18000
+Bun	bun	18000
+GraalVM	graalvm	18000
+OpenJDK	openjdk	18000
+HotSpot	hotspot	18000
+SpiderMonkey	spidermonkey	18000
+JavaScriptCore	javascriptcore	18000
+CPython	cpython	18000
+PyPy	pypy	18000
+MicroPython	micropython	18000
+JRuby	jruby	18000
+Truffle	truffle	18000
+LLVM	llvm	18000
+GCC	gcc	18000
+Clang	clang	18000
+MSVC	msvc	18000
+
+# ---- 前端框架、UI与构建工具 ----
+React	react	12000
+React Native	reactnative	12000
+Vue	vue	12000
+Vue.js	vuejs	12000
+Angular	angular	12000
+Svelte	svelte	12000
+SvelteKit	sveltekit	12000
+SolidJS	solidjs	12000
+Preact	preact	12000
+Next.js	nextjs	12000
+Nuxt	nuxt	12000
+Remix	remix	12000
+Astro	astro	12000
+Qwik	qwik	12000
+Ember	ember	12000
+Backbone	backbone	12000
+Alpine.js	alpinejs	12000
+HTMX	htmx	12000
+jQuery	jquery	12000
+Redux	redux	12000
+MobX	mobx	12000
+Zustand	zustand	12000
+Recoil	recoil	12000
+Pinia	pinia	12000
+Vuex	vuex	12000
+TanStack	tanstack	12000
+React Query	reactquery	12000
+SWR	swr	12000
+Three.js	threejs	12000
+Babylon.js	babylonjs	12000
+D3	djs	12000
+Chart.js	chartjs	12000
+ECharts	echarts	12000
+Highcharts	highcharts	12000
+Recharts	recharts	12000
+Tailwind CSS	tailwindcss	12000
+Bootstrap	bootstrap	12000
+Material UI	materialui	12000
+Ant Design	antdesign	12000
+Chakra UI	chakraui	12000
+Sass	sass	12000
+Less	less	12000
+PostCSS	postcss	12000
+Stylus	stylus	12000
+Webpack	webpack	12000
+Vite	vite	12000
+Rollup	rollup	12000
+Parcel	parcel	12000
+esbuild	esbuild	12000
+Turbopack	turbopack	12000
+Babel	babel	12000
+SWC	swc	12000
+ESLint	eslint	12000
+Prettier	prettier	12000
+Biome	biome	12000
+Stylelint	stylelint	12000
+Storybook	storybook	12000
+Jest	jest	12000
+Vitest	vitest	12000
+Cypress	cypress	12000
+Playwright	playwright	12000
+Puppeteer	puppeteer	12000
+Selenium	selenium	12000
+Mocha	mocha	12000
+Jasmine	jasmine	12000
+Karma	karma	12000
+WebdriverIO	webdriverio	12000
+BrowserStack	browserstack	12000
+Ionic	ionic	12000
+Capacitor	capacitor	12000
+Cordova	cordova	12000
+Electron	electron	12000
+Tauri	tauri	12000
+Flutter	flutter	12000
+Expo	expo	12000
+NativeScript	nativescript	12000
+Xamarin	xamarin	12000
+Qt	qt	12000
+GTK	gtk	12000
+wxWidgets	wxwidgets	12000
+Dear ImGui	imguisdl	12000
+SDL	sdl	12000
+GLFW	glfw	12000
+OpenGL	opengl	12000
+Vulkan	vulkan	12000
+DirectX	directx	12000
+WebGPU	webgpu	12000
+WebGL	webgl	12000
+NPM	npm	12000
+Yarn	yarn	12000
+pnpm	pnpm	12000
+Bower	bower	12000
+Grunt	grunt	12000
+Gulp	gulp	12000
+Browserify	browserify	12000
+Snowpack	snowpack	12000
+Rome	rome	12000
+Oxc	oxc	12000
+
+# ---- 后端框架、服务与中间件 ----
+Express	express	12000
+Koa	koa	12000
+Fastify	fastify	12000
+NestJS	nestjs	12000
+Django	django	12000
+Flask	flask	12000
+FastAPI	fastapi	12000
+Tornado	tornado	12000
+Pyramid	pyramid	12000
+Sanic	sanic	12000
+Starlette	starlette	12000
+Celery	celery	12000
+Rails	rails	12000
+Ruby on Rails	rubyonrails	12000
+Sinatra	sinatra	12000
+Laravel	laravel	12000
+Symfony	symfony	12000
+CodeIgniter	codeigniter	12000
+Yii	yii	12000
+CakePHP	cakephp	12000
+Slim	slim	12000
+Spring	spring	12000
+Spring Boot	springboot	12000
+Spring Cloud	springcloud	12000
+Spring Security	springsecurity	12000
+Quarkus	quarkus	12000
+Micronaut	micronaut	12000
+Helidon	helidon	12000
+Hibernate	hibernate	12000
+MyBatis	mybatis	12000
+Struts	struts	12000
+Play Framework	playframework	12000
+Akka	akka	12000
+Netty	netty	12000
+Vert.x	vertx	12000
+Ktor	ktor	12000
+ASP.NET	aspnet	12000
+ASP.NET Core	aspnetcore	12000
+Blazor	blazor	12000
+Entity Framework	entityframework	12000
+Dapper	dapper	12000
+Go Fiber	gofiber	12000
+Beego	beego	12000
+Gorilla	gorilla	12000
+Actix	actix	12000
+Axum	axum	12000
+Rocket	rocket	12000
+Warp	warp	12000
+Tokio	tokio	12000
+Tower	tower	12000
+Hyper	hyper	12000
+Phoenix	phoenix	12000
+Plug	plug	12000
+Ecto	ecto	12000
+Absinthe	absinthe	12000
+Vapor	vapor	12000
+Falcon	falcon	12000
+Bottle	bottle	12000
+CherryPy	cherrypy	12000
+Gunicorn	gunicorn	12000
+uWSGI	uwsgi	12000
+Daphne	daphne	12000
+Hypercorn	hypercorn	12000
+Puma	puma	12000
+Unicorn	unicorn	12000
+Passenger	passenger	12000
+gRPC	grpc	12000
+REST	rest	12000
+SOAP	soap	12000
+JSON-RPC	jsonrpc	12000
+OpenAPI	openapi	12000
+Swagger	swagger	12000
+AsyncAPI	asyncapi	12000
+WebSocket	websocket	12000
+WebRTC	webrtc	12000
+WebTransport	webtransport	12000
+Socket.IO	socketio	12000
+MQTT	mqtt	12000
+AMQP	amqp	12000
+Kafka	kafka	12000
+RabbitMQ	rabbitmq	12000
+NATS	nats	12000
+Pulsar	pulsar	12000
+Redis	redis	12000
+Memcached	memcached	12000
+etcd	etcd	12000
+Consul	consul	12000
+ZooKeeper	zookeeper	12000
+Nginx	nginx	12000
+Apache HTTP Server	apachehttpd	12000
+Caddy	caddy	12000
+Traefik	traefik	12000
+Envoy	envoy	12000
+HAProxy	haproxy	12000
+Varnish	varnish	12000
+OpenResty	openresty	12000
+Tomcat	tomcat	12000
+Jetty	jetty	12000
+Undertow	undertow	12000
+LiteSpeed	litespeed	12000
+IIS	iis	12000
+
+# ---- 数据库、大数据与搜索 ----
+PostgreSQL	postgresql	12000
+MySQL	mysql	12000
+MariaDB	mariadb	12000
+SQLite	sqlite	12000
+Oracle Database	oracledb	12000
+SQL Server	sqlserver	12000
+MongoDB	mongodb	12000
+Cassandra	cassandra	12000
+ScyllaDB	scylladb	12000
+HBase	hbase	12000
+CouchDB	couchdb	12000
+Couchbase	couchbase	12000
+Valkey	valkey	12000
+KeyDB	keydb	12000
+Dragonfly	dragonfly	12000
+DynamoDB	dynamodb	12000
+Firestore	firestore	12000
+Firebase	firebase	12000
+Supabase	supabase	12000
+Appwrite	appwrite	12000
+PocketBase	pocketbase	12000
+Neo4j	neoj	12000
+ArangoDB	arangodb	12000
+OrientDB	orientdb	12000
+JanusGraph	janusgraph	12000
+TigerGraph	tigergraph	12000
+Dgraph	dgraph	12000
+ClickHouse	clickhouse	12000
+Apache Doris	apachedoris	12000
+StarRocks	starrocks	12000
+Snowflake	snowflake	12000
+BigQuery	bigquery	12000
+Redshift	redshift	12000
+Databricks	databricks	12000
+Greenplum	greenplum	12000
+Trino	trino	12000
+Presto	presto	12000
+Hive	hive	12000
+Spark	spark	12000
+Flink	flink	12000
+Storm	storm	12000
+Samza	samza	12000
+Beam	beam	12000
+Airflow	airflow	12000
+Dagster	dagster	12000
+Prefect	prefect	12000
+dbt	dbt	12000
+Kylin	kylin	12000
+Druid	druid	12000
+Pinot	pinot	12000
+QuestDB	questdb	12000
+TimescaleDB	timescaledb	12000
+InfluxDB	influxdb	12000
+Prometheus	prometheus	12000
+VictoriaMetrics	victoriametrics	12000
+Thanos	thanos	12000
+Cortex	cortex	12000
+Loki	loki	12000
+Tempo	tempo	12000
+Jaeger	jaeger	12000
+Zipkin	zipkin	12000
+OpenTelemetry	opentelemetry	12000
+Elasticsearch	elasticsearch	12000
+OpenSearch	opensearch	12000
+Solr	solr	12000
+Meilisearch	meilisearch	12000
+Typesense	typesense	12000
+Algolia	algolia	12000
+Milvus	milvus	12000
+Weaviate	weaviate	12000
+Qdrant	qdrant	12000
+Chroma	chroma	12000
+Pinecone	pinecone	12000
+Faiss	faiss	12000
+Annoy	annoy	12000
+HNSWlib	hnswlib	12000
+pgvector	pgvector	12000
+DuckDB	duckdb	12000
+Parquet	parquet	12000
+Avro	avro	12000
+ORC	orc	12000
+Arrow	arrow	12000
+Iceberg	iceberg	12000
+Hudi	hudi	12000
+Delta Lake	deltalake	12000
+LakeFS	lakefs	12000
+MinIO	minio	12000
+Ceph	ceph	12000
+GlusterFS	glusterfs	12000
+HDFS	hdfs	12000
+Amazon S3	amazons	12000
+GCS	gcs	12000
+PrestoSQL	prestosql	12000
+
+# ---- 云原生、DevOps与开发工具 ----
+Podman	podman	10000
+containerd	containerd	10000
+CRI-O	crio	10000
+Docker Compose	dockercompose	10000
+Helm	helm	10000
+Kustomize	kustomize	10000
+Istio	istio	10000
+Linkerd	linkerd	10000
+Cilium	cilium	10000
+Calico	calico	10000
+Flannel	flannel	10000
+CoreDNS	coredns	10000
+MetalLB	metallb	10000
+Argo CD	argocd	10000
+Argo Workflows	argoworkflows	10000
+Flux	flux	10000
+Jenkins	jenkins	10000
+GitLab CI	gitlabci	10000
+GitHub Actions	githubactions	10000
+CircleCI	circleci	10000
+Travis CI	travisci	10000
+TeamCity	teamcity	10000
+Bamboo	bamboo	10000
+Drone	drone	10000
+Tekton	tekton	10000
+Spinnaker	spinnaker	10000
+Terraform	terraform	10000
+OpenTofu	opentofu	10000
+Pulumi	pulumi	10000
+Ansible	ansible	10000
+Puppet	puppet	10000
+Chef	chef	10000
+SaltStack	saltstack	10000
+Vagrant	vagrant	10000
+Packer	packer	10000
+Nomad	nomad	10000
+Vault	vault	10000
+Boundary	boundary	10000
+Crossplane	crossplane	10000
+Rancher	rancher	10000
+OpenShift	openshift	10000
+OpenStack	openstack	10000
+CloudStack	cloudstack	10000
+Proxmox	proxmox	10000
+VMware	vmware	10000
+ESXi	esxi	10000
+vSphere	vsphere	10000
+vCenter	vcenter	10000
+Hyper-V	hyperv	10000
+KVM	kvm	10000
+QEMU	qemu	10000
+Xen	xen	10000
+VirtualBox	virtualbox	10000
+Libvirt	libvirt	10000
+LXC	lxc	10000
+LXD	lxd	10000
+Incus	incus	10000
+systemd	systemd	10000
+OpenRC	openrc	10000
+runit	runit	10000
+Supervisor	supervisor	10000
+tmux	tmux	10000
+GNU Screen	gnuscreen	10000
+Zellij	zellij	10000
+Neovim	neovim	10000
+Vim	vim	10000
+Emacs	emacs	10000
+Nano	nano	10000
+Helix	helix	10000
+Kakoune	kakoune	10000
+Sublime Text	sublimetext	10000
+Visual Studio	visualstudio	10000
+Visual Studio Code	vscode	10000
+IntelliJ IDEA	intellijidea	10000
+PyCharm	pycharm	10000
+WebStorm	webstorm	10000
+GoLand	goland	10000
+CLion	clion	10000
+Rider	rider	10000
+DataGrip	datagrip	10000
+Android Studio	androidstudio	10000
+Xcode	xcode	10000
+Eclipse	eclipse	10000
+NetBeans	netbeans	10000
+Zed	zed	10000
+Cursor	cursor	10000
+Postman	postman	10000
+Insomnia	insomnia	10000
+Bruno	bruno	10000
+Hoppscotch	hoppscotch	10000
+Wireshark	wireshark	10000
+tcpdump	tcpdump	10000
+Nmap	nmap	10000
+curl	curl	10000
+wget	wget	10000
+HTTPie	httpie	10000
+jq	jq	10000
+yq	yq	10000
+fzf	fzf	10000
+ripgrep	ripgrep	10000
+fd	fd	10000
+bat	bat	10000
+exa	exa	10000
+eza	eza	10000
+zoxide	zoxide	10000
+starship	starship	10000
+Oh My Zsh	ohmyzsh	10000
+Powerlevel10k	powerlevelk	10000
+Homebrew	homebrew	10000
+APT	apt	10000
+DNF	dnf	10000
+YUM	yum	10000
+Pacman	pacman	10000
+Zypper	zypper	10000
+Flatpak	flatpak	10000
+Snap	snap	10000
+AppImage	appimage	10000
+Guix	guix	10000
+Chocolatey	chocolatey	10000
+Scoop	scoop	10000
+Winget	winget	10000
+
+# ---- 人工智能模型、框架与机构 ----
+DeepMind	deepmind	16000
+Google DeepMind	googledeepmind	16000
+Meta AI	metaai	16000
+Mistral AI	mistralai	16000
+Cohere	cohere	16000
+Stability AI	stabilityai	16000
+Runway	runway	16000
+Character.AI	characterai	16000
+Scale AI	scaleai	16000
+DataRobot	datarobot	16000
+H2O.ai	hoai	16000
+Cerebras	cerebras	16000
+Groq	groq	16000
+SambaNova	sambanova	16000
+Graphcore	graphcore	16000
+Tenstorrent	tenstorrent	16000
+GPT	gpt	16000
+Doubao	doubao	16000
+ERNIE Bot	erniebot	16000
+Hunyuan	hunyuan	16000
+GLM	glm	16000
+ChatGLM	chatglm	16000
+Mixtral	mixtral	16000
+Gemma	gemma	16000
+Phi	phi	16000
+DALL-E	dalle	16000
+Sora	sora	16000
+Whisper	whisper	16000
+Codex	codex	16000
+Devin	devin	16000
+Windsurf	windsurf	16000
+Ollama	ollama	16000
+vLLM	vllm	16000
+llama.cpp	llamacpp	16000
+Dify	dify	16000
+Coze	coze	16000
+Flowise	flowise	16000
+n8n	nn	16000
+AutoGen	autogen	16000
+CrewAI	crewai	16000
+LangChain	langchain	16000
+LlamaIndex	llamaindex	16000
+Semantic Kernel	semantickernel	16000
+Gradio	gradio	16000
+Streamlit	streamlit	16000
+JAX	jax	16000
+Keras	keras	16000
+scikit-learn	scikitlearn	16000
+XGBoost	xgboost	16000
+LightGBM	lightgbm	16000
+CatBoost	catboost	16000
+ONNX	onnx	16000
+ONNX Runtime	onnxruntime	16000
+TensorRT	tensorrt	16000
+OpenVINO	openvino	16000
+cuDNN	cudnn	16000
+Triton	triton	16000
+DeepSpeed	deepspeed	16000
+Megatron-LM	megatronlm	16000
+FairScale	fairscale	16000
+Accelerate	accelerate	16000
+PEFT	peft	16000
+LoRA	lora	16000
+QLoRA	qlora	16000
+FlashAttention	flashattention	16000
+BitsAndBytes	bitsandbytes	16000
+Transformers	transformers	16000
+Datasets	datasets	16000
+Tokenizers	tokenizers	16000
+Safetensors	safetensors	16000
+Sentence Transformers	sentencetransformers	16000
+spaCy	spacy	16000
+NLTK	nltk	16000
+Gensim	gensim	16000
+AllenNLP	allennlp	16000
+CoreNLP	corenlp	16000
+OpenCV	opencv	16000
+Detectron2	detectron	16000
+YOLO	yolo	16000
+MMDetection	mmdetection	16000
+MMCV	mmcv	16000
+PaddlePaddle	paddlepaddle	16000
+MindSpore	mindspore	16000
+Jittor	jittor	16000
+OneFlow	oneflow	16000
+MegEngine	megengine	16000
+TensorFlow Lite	tensorflowlite	16000
+Core ML	coreml	16000
+ML Kit	mlkit	16000
+MediaPipe	mediapipe	16000
+ExecuTorch	executorch	16000
+Ray	ray	16000
+Dask	dask	16000
+MLflow	mlflow	16000
+Weights & Biases	weightsandbiases	16000
+Neptune.ai	neptuneai	16000
+Optuna	optuna	16000
+Hydra	hydra	16000
+Kubeflow	kubeflow	16000
+KServe	kserve	16000
+BentoML	bentoml	16000
+TorchServe	torchserve	16000
+
+# ---- 协议、标准与网络安全 ----
+HTTP	http	9000
+HTTPS	https	9000
+HTTP/2	http	9000
+HTTP/3	http	9000
+QUIC	quic	9000
+TLS	tls	9000
+SSL	ssl	9000
+SSH	ssh	9000
+DNS	dns	9000
+DNSSEC	dnssec	9000
+DHCP	dhcp	9000
+ARP	arp	9000
+BGP	bgp	9000
+OSPF	ospf	9000
+TCP	tcp	9000
+UDP	udp	9000
+ICMP	icmp	9000
+IPv4	ipv	9000
+IP	ip	9000
+IPv6	ipv	9000
+CIDR	cidr	9000
+NAT	nat	9000
+VPN	vpn	9000
+WireGuard	wireguard	9000
+OpenVPN	openvpn	9000
+IPsec	ipsec	9000
+Kerberos	kerberos	9000
+LDAP	ldap	9000
+OAuth	oauth	9000
+OpenID Connect	openidconnect	9000
+SAML	saml	9000
+JWT	jwt	9000
+JWK	jwk	9000
+JWS	jws	9000
+JWE	jwe	9000
+WebAuthn	webauthn	9000
+FIDO	fido	9000
+FIDO2	fido	9000
+TOTP	totp	9000
+HOTP	hotp	9000
+HMAC	hmac	9000
+AES	aes	9000
+RSA	rsa	9000
+ECC	ecc	9000
+ECDSA	ecdsa	9000
+Ed25519	ed	9000
+SHA-256	sha	9000
+SHA-3	sha	9000
+bcrypt	bcrypt	9000
+scrypt	scrypt	9000
+Argon2	argon	9000
+PGP	pgp	9000
+GPG	gpg	9000
+PKI	pki	9000
+ACME	acme	9000
+Let's Encrypt	letsencrypt	9000
+CORS	cors	9000
+CSP	csp	9000
+CSRF	csrf	9000
+OWASP	owasp	9000
+SOC2	soc	9000
+ISO 27001	iso	9000
+GDPR	gdpr	9000
+XML	xml	9000
+JSON	json	9000
+YAML	yaml	9000
+TOML	toml	9000
+INI	ini	9000
+CSV	csv	9000
+TSV	tsv	9000
+Protobuf	protobuf	9000
+Protocol Buffers	protocolbuffers	9000
+MessagePack	messagepack	9000
+CBOR	cbor	9000
+BSON	bson	9000
+Thrift	thrift	9000
+FlatBuffers	flatbuffers	9000
+Cap'n Proto	capproto	9000
+ASN.1	asn	9000
+HTML	html	9000
+CSS	css	9000
+DOM	dom	9000
+ECMAScript	ecmascript	9000
+TC39	tc	9000
+WHATWG	whatwg	9000
+W3C	wc	9000
+IETF	ietf	9000
+IEEE	ieee	9000
+ISO	iso	9000
+RFC	rfc	9000
+Unicode	unicode	9000
+UTF-8	utf	9000
+UTF-16	utf	9000
+UTF-32	utf	9000
+ASCII	ascii	9000
+Base64	base	9000
+URL	url	9000
+URI	uri	9000
+URN	urn	9000
+MIME	mime	9000
+PWA	pwa	9000
+Web Components	webcomponents	9000
+Shadow DOM	shadowdom	9000
+Flexbox	flexbox	9000
+CSS Grid	cssgrid	9000
+JSON Schema	jsonschema	9000
+JSON-LD	jsonld	9000
+RDF	rdf	9000
+OWL	owl	9000
+Turtle	turtle	9000
+ActivityPub	activitypub	9000
+AT Protocol	atprotocol	9000
+Mastodon	mastodon	9000
+Bluesky	bluesky	9000
+
+# ---- 操作系统、桌面与浏览器 ----
+Fedora	fedora	12000
+Red Hat Enterprise Linux	rhel	12000
+CentOS	centos	12000
+Rocky Linux	rockylinux	12000
+AlmaLinux	almalinux	12000
+Arch Linux	archlinux	12000
+Manjaro	manjaro	12000
+openSUSE	opensuse	12000
+SUSE Linux Enterprise	sles	12000
+Gentoo	gentoo	12000
+Slackware	slackware	12000
+Alpine Linux	alpinelinux	12000
+NixOS	nixos	12000
+Kali Linux	kalilinux	12000
+Linux Mint	linuxmint	12000
+Pop!_OS	popos	12000
+elementary OS	elementaryos	12000
+Zorin OS	zorin	12000
+FreeBSD	freebsd	12000
+OpenBSD	openbsd	12000
+NetBSD	netbsd	12000
+DragonFly BSD	dragonflybsd	12000
+macOS	macos	12000
+Windows	windows	12000
+Android	android	12000
+iOS	ios	12000
+iPadOS	ipados	12000
+watchOS	watchos	12000
+tvOS	tvos	12000
+HarmonyOS	harmonyos	12000
+OpenHarmony	openharmony	12000
+Fuchsia	fuchsia	12000
+ChromeOS	chromeos	12000
+Solaris	solaris	12000
+illumos	illumos	12000
+Haiku	haiku	12000
+ReactOS	reactos	12000
+FreeRTOS	freertos	12000
+Zephyr	zephyr	12000
+NuttX	nuttx	12000
+VxWorks	vxworks	12000
+QNX	qnx	12000
+AOSP	aosp	12000
+LineageOS	lineageos	12000
+GrapheneOS	grapheneos	12000
+CalyxOS	calyxos	12000
+Firefox	firefox	12000
+Chrome	chrome	12000
+Chromium	chromium	12000
+Safari	safari	12000
+Edge	edge	12000
+Opera	opera	12000
+Vivaldi	vivaldi	12000
+Brave	brave	12000
+Arc	arc	12000
+LibreWolf	librewolf	12000
+Tor Browser	torbrowser	12000
+GNOME	gnome	12000
+KDE	kde	12000
+KDE Plasma	kdeplasma	12000
+Xfce	xfce	12000
+MATE	mate	12000
+Cinnamon	cinnamon	12000
+LXQt	lxqt	12000
+LXDE	lxde	12000
+Budgie	budgie	12000
+Pantheon	pantheon	12000
+COSMIC	cosmic	12000
+Sway	sway	12000
+Hyprland	hyprland	12000
+Openbox	openbox	12000
+Fluxbox	fluxbox	12000
+Xmonad	xmonad	12000
+Xorg	xorg	12000
+Mir	mir	12000
+Weston	weston	12000
+PipeWire	pipewire	12000
+PulseAudio	pulseaudio	12000
+ALSA	alsa	12000
+JACK	jack	12000
+NetworkManager	networkmanager	12000
+D-Bus	dbus	12000
+Polkit	polkit	12000
+
+# ---- 芯片、硬件与半导体 ----
+ARM	arm	14000
+MIPS	mips	14000
+PowerPC	powerpc	14000
+LoongArch	loongarch	14000
+SPARC	sparc	14000
+Apple Silicon	applesilicon	14000
+Snapdragon	snapdragon	14000
+Exynos	exynos	14000
+Dimensity	dimensity	14000
+Kirin	kirin	14000
+Ryzen	ryzen	14000
+EPYC	epyc	14000
+Threadripper	threadripper	14000
+Radeon	radeon	14000
+GeForce	geforce	14000
+RTX	rtx	14000
+GTX	gtx	14000
+Quadro	quadro	14000
+Xeon	xeon	14000
+Pentium	pentium	14000
+Celeron	celeron	14000
+Athlon	athlon	14000
+POWER	power	14000
+TSMC	tsmc	14000
+Samsung	samsung	14000
+SK Hynix	skhynix	14000
+Micron	micron	14000
+ASML	asml	14000
+Applied Materials	appliedmaterials	14000
+Lam Research	lamresearch	14000
+KLA	kla	14000
+Tokyo Electron	tokyoelectron	14000
+GlobalFoundries	globalfoundries	14000
+SMIC	smic	14000
+Huawei	huawei	14000
+HiSilicon	hisilicon	14000
+MediaTek	mediatek	14000
+Qualcomm	qualcomm	14000
+Broadcom	broadcom	14000
+Marvell	marvell	14000
+Texas Instruments	texasinstruments	14000
+Analog Devices	analogdevices	14000
+STMicroelectronics	stmicroelectronics	14000
+Infineon	infineon	14000
+NXP	nxp	14000
+Renesas	renesas	14000
+Sony	sony	14000
+Panasonic	panasonic	14000
+Toshiba	toshiba	14000
+Fujitsu	fujitsu	14000
+Hitachi	hitachi	14000
+Siemens	siemens	14000
+Bosch	bosch	14000
+Philips	philips	14000
+Nokia	nokia	14000
+Ericsson	ericsson	14000
+Cisco	cisco	14000
+Juniper	juniper	14000
+Arista	arista	14000
+Dell	dell	14000
+HP	hp	14000
+Lenovo	lenovo	14000
+Acer	acer	14000
+ASUS	asus	14000
+MSI	msi	14000
+Gigabyte	gigabyte	14000
+Supermicro	supermicro	14000
+Raspberry Pi	raspberrypi	14000
+Arduino	arduino	14000
+Espressif	espressif	14000
+ESP32	esp	14000
+STM32	stm	14000
+OpenTitan	opentitan	14000
+
+# ---- 科技公司、云平台与产品 ----
+Google	google	18000
+Microsoft	microsoft	18000
+Apple	apple	18000
+Amazon	amazon	18000
+Meta	meta	18000
+Netflix	netflix	18000
+Spotify	spotify	18000
+YouTube	youtube	18000
+Twitter	twitter	18000
+LinkedIn	linkedin	18000
+Instagram	instagram	18000
+Facebook	facebook	18000
+WhatsApp	whatsapp	18000
+Telegram	telegram	18000
+Discord	discord	18000
+Slack	slack	18000
+Zoom	zoom	18000
+Notion	notion	18000
+Obsidian	obsidian	18000
+Evernote	evernote	18000
+Todoist	todoist	18000
+Trello	trello	18000
+Jira	jira	18000
+Confluence	confluence	18000
+Asana	asana	18000
+ClickUp	clickup	18000
+Linear	linear	18000
+Figma	figma	18000
+Sketch	sketch	18000
+Adobe	adobe	18000
+Canva	canva	18000
+Miro	miro	18000
+Dropbox	dropbox	18000
+Google Drive	googledrive	18000
+OneDrive	onedrive	18000
+iCloud	icloud	18000
+AWS	aws	18000
+Azure	azure	18000
+Google Cloud	googlecloud	18000
+Alibaba Cloud	alibabacloud	18000
+Tencent Cloud	tencentcloud	18000
+Huawei Cloud	huaweicloud	18000
+Baidu AI Cloud	baiduaicloud	18000
+Cloudflare	cloudflare	18000
+Akamai	akamai	18000
+Fastly	fastly	18000
+DigitalOcean	digitalocean	18000
+Linode	linode	18000
+Vultr	vultr	18000
+Hetzner	hetzner	18000
+OVH	ovh	18000
+Oracle Cloud	oraclecloud	18000
+IBM Cloud	ibmcloud	18000
+Salesforce	salesforce	18000
+HubSpot	hubspot	18000
+Shopify	shopify	18000
+Stripe	stripe	18000
+PayPal	paypal	18000
+Square	square	18000
+Adyen	adyen	18000
+Visa	visa	18000
+Mastercard	mastercard	18000
+Alipay	alipay	18000
+WeChat	wechat	18000
+Alibaba	alibaba	18000
+Tencent	tencent	18000
+ByteDance	bytedance	18000
+Baidu	baidu	18000
+Xiaomi	xiaomi	18000
+ZTE	zte	18000
+DJI	dji	18000
+BYD	byd	18000
+CATL	catl	18000
+Meituan	meituan	18000
+Pinduoduo	pinduoduo	18000
+NetEase	netease	18000
+Bilibili	bilibili	18000
+Douyin	douyin	18000
+TikTok	tiktok	18000
+Kuaishou	kuaishou	18000
+Weibo	weibo	18000
+Zhihu	zhihu	18000
+Xiaohongshu	xiaohongshu	18000
+Douban	douban	18000
+Ctrip	ctrip	18000
+Trip.com	tripcom	18000
+Didi	didi	18000
+IBM	ibm	18000
+Oracle	oracle	18000
+SAP	sap	18000
+
+# ---- 数学、算法与计算机科学术语 ----
+Linear Algebra	linearalgebra	4000
+Calculus	calculus	4000
+Probability	probability	4000
+Statistics	statistics	4000
+Bayesian Inference	bayesianinference	4000
+Gradient Descent	gradientdescent	4000
+Backpropagation	backpropagation	4000
+Stochastic Gradient Descent	sgd	4000
+Adam	adam	4000
+AdamW	adamw	4000
+RMSprop	rmsprop	4000
+Reinforcement Learning	reinforcementlearning	4000
+Supervised Learning	supervisedlearning	4000
+Unsupervised Learning	unsupervisedlearning	4000
+Self-Supervised Learning	selfsupervisedlearning	4000
+Semi-Supervised Learning	semisupervisedlearning	4000
+Transfer Learning	transferlearning	4000
+Federated Learning	federatedlearning	4000
+Few-Shot Learning	fewshotlearning	4000
+Zero-Shot Learning	zeroshotlearning	4000
+Meta-Learning	metalearning	4000
+Active Learning	activelearning	4000
+Online Learning	onlinelearning	4000
+Deep Reinforcement Learning	deepreinforcementlearning	4000
+RLHF	rlhf	4000
+DPO	dpo	4000
+PPO	ppo	4000
+Q-Learning	qlearning	4000
+SARSA	sarsa	4000
+Monte Carlo	montecarlo	4000
+Markov Chain	markovchain	4000
+Markov Decision Process	markovdecisionprocess	4000
+Game Theory	gametheory	4000
+Information Theory	informationtheory	4000
+Entropy	entropy	4000
+Cross-Entropy	crossentropy	4000
+KL Divergence	kldivergence	4000
+Mutual Information	mutualinformation	4000
+Fourier Transform	fouriertransform	4000
+FFT	fft	4000
+Laplace Transform	laplacetransform	4000
+Z-Transform	ztransform	4000
+Wavelet Transform	wavelettransform	4000
+Convolution	convolution	4000
+Correlation	correlation	4000
+Covariance	covariance	4000
+Variance	variance	4000
+Standard Deviation	standarddeviation	4000
+Normal Distribution	normaldistribution	4000
+Gaussian Distribution	gaussiandistribution	4000
+Poisson Distribution	poissondistribution	4000
+Binomial Distribution	binomialdistribution	4000
+Exponential Distribution	exponentialdistribution	4000
+Beta Distribution	betadistribution	4000
+Dirichlet Distribution	dirichletdistribution	4000
+Bayes Theorem	bayestheorem	4000
+Maximum Likelihood Estimation	maximumlikelihoodestimation	4000
+Expectation Maximization	expectationmaximization	4000
+Principal Component Analysis	pca	4000
+Singular Value Decomposition	svd	4000
+QR Decomposition	qrdecomposition	4000
+LU Decomposition	ludecomposition	4000
+Cholesky Decomposition	choleskydecomposition	4000
+Eigenvector	eigenvector	4000
+Eigenvalue	eigenvalue	4000
+Matrix	matrix	4000
+Tensor	tensor	4000
+Determinant	determinant	4000
+Gradient	gradient	4000
+Jacobian	jacobian	4000
+Hessian	hessian	4000
+Laplacian	laplacian	4000
+Differential Equation	differentialequation	4000
+Partial Differential Equation	pde	4000
+Ordinary Differential Equation	ode	4000
+Finite Element Method	finiteelementmethod	4000
+Finite Difference Method	finitedifferencemethod	4000
+Numerical Analysis	numericalanalysis	4000
+Optimization	optimization	4000
+Convex Optimization	convexoptimization	4000
+Linear Programming	linearprogramming	4000
+Dynamic Programming	dynamicprogramming	4000
+Greedy Algorithm	greedyalgorithm	4000
+Divide and Conquer	divideandconquer	4000
+Graph Theory	graphtheory	4000
+Shortest Path	shortestpath	4000
+Dijkstra	dijkstra	4000
+Bellman-Ford	bellmanford	4000
+Floyd-Warshall	floydwarshall	4000
+Minimum Spanning Tree	minimumspanningtree	4000
+Kruskal	kruskal	4000
+Prim	prim	4000
+Topological Sort	topologicalsort	4000
+Binary Search	binarysearch	4000
+Quicksort	quicksort	4000
+Mergesort	mergesort	4000
+Heapsort	heapsort	4000
+Hash Table	hashtable	4000
+Bloom Filter	bloomfilter	4000
+Trie	trie	4000
+Red-Black Tree	redblacktree	4000
+B-Tree	btree	4000
+B+ Tree	bplustree	4000
+AVL Tree	avltree	4000
+Segment Tree	segmenttree	4000
+Fenwick Tree	fenwicktree	4000
+Union-Find	unionfind	4000
+Computer Architecture	computerarchitecture	4000
+Operating System	operatingsystem	4000
+Compiler	compiler	4000
+Interpreter	interpreter	4000
+Linker	linker	4000
+Loader	loader	4000
+Assembler	assembler	4000
+Bytecode	bytecode	4000
+Virtual Machine	virtualmachine	4000
+Garbage Collection	garbagecollection	4000
+Memory Management	memorymanagement	4000
+Cache Coherence	cachecoherence	4000
+Concurrency	concurrency	4000
+Parallelism	parallelism	4000
+Multithreading	multithreading	4000
+Coroutine	coroutine	4000
+Thread Pool	threadpool	4000
+Event Loop	eventloop	4000
+Message Queue	messagequeue	4000
+Load Balancing	loadbalancing	4000
+Microservices	microservices	4000
+Monolith	monolith	4000
+Service Mesh	servicemesh	4000
+Serverless	serverless	4000
+Containerization	containerization	4000
+Virtualization	virtualization	4000
+Orchestration	orchestration	4000
+Observability	observability	4000
+Telemetry	telemetry	4000
+Tracing	tracing	4000
+Logging	logging	4000
+Metrics	metrics	4000
+SLO	slo	4000
+SLA	sla	4000
+SLI	sli	4000
+CI/CD	cicd	4000
+DevOps	devops	4000
+DevSecOps	devsecops	4000
+MLOps	mlops	4000
+DataOps	dataops	4000
+GitOps	gitops	4000
+Infrastructure as Code	infrastructureascode	4000
+FinOps	finops	4000
+SRE	sre	4000
+Chaos Engineering	chaosengineering	4000
+Blue-Green Deployment	bluegreendeployment	4000
+Canary Release	canaryrelease	4000
+Feature Flag	featureflag	4000
+A/B Testing	abtesting	4000
+Rolling Update	rollingupdate	4000
+Scrum	scrum	4000
+Kanban	kanban	4000
+Agile	agile	4000
+Waterfall	waterfall	4000
+TDD	tdd	4000
+BDD	bdd	4000
+DDD	ddd	4000
+SOLID	solid	4000
+DRY	dry	4000
+KISS	kiss	4000
+YAGNI	yagni	4000
+Microkernel	microkernel	4000
+POSIX	posix	4000
+ABI	abi	4000
+API	api	4000
+SDK	sdk	4000
+CLI	cli	4000
+GUI	gui	4000
+TUI	tui	4000
+IDE	ide	4000
+REPL	repl	4000
+DSL	dsl	4000
+AST	ast	4000
+IR	ir	4000
+JIT	jit	4000
+AOT	aot	4000
+IPC	ipc	4000
+
+# ---- 人工智能与机器学习 ----
+强化学习	qiang hua xue xi	16000
+监督学习	jian du xue xi	16000
+无监督学习	wu jian du xue xi	16000
+自监督学习	zi jian du xue xi	16000
+半监督学习	ban jian du xue xi	16000
+迁移学习	qian yi xue xi	16000
+联邦学习	lian bang xue xi	16000
+小样本学习	xiao yang ben xue xi	16000
+零样本学习	ling yang ben xue xi	16000
+元学习	yuan xue xi	16000
+持续学习	chi xu xue xi	16000
+卷积神经网络	juan ji shen jing wang luo	16000
+循环神经网络	xun huan shen jing wang luo	16000
+图神经网络	tu shen jing wang luo	16000
+生成对抗网络	sheng cheng dui kang wang luo	16000
+脉冲神经网络	mai chong shen jing wang luo	16000
+注意力机制	zhu yi li ji zhi	16000
+自注意力机制	zi zhu yi li ji zhi	16000
+预训练模型	yu xun lian mo xing	16000
+基础模型	ji chu mo xing	16000
+跨模态	kua mo tai	16000
+多智能体	duo zhi neng ti	16000
+世界模型	shi jie mo xing	16000
+推理模型	tui li mo xing	16000
+思维链	si wei lian	16000
+提示工程	ti shi gong cheng	16000
+上下文窗口	shang xia wen chuang kou	16000
+知识图谱	zhi shi tu pu	16000
+知识蒸馏	zhi shi zheng liu	16000
+模型蒸馏	mo xing zheng liu	16000
+模型压缩	mo xing ya suo	16000
+模型量化	mo xing liang hua	16000
+参数高效微调	can shu gao xiao wei diao	16000
+低秩适配	di zhi shi pei	16000
+混合专家	hun he zhuan jia	16000
+混合专家模型	hun he zhuan jia mo xing	16000
+通用人工智能	tong yong ren gong zhi neng	16000
+人工通用智能	ren gong tong yong zhi neng	16000
+超级智能	chao ji zhi neng	16000
+可解释人工智能	ke jie shi ren gong zhi neng	16000
+可信人工智能	ke xin ren gong zhi neng	16000
+对齐问题	dui qi wen ti	16000
+奖励模型	jiang li mo xing	16000
+策略梯度	ce lve ti du	16000
+近端策略优化	jin duan ce lve you hua	16000
+直接偏好优化	zhi jie pian hao you hua	16000
+蒙特卡洛树搜索	meng te ka luo shu sou suo	16000
+束搜索	shu sou suo	16000
+集束搜索	ji shu sou suo	16000
+贪心解码	tan xin jie ma	16000
+温度采样	wen du cai yang	16000
+核采样	he cai yang	16000
+数据标注	shu ju biao zhu	16000
+数据清洗	shu ju qing xi	16000
+合成数据	he cheng shu ju	16000
+语料库	yu liao ku	16000
+词向量	ci xiang liang	16000
+嵌入向量	qian ru xiang liang	16000
+分词器	fen ci qi	16000
+词元	ci yuan	16000
+激活函数	ji huo han shu	16000
+损失函数	sun shi han shu	16000
+反向传播	fan xiang chuan bo	16000
+梯度下降	ti du xia jiang	16000
+随机梯度下降	sui ji ti du xia jiang	16000
+过拟合	guo ni he	16000
+欠拟合	qian ni he	16000
+正则化	zheng ze hua	16000
+批归一化	pi gui yi hua	16000
+层归一化	ceng gui yi hua	16000
+残差连接	can cha lian jie	16000
+编码器	bian ma qi	16000
+解码器	jie ma qi	16000
+自编码器	zi bian ma qi	16000
+变分自编码器	bian fen zi bian ma qi	16000
+扩散模型	kuo san mo xing	16000
+状态空间模型	zhuang tai kong jian mo xing	16000
+智能驾驶	zhi neng jia shi	16000
+自动驾驶	zi dong jia shi	16000
+辅助驾驶	fu zhu jia shi	16000
+车联网	che lian wang	16000
+工业互联网	gong ye hu lian wang	16000
+数字孪生	shu zi luan sheng	16000
+边缘计算	bian yuan ji suan	16000
+量子计算	liang zi ji suan	16000
+量子通信	liang zi tong xin	16000
+光子计算	guang zi ji suan	16000
+类脑计算	lei nao ji suan	16000
+高性能计算	gao xing neng ji suan	16000
+超级计算机	chao ji ji suan ji	16000
+分布式计算	fen bu shi ji suan	16000
+隐私计算	yin si ji suan	16000
+
+# ---- 系统、网络与软件工程 ----
+操作系统	cao zuo xi tong	10000
+分布式系统	fen bu shi xi tong	10000
+微服务	wei fu wu	10000
+无服务器	wu fu wu qi	10000
+服务网格	fu wu wang ge	10000
+容器编排	rong qi bian pai	10000
+容器化	rong qi hua	10000
+虚拟化	xu ni hua	10000
+云原生	yun yuan sheng	10000
+网格计算	wang ge ji suan	10000
+负载均衡	fu zai jun heng	10000
+反向代理	fan xiang dai li	10000
+正向代理	zheng xiang dai li	10000
+消息队列	xiao xi dui lie	10000
+发布订阅	fa bu ding yue	10000
+事件驱动	shi jian qu dong	10000
+流处理	liu chu li	10000
+批处理	pi chu li	10000
+数据湖	shu ju hu	10000
+数据仓库	shu ju cang ku	10000
+数据中台	shu ju zhong tai	10000
+数据治理	shu ju zhi li	10000
+数据管道	shu ju guan dao	10000
+数据集成	shu ju ji cheng	10000
+数据可视化	shu ju ke shi hua	10000
+搜索引擎	sou suo yin qing	10000
+全文检索	quan wen jian suo	10000
+倒排索引	dao pai suo yin	10000
+分布式缓存	fen bu shi huan cun	10000
+一致性哈希	yi zhi xing ha xi	10000
+分布式共识	fen bu shi gong shi	10000
+一致性协议	yi zhi xing xie yi	10000
+两阶段提交	liang jie duan ti jiao	10000
+三阶段提交	san jie duan ti jiao	10000
+高可用	gao ke yong	10000
+容灾	rong zai	10000
+灾备	zai bei	10000
+灰度发布	hui du fa bu	10000
+蓝绿部署	lan lv bu shu	10000
+滚动更新	gun dong geng xin	10000
+金丝雀发布	jin si que fa bu	10000
+特性开关	te xing kai guan	10000
+混沌工程	hun dun gong cheng	10000
+可观测性	ke guan ce xing	10000
+链路追踪	lian lu zhui zong	10000
+指标监控	zhi biao jian kong	10000
+日志分析	ri zhi fen xi	10000
+持续集成	chi xu ji cheng	10000
+持续交付	chi xu jiao fu	10000
+持续部署	chi xu bu shu	10000
+基础设施即代码	ji chu she shi ji dai ma	10000
+配置管理	pei zhi guan li	10000
+声明式配置	sheng ming shi pei zhi	10000
+自动化测试	zi dong hua ce shi	10000
+单元测试	dan yuan ce shi	10000
+集成测试	ji cheng ce shi	10000
+端到端测试	duan dao duan ce shi	10000
+回归测试	hui gui ce shi	10000
+压力测试	ya li ce shi	10000
+性能测试	xing neng ce shi	10000
+冒烟测试	mao yan ce shi	10000
+模糊测试	mo hu ce shi	10000
+静态分析	jing tai fen xi	10000
+代码审计	dai ma shen ji	10000
+代码覆盖率	dai ma fu gai lv	10000
+技术债务	ji shu zhai wu	10000
+领域驱动设计	ling yu qu dong she ji	10000
+测试驱动开发	ce shi qu dong kai fa	10000
+行为驱动开发	xing wei qu dong kai fa	10000
+面向对象编程	mian xiang dui xiang bian cheng	10000
+函数式编程	han shu shi bian cheng	10000
+响应式编程	xiang ying shi bian cheng	10000
+事件驱动架构	shi jian qu dong jia gou	10000
+六边形架构	liu bian xing jia gou	10000
+整洁架构	zheng jie jia gou	10000
+分层架构	fen ceng jia gou	10000
+微内核	wei nei he	10000
+宏内核	hong nei he	10000
+混合内核	hun he nei he	10000
+虚拟机	xu ni ji	10000
+解释器	jie shi qi	10000
+编译器	bian yi qi	10000
+链接器	lian jie qi	10000
+汇编器	hui bian qi	10000
+垃圾回收	la ji hui shou	10000
+内存管理	nei cun guan li	10000
+并发编程	bing fa bian cheng	10000
+异步编程	yi bu bian cheng	10000
+协程	xie cheng	10000
+线程池	xian cheng chi	10000
+事件循环	shi jian xun huan	10000
+零拷贝	ling kao bei	10000
+无锁编程	wu suo bian cheng	10000
+内存屏障	nei cun ping zhang	10000
+缓存一致性	huan cun yi zhi xing	10000
+系统调用	xi tong diao yong	10000
+进程	jin cheng	10000
+线程	xian cheng	10000
+文件系统	wen jian xi tong	10000
+虚拟内存	xu ni nei cun	10000
+分页	fen ye	10000
+分段	fen duan	10000
+调度算法	diao du suan fa	10000
+时间片轮转	shi jian pian lun zhuan	10000
+页面置换	ye mian zhi huan	10000
+缺页中断	que ye zhong duan	10000
+
+# ---- 现代硬件与产业 ----
+中央处理器	zhong yang chu li qi	10000
+图形处理器	tu xing chu li qi	10000
+张量处理器	zhang liang chu li qi	10000
+神经网络处理器	shen jing wang luo chu li qi	10000
+专用集成电路	zhuan yong ji cheng dian lu	10000
+现场可编程门阵列	xian chang ke bian cheng men zhen lie	10000
+片上系统	pian shang xi tong	10000
+先进封装	xian jin feng zhuang	10000
+芯粒	xin li	10000
+光刻胶	guang ke jiao	10000
+晶圆代工	jing yuan dai gong	10000
+半导体设备	ban dao ti she bei	10000
+存储芯片	cun chu xin pian	10000
+闪存	shan cun	10000
+动态随机存取存储器	dong tai sui ji cun qu cun chu qi	10000
+高带宽内存	gao dai kuan nei cun	10000
+固态硬盘	gu tai ying pan	10000
+机械硬盘	ji xie ying pan	10000
+内存条	nei cun tiao	10000
+主板	zhu ban	10000
+显卡	xian ka	10000
+网卡	wang ka	10000
+声卡	sheng ka	10000
+电源	dian yuan	10000
+散热器	san re qi	10000
+液冷	ye leng	10000
+风冷	feng leng	10000
+服务器	fu wu qi	10000
+工作站	gong zuo zhan	10000
+数据中心	shu ju zhong xin	10000
+超算中心	chao suan zhong xin	10000
+智算中心	zhi suan zhong xin	10000
+边缘服务器	bian yuan fu wu qi	10000
+路由器	lu you qi	10000
+交换机	jiao huan ji	10000
+防火墙	fang huo qiang	10000
+网关	wang guan	10000
+调制解调器	tiao zhi jie tiao qi	10000
+光纤	guang xian	10000
+光模块	guang mo kuai	10000
+以太网	yi tai wang	10000
+无线局域网	wu xian ju yu wang	10000
+蓝牙	lan ya	10000
+近场通信	jin chang tong xin	10000
+射频识别	she pin shi bie	10000
+卫星通信	wei xing tong xin	10000
+低轨卫星	di gui wei xing	10000
+北斗卫星导航系统	bei dou wei xing dao hang xi tong	10000
+全球定位系统	quan qiu ding wei xi tong	10000
+传感器	chuan gan qi	10000
+微机电系统	wei ji dian xi tong	10000
+嵌入式系统	qian ru shi xi tong	10000
+实时操作系统	shi shi cao zuo xi tong	10000
+工业控制	gong ye kong zhi	10000
+机器人	ji qi ren	10000
+人形机器人	ren xing ji qi ren	10000
+机械臂	ji xie bi	10000
+无人机	wu ren ji	10000
+自动驾驶汽车	zi dong jia shi qi che	10000
+智能座舱	zhi neng zuo cang	10000
+车规级芯片	che gui ji xin pian	10000

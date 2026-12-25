@@ -1682,6 +1682,30 @@ int main(int argc, char** argv) {
                       enabled.display_candidates().front().text == "机器学习",
                   "modern lexicon supplement ranks 机器学习 first");
 
+        // Curated proper nouns and specialized terms from qingwu-extra.tsv
+        // (Latin entries use full-code lookup only; Chinese terms use the
+        // regular pinyin and initials indexes).
+        enabled.reset();
+        type(enabled, "deepseek");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text == "DeepSeek",
+                  "specialized lexicon ranks DeepSeek first");
+        enabled.reset();
+        type(enabled, "python");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text == "Python",
+                  "specialized lexicon ranks Python first");
+        enabled.reset();
+        type(enabled, "jushenzhineng");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text == "具身智能",
+                  "specialized lexicon ranks 具身智能 first");
+        enabled.reset();
+        type(enabled, "zhipuqingyan");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text == "智谱清言",
+                  "specialized lexicon ranks 智谱清言 first");
+
         // Context bigram fixes a low-frequency final homophone (词 after
         // 很多) and rescues a single-character homophone (皆) outside the
         // plain top unigram options before 成真.

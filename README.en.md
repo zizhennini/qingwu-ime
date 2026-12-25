@@ -196,7 +196,7 @@ The build detects the framework SDKs available on the host (`QINGWU_ENABLE_FCITX
 
 | Asset | How it is used |
 | --- | --- |
-| Upstream pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` cleans it and rebuilds the initials keys at build time, merging `data/qingwu-extra.tsv` and the full phrase supplement `data/qingwu-full.tsv.gz` into 1,909,940 main entries and 1,906,333 initials entries |
+| Upstream pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` cleans it and rebuilds the initials keys at build time, merging `data/qingwu-extra.tsv` (1,504 curated Qingwu brand, AI, developer-tool and specialist technology terms) and the full phrase supplement `data/qingwu-full.tsv.gz` into 1,911,189 main entries and 1,906,400 initials entries |
 | Untagged upstream phrases (`code=100`) | `scripts/generate_full_lexicon.py` annotates them with pypinyin readings and writes `data/qingwu-full.tsv.gz` (9.0 MiB, committed to the repository; pypinyin is only needed to regenerate that file), merged directly at build time |
 | Pinyin / double-pinyin schemas `schemas/*.schema.json` | Installed as-is and parsed at runtime for double-pinyin mapping |
 | Legal syllable set (`spellings` table) | Generates `qingwu.syllables` for syllable splitting |
@@ -480,7 +480,7 @@ Initial keys are generated from **the first letter of every Chinese character**:
 
 ### 📦 Why is the package about 54 MB?
 
-Mostly the two binary dictionaries totalling about 126 MiB (71.9 MiB / 1,909,940 main index entries and 53.6 MiB / 1,906,333 initials index entries), gzip-compressed to a package of about 54 MB. The dictionaries are mmap'ed read-only and paged in on demand rather than loaded whole into resident memory.
+Mostly the two binary dictionaries totalling about 126 MiB (72.0 MiB / 1,911,189 main index entries and 53.6 MiB / 1,906,400 initials index entries), gzip-compressed to a package of about 54 MB. The dictionaries are mmap'ed read-only and paged in on demand rather than loaded whole into resident memory.
 
 ### 🐞 Reporting issues
 
@@ -497,7 +497,7 @@ qingwu-ime/
 │   ├── fcitx/             # Fcitx 4 adapter
 │   └── fcitx5/            # Fcitx 5 adapter
 ├── data/
-│   ├── qingwu-extra.tsv   # curated Qingwu and modern-word supplement (merged at build time)
+│   ├── qingwu-extra.tsv   # curated Qingwu brand, AI, developer-tool and technology terms (1,504 entries, merged at build time)
 │   ├── qingwu-full.tsv.gz # full upstream untagged phrases with pypinyin readings (merged at build time)
 │   ├── qingwu-bigrams.tsv # offline general word-bigram collocation table (copied to data dir at build time)
 │   ├── skins/             # 12 Fcitx 4 skins (committed generated artifacts)

@@ -196,7 +196,7 @@ data/                   —— 构建期从上游词库生成的二进制词典 
 
 | 资产 | 复用方式 |
 | --- | --- |
-| 上游拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 清洗并补齐简拼，合并 `data/qingwu-extra.tsv` 与全量词组补充 `data/qingwu-full.tsv.gz`，生成 1,909,940 条主索引与 1,906,333 条简拼索引 |
+| 上游拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 清洗并补齐简拼，合并 `data/qingwu-extra.tsv`（1,504 条青梧品牌词与 AI / 开发工具 / 科技专用词）与全量词组补充 `data/qingwu-full.tsv.gz`，生成 1,911,189 条主索引与 1,906,400 条简拼索引 |
 | 上游未标注词组（`code=100`） | 由 `scripts/generate_full_lexicon.py` 用 pypinyin 标注完整拼音后写入 `data/qingwu-full.tsv.gz`（9.0 MiB，随仓库提交；仅在重新生成该文件时需要 pypinyin），构建期直接合并 |
 | 拼音 / 双拼方案 `schemas/*.schema.json` | 原样随包安装，运行时直接解析双拼映射 |
 | 合法音节集合 (`spellings` 表) | 生成 `qingwu.syllables`，供音节切分使用 |
@@ -481,7 +481,7 @@ Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对�
 
 ### 📦 安装包为什么有 54 MB？
 
-主要来自共约 126 MiB 的两个二进制词典（主索引 71.9 MiB / 1,909,940 条，简拼索引 53.6 MiB / 1,906,333 条），gzip 压缩后安装包约 54 MB。词典用 mmap 只读加载、按需分页，不会整份读入常驻内存。
+主要来自共约 126 MiB 的两个二进制词典（主索引 72.0 MiB / 1,911,189 条，简拼索引 53.6 MiB / 1,906,400 条），gzip 压缩后安装包约 54 MB。词典用 mmap 只读加载、按需分页，不会整份读入常驻内存。
 
 ### 🐞 反馈问题
 
@@ -498,7 +498,7 @@ qingwu-ime/
 │   ├── fcitx/             # Fcitx 4 适配层
 │   └── fcitx5/            # Fcitx 5 适配层
 ├── data/
-│   ├── qingwu-extra.tsv   # 青梧品牌词与现代词补充词库（构建期合并）
+│   ├── qingwu-extra.tsv   # 青梧品牌词与 AI / 开发 / 科技专用词补充词库（1,504 条，构建期合并）
 │   ├── qingwu-full.tsv.gz # 上游全量未标注词组及 pypinyin 读音（构建期合并）
 │   ├── qingwu-bigrams.tsv # 离线 word bigram 通用搭配表（构建期复制到数据目录）
 │   ├── skins/             # 12 套 Fcitx 4 皮肤（已提交的生成产物）
