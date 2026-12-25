@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace qingwu {
 
@@ -24,10 +26,26 @@ public:
     // present. Word tokens never contain the unit-separator byte.
     double score(const std::string& previous, const std::string& next) const;
 
+    // True when any word in `previous` has a stored single-character pair.
+    bool has_single_char_transition(
+        const std::vector<std::string>& previous) const;
+
+    // True when any word in `previous` has a stored single-character pair
+    // leading to `next`.
+    bool has_transition_from_any(const std::vector<std::string>& previous,
+                                 const std::string& next) const;
+
 private:
     std::unordered_map<std::string,
                        std::unordered_map<std::string, std::int32_t>>
         counts_;
+    // Reverse adjacency for single-character targets only. Sentence
+    // composition consults it solely when a single-syllable span has more
+    // than the plain unigram options, so keeping the long multi-character
+    // tail out keeps every keystroke scan small.
+    std::unordered_map<std::string, std::vector<std::string>>
+        incoming_single_;
+    std::unordered_set<std::string> single_char_sources_;
     std::size_t pair_count_ = 0;
 };
 

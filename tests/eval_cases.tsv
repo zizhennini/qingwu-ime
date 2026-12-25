@@ -3,7 +3,8 @@
 # 输入为全拼键序列（可含 ' 分隔符），默认配置、空用户词库；每行 expected 必须
 # 解释为自然、明确的目标结果，不用临时生成的不自然句子凑数。
 # 原 P4 的 105 条用例保持不变，P5 扩展到 415 条（日常词、自然整句、简拼、
-# 前缀补全、冲突、零频/低频保留）；note 记录当前词频模型已知限制与预期名次，
+# 前缀补全、冲突、零频/低频保留）；后续将已由离线 bigram 模型修复的 2 条
+# 已知限制转入正式评测，共 417 条；note 记录当前词频模型已知限制与预期名次，
 # 后续上下文模型或排序改动可用 tests/eval_baseline.tsv 做逐条回归对比。
 #
 # 分类：
@@ -343,6 +344,9 @@ sentence	congbeijingdaoshanghaizhiyaojigexiaoshi	从北京到上海只要几个�
 sentence	feijiwandianlelianggexiaoshi	飞机晚点了两个小时
 sentence	womenzhongyudaodamudidi	我们终于到达目的地
 sentence	jintianzhenshimeihaodeyitian	今天真是美好的一天
+# 由已知限制转入：bigram 修饰/祝愿搭配与单字同音救援
+sentence	zhegecikuliyouhenduoci	这个词库里有很多词
+sentence	yuannisuoyuanjiechengzhen	愿你所愿皆成真
 
 # ---- P5 extended corpus: initials ----
 initials	bjdx	北京大学

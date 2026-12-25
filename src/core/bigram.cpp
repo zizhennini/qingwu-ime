@@ -2,6 +2,7 @@
 // GPL-3.0-only.
 #include "bigram.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <string>
@@ -18,8 +19,37 @@ std::string trim(const std::string& value) {
 
 }  // namespace
 
+namespace {
+
+bool is_single_codepoint(const std::string& text) {
+    if (text.empty()) return false;
+    std::size_t i = 0;
+    std::size_t count = 0;
+    while (i < text.size()) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        std::size_t length = 0;
+        if (c < 0x80) {
+            length = 1;
+        } else if ((c & 0xe0) == 0xc0) {
+            length = 2;
+        } else if ((c & 0xf0) == 0xe0) {
+            length = 3;
+        } else if ((c & 0xf8) == 0xf0) {
+            length = 4;
+        }
+        if (length == 0 || i + length > text.size()) return false;
+        i += length;
+        if (++count > 1) return false;
+    }
+    return count == 1;
+}
+
+}  // namespace
+
 void BigramModel::clear() {
     counts_.clear();
+    incoming_single_.clear();
+    single_char_sources_.clear();
     pair_count_ = 0;
 }
 
@@ -77,12 +107,39 @@ bool BigramModel::load(const std::string& path) {
             // after the limit so loading stays predictable.
             if (pair_count_ >= 200000) continue;
             row.emplace(next, static_cast<std::int32_t>(value));
+            if (is_single_codepoint(next)) {
+                incoming_single_[next].push_back(previous);
+                single_char_sources_.insert(previous);
+            }
             ++pair_count_;
         } else if (value > found->second) {
             found->second = static_cast<std::int32_t>(value);
         }
     }
     return pair_count_ > 0;
+}
+
+bool BigramModel::has_single_char_transition(
+    const std::vector<std::string>& previous) const {
+    if (pair_count_ == 0 || single_char_sources_.empty()) return false;
+    for (const std::string& word : previous) {
+        if (single_char_sources_.count(word) != 0) return true;
+    }
+    return false;
+}
+
+bool BigramModel::has_transition_from_any(
+    const std::vector<std::string>& previous, const std::string& next) const {
+    if (pair_count_ == 0 || previous.empty() || next.empty()) return false;
+    const auto row = incoming_single_.find(next);
+    if (row == incoming_single_.end()) return false;
+    for (const std::string& source : row->second) {
+        if (std::find(previous.begin(), previous.end(), source) !=
+            previous.end()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 double BigramModel::score(const std::string& previous,

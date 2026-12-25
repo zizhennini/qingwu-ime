@@ -1602,6 +1602,7 @@ int main(int argc, char** argv) {
                       << "我\t想\t99\n"
                       << "我\t想\t999\n"
                       << "你\t好\t1\n"
+                      << "我们\t明天\t120\n"
                       << "缺列\n"
                       << "坏\t权重\t0\n"
                       << "坏\t权重\tabc\n"
@@ -1609,7 +1610,7 @@ int main(int argc, char** argv) {
             }
             qingwu::BigramModel model;
             CHECK_MSG(model.load(table_path), "bigram table loads");
-            CHECK_MSG(model.size() == 2, "bigram parser keeps valid pairs only");
+            CHECK_MSG(model.size() == 3, "bigram parser keeps valid pairs only");
             CHECK_MSG(std::fabs(model.score("我", "想") -
                                 std::log10(1000.0)) < 1e-9,
                       "bigram duplicate keeps larger weight");
@@ -1618,6 +1619,13 @@ int main(int argc, char** argv) {
                       "bigram score is log10(1+weight)");
             CHECK_MSG(model.score("没", "有") == 0.0,
                       "missing bigram pair contributes zero");
+            CHECK_MSG(model.has_single_char_transition({"我"}) &&
+                          !model.has_single_char_transition({"我们"}),
+                      "single-char successor index skips multi-char targets");
+            CHECK_MSG(model.has_transition_from_any({"我"}, "想") &&
+                          !model.has_transition_from_any({"你"}, "想") &&
+                          !model.has_transition_from_any({"我们"}, "明天"),
+                      "reverse bigram lookup only covers single-char targets");
             qingwu::BigramModel missing;
             CHECK_MSG(!missing.load(std::string(bigram_dir) + "/absent.tsv") &&
                           missing.empty(),
@@ -1673,6 +1681,28 @@ int main(int argc, char** argv) {
         CHECK_MSG(!enabled.display_candidates().empty() &&
                       enabled.display_candidates().front().text == "机器学习",
                   "modern lexicon supplement ranks 机器学习 first");
+
+        // Context bigram fixes a low-frequency final homophone (词 after
+        // 很多) and rescues a single-character homophone (皆) outside the
+        // plain top unigram options before 成真.
+        enabled.reset();
+        type(enabled, "zhegecikuliyouhenduoci");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text ==
+                          "这个词库里有很多词",
+                  "bigram ranks 很多词 first in a natural sentence");
+        enabled.reset();
+        type(enabled, "yuannisuoyuanjiechengzhen");
+        CHECK_MSG(!enabled.display_candidates().empty() &&
+                      enabled.display_candidates().front().text ==
+                          "愿你所愿皆成真",
+                  "bigram rescues a lower homophone after its context word");
+        disabled.reset();
+        type(disabled, "yuannisuoyuanjiechengzhen");
+        CHECK_MSG(!disabled.display_candidates().empty() &&
+                      disabled.display_candidates().front().text !=
+                          "愿你所愿皆成真",
+                  "disabling bigram drops the context homophone rescue");
 
         // Toggling the option hot-reloads on the same composition.
         enabled.reset();

@@ -496,7 +496,8 @@ std::vector<int> syllable_counts_with_separators(
 std::vector<SentenceHypothesis> compose_sentences(
     const PinyinTable& pinyin, const Dictionary& dict, const std::string& input,
     std::size_t limit, const std::vector<int>* explicit_dist = nullptr,
-    const BigramModel* bigram = nullptr) {
+    const BigramModel* bigram = nullptr,
+    bool rescue_lower_homophones = true) {
     std::vector<SentenceHypothesis> result;
     if (input.empty() || limit == 0) return result;
     std::vector<int> fallback_dist;
@@ -509,6 +510,31 @@ std::vector<SentenceHypothesis> compose_sentences(
     states[0].push_back(SentenceHypothesis{});
     for (std::size_t i = 0; i < n; ++i) {
         if (dist[i] < 0 || states[i].empty()) continue;
+        // Previous words active at this boundary. Built lazily, once per
+        // position, and only if a single-character span has more than the
+        // plain unigram options: the bigram model can then rescue a
+        // lower-frequency homophone (皆 after 所愿) that fell outside them.
+        bool context_words_ready = false;
+        bool context_has_single_char = false;
+        std::vector<std::string> context_words;
+        auto ensure_context_words = [&]() {
+            if (context_words_ready) return;
+            context_words_ready = true;
+            context_words.reserve(states[i].size() * 2);
+            for (const auto& base : states[i]) {
+                const std::string* words[2] = {&base.last_word,
+                                               &base.context_word};
+                for (const std::string* word : words) {
+                    if (word->empty()) continue;
+                    if (std::find(context_words.begin(), context_words.end(),
+                                  *word) == context_words.end()) {
+                        context_words.push_back(*word);
+                    }
+                }
+            }
+            context_has_single_char =
+                bigram->has_single_char_transition(context_words);
+        };
         for (std::size_t j = i + 1; j <= n; ++j) {
             if (dist[j] < 0) continue;
             const int syllables = dist[j] - dist[i];
@@ -525,12 +551,33 @@ std::vector<SentenceHypothesis> compose_sentences(
                     // edges inside a longer sentence (明天的事 + 接). Allow a
                     // couple of whole-code fallbacks; the positive-frequency
                     // exact layer below still lists every other zero entry.
-                    if (!whole_code || zero_taken >= 2) break;
+                    if (!whole_code || zero_taken >= 2 ||
+                        taken >= kSentenceWordOptions) {
+                        break;
+                    }
                 }
                 std::size_t characters = 0;
                 if (!count_han_codepoints(hit.text, &characters) ||
                     characters != static_cast<std::size_t>(syllables)) {
                     continue;
+                }
+                // Keep the plain unigram options untouched; beyond them only
+                // admit a positive-frequency homophone when a stored bigram
+                // pair confirms it from a word already active in the beam.
+                // The bundled table supplies a small weight for each pair, so
+                // this stays a context-supported rescue rather than widening
+                // every syllable to the whole homophone scan.
+                if (taken >= kSentenceWordOptions && hit.freq > 0) {
+                    if (!bigram || !rescue_lower_homophones ||
+                        syllables != 1) {
+                        break;
+                    }
+                    ensure_context_words();
+                    if (!context_has_single_char) break;
+                    if (!bigram->has_transition_from_any(context_words,
+                                                         hit.text)) {
+                        continue;
+                    }
                 }
                 double edge =
                     std::log10(1.0 + static_cast<double>(
@@ -605,7 +652,6 @@ std::vector<SentenceHypothesis> compose_sentences(
                 }
                 ++taken;
                 if (hit.freq <= 0) ++zero_taken;
-                if (taken >= kSentenceWordOptions && hit.freq > 0) break;
             }
         }
     }
@@ -1882,7 +1928,7 @@ void Engine::refresh_candidates() {
                                                                : nullptr;
                 const auto hypotheses = compose_sentences(
                     pinyin_, dict_, variant, kSentenceHypotheses,
-                    dist_override, bigram);
+                    dist_override, bigram, variant == input_);
                 // When the spelling is itself a dictionary word (nihao,
                 // shurufa) only the top hypothesis belongs in the sentence
                 // tier; the exact tier already lists every homophone, and
