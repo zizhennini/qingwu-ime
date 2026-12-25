@@ -593,6 +593,98 @@ int main(int argc, char** argv) {
         CHECK_MSG(!engine.visible_candidates().empty(), "visible page");
     }
 
+    // ---- mixed pinyin: full syllables mixed with single-letter initials ----
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize mixed");
+        type(engine, "wsyige");
+        auto list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "我是一个",
+                  "wsyige resolves to 我是一个");
+        CHECK_MSG(!list.empty() && list.front().comment == "woshiyige",
+                  "mixed candidate shows the expanded full pinyin code");
+
+        engine.reset();
+        type(engine, "wshi");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "我是",
+                  "wshi resolves to 我是");
+
+        engine.reset();
+        type(engine, "wsyig");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "我是一个",
+                  "wsyig allows a trailing initial after earlier shorthands");
+
+        engine.reset();
+        type(engine, "xianzc");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "现在才",
+                  "xianzc mixes a full syllable with two trailing initials");
+
+        engine.reset();
+        type(engine, "xianz");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "现在",
+                  "xianz still resolves through ordinary prefix completion");
+
+        engine.reset();
+        type(engine, "zhongg");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "中国",
+                  "unfinished full-pinyin prefixes skip mixed lookup");
+
+        engine.reset();
+        type(engine, "woshiyige");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "我是一个",
+                  "ordinary full pinyin still resolves unchanged");
+
+        engine.reset();
+        type(engine, "zgr");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "中国人",
+                  "pure initials still use the initials index");
+
+        write_config(config_home, "{\"enable_mixed\": false}");
+        engine.reload_config();
+        engine.reset();
+        type(engine, "wsyige");
+        CHECK_MSG(engine.candidate_count() == 0,
+                  "enable_mixed=false disables mixed lookup");
+
+        write_config(config_home, "{\"enable_initials\": false}");
+        engine.reload_config();
+        engine.reset();
+        type(engine, "wsyige");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "我是一个",
+                  "mixed lookup remains independent of enable_initials");
+
+        write_config(config_home, "{\"fuzzy\": 1023}");
+        engine.reload_config();
+        engine.reset();
+        type(engine, "wsyige");
+        list = engine.display_candidates();
+        CHECK_MSG(!list.empty() && list.front().text == "我是一个",
+                  "mixed lookup works with fuzzy pinyin enabled");
+
+        write_config(config_home, "{\"shuangpin\": \"xiaohe\"}");
+        engine.reload_config();
+        engine.reset();
+        type(engine, "wshi");
+        CHECK_MSG(engine.candidate_count() == 0,
+                  "shuangpin keys never use mixed lookup");
+
+        write_config(config_home, "{}");
+        engine.reload_config();
+        engine.reset();
+        type(engine, "w\'syige");
+        CHECK_MSG(engine.candidate_count() == 0,
+                  "explicit syllable separators disable mixed lookup");
+    }
+
     // ---- an apostrophe forces syllable segmentation -----------------------
     {
         write_config(config_home, "{}");

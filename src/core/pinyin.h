@@ -3,6 +3,7 @@
 // GPL-3.0-only.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -27,6 +28,18 @@ public:
     // syllable path (allowing extra syllables inside a word would let
     // "shijie" become 实际 + 饿 and inflate the frequency score).
     std::vector<int> min_syllable_counts(const std::string& input) const;
+    // True when `input` can be read as complete legal syllables followed by at
+    // most an unfinished trailing syllable (for example "woshiyige", "zhongg"
+    // or "xianz"). Such input is already handled by exact / prefix completion,
+    // so mixed-pinyin lookup stays out of ordinary full-pinyin typing.
+    bool is_pinyin_prefix(const std::string& input) const;
+    bool is_syllable(const std::string& piece) const {
+        return syllables_.count(piece) != 0;
+    }
+    std::size_t max_syllable_length() const { return max_len_; }
+    // Every legal syllable that starts with `ch`, in deterministic order.
+    // Mixed-pinyin lookup expands one-letter initials through this list.
+    const std::vector<std::string>& syllables_starting_with(char ch) const;
     // First letters of the segmented syllables ("nihao" -> "nh").
     std::string initials(const std::string& input) const;
 
@@ -38,6 +51,7 @@ public:
 
 private:
     std::unordered_set<std::string> syllables_;
+    std::array<std::vector<std::string>, 26> by_initial_;
     std::size_t max_len_ = 6;
 };
 

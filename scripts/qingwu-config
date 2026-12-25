@@ -34,6 +34,7 @@ DEFAULTS = {
     "chinese_punctuation": True,
     "full_shape": False,
     "enable_initials": True,
+    "enable_mixed": True,
     "enable_sentence": True,
     "enable_phrases": True,
     "enable_memory": True,
@@ -243,6 +244,7 @@ HELP = """可选配置项：
   chinese_punctuation  中文标点 0/1
   full_shape           全角 0/1
   enable_initials      简拼 0/1
+  enable_mixed         混拼：全拼与首字母混输（wsyige → 我是一个）0/1
   enable_sentence      组句 0/1
   enable_phrases       自定义短语 0/1
   enable_memory        本地短语/整句记忆 0/1（记住整句组句结果，下次同编码优先）

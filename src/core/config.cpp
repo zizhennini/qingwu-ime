@@ -39,6 +39,7 @@ bool Config::load(const std::string& path) {
         get_if(j, "chinese_punctuation", next.chinese_punctuation);
         get_if(j, "full_shape", next.full_shape);
         get_if(j, "enable_initials", next.enable_initials);
+        get_if(j, "enable_mixed", next.enable_mixed);
         get_if(j, "enable_sentence", next.enable_sentence);
         get_if(j, "enable_phrases", next.enable_phrases);
         get_if(j, "enable_memory", next.enable_memory);
@@ -64,6 +65,7 @@ bool Config::save(const std::string& path) const {
         {"chinese_punctuation", chinese_punctuation},
         {"full_shape", full_shape},
         {"enable_initials", enable_initials},
+        {"enable_mixed", enable_mixed},
         {"enable_sentence", enable_sentence},
         {"enable_phrases", enable_phrases},
         {"enable_memory", enable_memory},

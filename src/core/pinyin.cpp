@@ -117,10 +117,35 @@ bool PinyinTable::load(const std::string& path) {
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
-        syllables_.insert(line);
+        if (!syllables_.insert(line).second) continue;
         max_len_ = std::max(max_len_, line.size());
+        if (line[0] >= 'a' && line[0] <= 'z') {
+            by_initial_[static_cast<std::size_t>(line[0] - 'a')].push_back(line);
+        }
     }
+    for (auto& list : by_initial_) std::sort(list.begin(), list.end());
     return !syllables_.empty();
+}
+
+bool PinyinTable::is_pinyin_prefix(const std::string& input) const {
+    if (input.empty()) return false;
+    const auto counts = min_syllable_counts(input);
+    if (counts.empty()) return false;
+    if (counts.back() >= 0) return true;
+    // Check whether a reachable complete-syllable boundary is followed by a
+    // proper prefix of a syllable ("xian" + "z", "zhong" + "g").
+    for (std::size_t pos = 0; pos < input.size(); ++pos) {
+        if (counts[pos] < 0) continue;
+        const std::string tail = input.substr(pos);
+        if (tail.size() > max_len_) continue;
+        const auto& list = syllables_starting_with(tail[0]);
+        const auto it = std::lower_bound(list.begin(), list.end(), tail);
+        if (it != list.end() &&
+            it->compare(0, tail.size(), tail) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<std::string> PinyinTable::split(const std::string& input) const {
@@ -180,6 +205,13 @@ std::vector<int> PinyinTable::min_syllable_counts(const std::string& input) cons
         }
     }
     return dist;
+}
+
+const std::vector<std::string>& PinyinTable::syllables_starting_with(
+    char ch) const {
+    static const std::vector<std::string> kEmpty;
+    if (ch < 'a' || ch > 'z') return kEmpty;
+    return by_initial_[static_cast<std::size_t>(ch - 'a')];
 }
 
 std::string PinyinTable::initials(const std::string& input) const {

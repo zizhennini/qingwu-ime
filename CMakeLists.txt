@@ -415,6 +415,15 @@ if(BUILD_TESTING)
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
                 --user "${CMAKE_BINARY_DIR}/test-user"
                 --keys nh --expect "你好")
+    # Mixed pinyin combines full syllables with single-letter initials.
+    file(MAKE_DIRECTORY "${QINGWU_TEST_CONFIG}/mixed/qingwu")
+    file(WRITE "${QINGWU_TEST_CONFIG}/mixed/qingwu/config.json" "{}\n")
+    add_test(NAME dictionary_mixed
+        COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"
+                --user "${CMAKE_BINARY_DIR}/test-user-mixed"
+                --keys wsyige --expect "我是一个")
+    set_tests_properties(dictionary_mixed PROPERTIES ENVIRONMENT
+        "XDG_CONFIG_HOME=${QINGWU_TEST_CONFIG}/mixed;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/test-data-mixed;QINGWU_CONFIG_NO_RELOAD=1")
     # Prefix range for "sh" is larger than the old 40k scan cap; 说 must stay.
     add_test(NAME dictionary_prefix_wide
         COMMAND qingwu-query --data "${QINGWU_GENERATED_DATA}"

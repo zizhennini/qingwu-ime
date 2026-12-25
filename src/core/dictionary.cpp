@@ -176,6 +176,16 @@ bool Dictionary::has_code(const std::string& code) const {
     return i < count_ && entry_has_code(entries_[i], code);
 }
 
+bool Dictionary::has_prefix(const std::string& prefix) const {
+    if (!is_open() || prefix.empty()) return false;
+    const std::size_t i = lower_bound(prefix);
+    if (i >= count_) return false;
+    const DictEntry& e = entries_[i];
+    return valid_code(e, strings_size_) && e.code_len >= prefix.size() &&
+           std::memcmp(strings_ + e.code_off, prefix.data(),
+                       prefix.size()) == 0;
+}
+
 std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
                                               std::size_t limit) const {
     std::vector<DictCandidate> result;

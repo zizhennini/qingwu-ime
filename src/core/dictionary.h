@@ -47,6 +47,10 @@ public:
 
     bool has_code(const std::string& code) const;
 
+    // True when at least one entry code starts with `prefix`. Used by mixed
+    // pinyin expansion to prune combinations that cannot form a word.
+    bool has_prefix(const std::string& prefix) const;
+
 private:
     const char* data_ = nullptr;
     std::size_t size_ = 0;

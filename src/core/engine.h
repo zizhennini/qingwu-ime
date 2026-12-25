@@ -119,6 +119,11 @@ private:
                         std::size_t consumed, std::size_t raw_consumed,
                         std::size_t limit);
     std::string compose_syllables(const std::string& input) const;
+    // Mixed pinyin: some syllables in full, others abbreviated to their first
+    // letter (wsyige -> 我是一个). Legal mixed tokenizations are expanded into
+    // complete pinyin codes and looked up in the main dictionary.
+    std::vector<DictCandidate> mixed_pinyin_candidates(
+        const std::string& query, std::size_t limit) const;
     std::string english_punctuation(char ch);
     std::string commit_raw();
     std::string output_text(const std::string& text) const;

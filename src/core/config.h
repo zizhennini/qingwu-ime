@@ -27,6 +27,7 @@ struct Config {
     bool chinese_punctuation = true;
     bool full_shape = false;
     bool enable_initials = true;
+    bool enable_mixed = true;
     bool enable_sentence = true;
     bool enable_phrases = true;
     bool enable_memory = true;

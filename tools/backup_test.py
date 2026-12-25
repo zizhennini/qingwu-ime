@@ -81,6 +81,8 @@ def main():
            "set enable_memory")
         ok(run(config, env, "--set", "enable_bigram", "0"),
            "set enable_bigram")
+        ok(run(config, env, "--set", "enable_mixed", "0"),
+           "set enable_mixed")
         ok(run(config, env, "--set", "fuzzy", "ian_iang"),
            "set fuzzy by group name")
         check(config_file()["fuzzy"] == 256,
@@ -120,6 +122,8 @@ def main():
               "exported enable_memory")
         check(data["config"]["enable_bigram"] is False,
               "exported enable_bigram")
+        check(data["config"]["enable_mixed"] is False,
+              "exported enable_mixed")
         check(data["config"]["fuzzy"] == 896,
               "exported ten-bit fuzzy mask")
         check(["zg", "中国"] in data["phrases"], "exported phrase")
@@ -141,6 +145,8 @@ def main():
               "imported enable_memory")
         check(config_file()["enable_bigram"] is False,
               "imported enable_bigram")
+        check(config_file()["enable_mixed"] is False,
+              "imported enable_mixed")
         check("zg\t中国" in phrases_file(), "imported phrase")
         pending = data_home / "qingwu" / "user.import.tsv"
         check(pending.is_file(), "pending dictionary created")
@@ -179,6 +185,8 @@ def main():
               "merge keeps local enable_memory")
         check(merged["enable_bigram"] is False,
               "merge keeps local enable_bigram")
+        check(merged["enable_mixed"] is False,
+              "merge keeps local enable_mixed")
         check(merged["fuzzy"] == 896,
               "merge keeps local ten-bit fuzzy mask")
         merged_phrases = phrases_file()
@@ -210,6 +218,8 @@ def main():
               "replace resets enable_memory")
         check(replaced["enable_bigram"] is True,
               "replace resets enable_bigram")
+        check(replaced["enable_mixed"] is True,
+              "replace resets enable_mixed")
         check(replaced["fuzzy"] == 0,
               "replace resets fuzzy")
         replaced_phrases = phrases_file()
@@ -279,6 +289,19 @@ def main():
               "import rejects non-boolean enable_bigram value")
         check(config_file()["enable_bigram"] is True,
               "invalid enable_bigram import leaves config unchanged")
+        bad_mixed = out / "bad-mixed.json"
+        bad_mixed.write_text(json.dumps({
+            "format": "qingwu-backup",
+            "format_version": 1,
+            "config": {"enable_mixed": "yes"},
+            "phrases": [],
+            "user_dict": [],
+        }), encoding="utf-8")
+        bad = run(config, env, "--import", str(bad_mixed))
+        check(bad.returncode != 0,
+              "import rejects non-boolean enable_mixed value")
+        check(config_file()["enable_mixed"] is True,
+              "invalid enable_mixed import leaves config unchanged")
 
         # Invalid input must fail without touching the profile.
         bad = run(config, env, "--import", "-", stdin='{"format":"nope"}')

@@ -1184,6 +1184,149 @@ std::string Engine::compose_syllables(const std::string& input) const {
     return out;
 }
 
+std::vector<DictCandidate> Engine::mixed_pinyin_candidates(
+    const std::string& query, std::size_t limit) const {
+    if (limit == 0 || query.empty() || !dict_.is_open() || pinyin_.empty()) {
+        return {};
+    }
+    if (query.size() > 64) return {};
+    for (char ch : query) {
+        if (ch < 'a' || ch > 'z') return {};
+    }
+    // Ordinary full pinyin (including complete sentences and unfinished
+    // prefixes such as "zhongg") is already handled by exact / prefix lookup;
+    // mixed lookup only adds value when even a trailing partial syllable
+    // cannot explain the spelling.
+    if (pinyin_.is_pinyin_prefix(query)) return {};
+
+    constexpr std::size_t kMaxMixedPatterns = 64;
+    constexpr std::size_t kMaxMixedNodes = 16384;
+    constexpr std::size_t kMaxMixedCodes = 2048;
+    const std::size_t n = query.size();
+    const std::size_t max_len = pinyin_.max_syllable_length();
+
+    // Can the suffix starting at each byte be split into legal syllables or
+    // single-letter initials? Skip dead branches before collecting patterns.
+    std::vector<unsigned char> can_finish(n + 1, 0);
+    can_finish[n] = 1;
+    for (std::size_t pos = n; pos-- > 0;) {
+        if (can_finish[pos + 1] &&
+            !pinyin_.syllables_starting_with(query[pos]).empty()) {
+            can_finish[pos] = 1;
+        }
+        const std::size_t bound = std::min(max_len, n - pos);
+        for (std::size_t len = bound; len >= 2; --len) {
+            if (can_finish[pos + len] &&
+                pinyin_.is_syllable(query.substr(pos, len))) {
+                can_finish[pos] = 1;
+                break;
+            }
+        }
+    }
+    if (!can_finish[0]) return {};
+
+    // A mixed spelling has at least one complete syllable (two or more
+    // letters) and at least one one-letter abbreviation. Pure full pinyin and
+    // pure initials never enter this path: the former is skipped above and
+    // the latter is already served by the initials index.
+    std::vector<std::vector<std::string>> patterns;
+    std::vector<std::string> tokens;
+    auto collect = [&](auto&& self, std::size_t pos, bool has_full,
+                       bool has_initial) -> void {
+        if (patterns.size() >= kMaxMixedPatterns) return;
+        if (pos == n) {
+            if (has_full && has_initial) patterns.push_back(tokens);
+            return;
+        }
+        if (!can_finish[pos]) return;
+        const std::size_t bound = std::min(max_len, n - pos);
+        for (std::size_t len = bound; len >= 2; --len) {
+            std::string piece = query.substr(pos, len);
+            if (!pinyin_.is_syllable(piece)) continue;
+            tokens.push_back(std::move(piece));
+            self(self, pos + len, true, has_initial);
+            tokens.pop_back();
+            if (patterns.size() >= kMaxMixedPatterns) return;
+        }
+        if (!pinyin_.syllables_starting_with(query[pos]).empty() &&
+            can_finish[pos + 1]) {
+            tokens.emplace_back(1, query[pos]);
+            self(self, pos + 1, has_full, true);
+            tokens.pop_back();
+        }
+    };
+    collect(collect, 0, false, false);
+    if (patterns.empty()) return {};
+
+    // Expand each pattern into complete pinyin codes. Dictionary prefix probes
+    // prune branches that cannot become a word, and the node/code ceilings
+    // bound worst-case work for very ambiguous spellings.
+    std::vector<DictCandidate> matches;
+    std::unordered_set<std::string> tried_codes;
+    std::size_t nodes = 0;
+    auto expand = [&](auto&& self, const std::vector<std::string>& pattern,
+                      std::size_t index, const std::string& prefix) -> void {
+        if (nodes >= kMaxMixedNodes || tried_codes.size() >= kMaxMixedCodes) {
+            return;
+        }
+        const std::string& token = pattern[index];
+        const bool last = index + 1 == pattern.size();
+        if (token.size() == 1) {
+            const auto& options = pinyin_.syllables_starting_with(token[0]);
+            for (const auto& syllable : options) {
+                if (nodes++ >= kMaxMixedNodes ||
+                    tried_codes.size() >= kMaxMixedCodes) {
+                    break;
+                }
+                std::string code = prefix + syllable;
+                if (last) {
+                    if (!tried_codes.insert(code).second) continue;
+                    auto hits = dict_.exact(code, limit);
+                    for (auto& hit : hits) matches.push_back(std::move(hit));
+                } else if (dict_.has_prefix(code)) {
+                    self(self, pattern, index + 1, code);
+                }
+            }
+            return;
+        }
+        if (nodes++ >= kMaxMixedNodes ||
+            tried_codes.size() >= kMaxMixedCodes) {
+            return;
+        }
+        std::string code = prefix + token;
+        if (last) {
+            if (!tried_codes.insert(code).second) return;
+            auto hits = dict_.exact(code, limit);
+            for (auto& hit : hits) matches.push_back(std::move(hit));
+        } else if (dict_.has_prefix(code)) {
+            self(self, pattern, index + 1, code);
+        }
+    };
+    for (const auto& pattern : patterns) {
+        if (nodes >= kMaxMixedNodes || tried_codes.size() >= kMaxMixedCodes) {
+            break;
+        }
+        expand(expand, pattern, 0, std::string());
+    }
+    if (matches.empty()) return {};
+
+    std::sort(matches.begin(), matches.end(),
+              [](const DictCandidate& a, const DictCandidate& b) {
+                  if (a.freq != b.freq) return a.freq > b.freq;
+                  if (a.text != b.text) return a.text < b.text;
+                  return a.code < b.code;
+              });
+    std::vector<DictCandidate> result;
+    result.reserve(std::min(limit, matches.size()));
+    std::unordered_set<std::string> seen_text;
+    for (auto& hit : matches) {
+        if (result.size() >= limit) break;
+        if (!seen_text.insert(hit.text).second) continue;
+        result.push_back(std::move(hit));
+    }
+    return result;
+}
+
 bool Engine::quick_mode_active() const {
     // "v" is not a valid full-pinyin initial, so valid quick prefixes are
     // free for quick symbols / dates. Shuangpin maps v to an initial, so keep
@@ -1553,6 +1696,22 @@ void Engine::refresh_candidates() {
                 limit_zero_frequency_variants(
                     initials_.exact(variant, 12), 0),
                 3, input_.size(), raw_input_.size(), kMaxCandidates);
+        }
+    }
+
+    // 3b. Mixed pinyin mixes complete syllables with single-letter initials
+    //     ("wsyige" -> 我是一个). Ordinary full pinyin and unfinished
+    //     full-pinyin prefixes never reach here because is_pinyin_prefix()
+    //     short-circuits them, and shuangpin keys are already expanded into
+    //     full pinyin before lookup.
+    if (config_.enable_mixed && !shuangpin_.valid() &&
+        raw_input_.find('\'') == std::string::npos &&
+        candidates_.size() < kMaxCandidates) {
+        auto mixed = mixed_pinyin_candidates(input_, 16);
+        if (!mixed.empty()) {
+            add_candidates(
+                limit_zero_frequency_variants(std::move(mixed), 0),
+                2, input_.size(), raw_input_.size(), kMaxCandidates);
         }
     }
 
