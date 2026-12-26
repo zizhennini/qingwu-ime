@@ -3,6 +3,8 @@ name: Build and publish DEB
 on:
   push:
     branches: [main]
+    # vX.Y.Z publishes a release. A temporary vX.Y.Z-backfill tag rebuilds
+    # from that tag's commit and updates the existing vX.Y.Z release.
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -128,7 +130,6 @@ jobs:
     env:
       GIT_TERMINAL_PROMPT: '0'
       GH_PROMPT_DISABLED: '1'
-      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
       INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
     steps:
       - name: Check out source
@@ -146,9 +147,25 @@ jobs:
           path: release-meta
           sparse-checkout: CHANGELOG.md
 
-      - name: Resolve version
-        id: version
-        run: echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: Resolve release info
+        id: release
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ -n "${INPUT_RELEASE_TAG}" ]; then
+            tag="${INPUT_RELEASE_TAG}"
+            backfill=1
+          elif [ "${GITHUB_REF_NAME}" = "${GITHUB_REF_NAME%-backfill}" ]; then
+            tag="${GITHUB_REF_NAME}"
+            backfill=""
+          else
+            tag="${GITHUB_REF_NAME%-backfill}"
+            backfill=1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "backfill=${backfill}" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${tag} (backfill=${backfill})"
 
       - name: Download DEB artifacts
         uses: actions/download-artifact@v4
@@ -158,7 +175,9 @@ jobs:
 
       - name: Prepare release notes and assets
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          BACKFILL: ${{ steps.release.outputs.backfill }}
         run: |
           mkdir -p release-assets
           for f in artifacts/*/*.deb; do
@@ -215,9 +234,11 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          BACKFILL: ${{ steps.release.outputs.backfill }}
         run: |
-          if [ -n "${INPUT_RELEASE_TAG}" ] && gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          if [ -n "${BACKFILL}" ] && gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             # Backfill for an existing release: attach the newly built arm64
             # packages without touching the already published amd64 assets,
             # then refresh the notes (asset list and architecture summary).

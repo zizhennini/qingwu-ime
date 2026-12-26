@@ -447,7 +447,7 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # 真实 fcitx5 守护进程 +
 | Ubuntu 24.04 | amd64 / arm64 | Fcitx 5 | 只构建 `libqingwu.so` |
 | Ubuntu 26.04 | amd64 / arm64 | Fcitx 5 | 只构建 `libqingwu.so` |
 
-推送到 `main`、Pull Request 或手动触发时执行 configure → build → ctest → dpkg-deb，共七个 `.deb`（4 个 amd64 + 3 个 arm64）分别作为 Actions artifact 上传；推送 `v*` 标签时自动创建 GitHub Release，把七个安装包都作为附件发布。手动触发工作流时可在 `release_tag` 填入已有标签（例如 `v0.2.1`），按该标签源码重新构建，把 arm64 安装包补传到已有 Release 并刷新发布说明。
+推送到 `main`、Pull Request 或手动触发时执行 configure → build → ctest → dpkg-deb，共七个 `.deb`（4 个 amd64 + 3 个 arm64）分别作为 Actions artifact 上传；推送 `v*` 标签时自动创建 GitHub Release，把七个安装包都作为附件发布。已有 Release 需要补传 arm64 包时，可在 `workflow_dispatch` 的 `release_tag` 填入标签（例如 `v0.2.1`），或推送临时标签 `v0.2.1-backfill`：工作流会按对应源码构建，只把 arm64 安装包补传到已有 `v0.2.1` Release 并刷新发布说明；临时标签用完后可删除。
 
 发布新版本只需打标签（版本号取标签去掉前导 `v`；非标签构建取 `CMakeLists.txt` 中的 `project(qingwu-ime VERSION ...)`）：
 
