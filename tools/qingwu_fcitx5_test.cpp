@@ -331,6 +331,50 @@ static void run_tests_part1(Instance* instance, const ICUUID& uuid,
         CHECK(!ic->inputPanel().candidateList());
     }
 
+    // ---- common app shortcuts pass through; Qingwu shortcuts edit/preview ---
+    // Ctrl+C/V/X/A/S belong to the application even while composing. Qingwu
+    // only consumes its own composition shortcuts while a spelling is open.
+    CHECK(!send_key_event(ic, Key(FcitxKey_c, KeyState::Ctrl)));
+    type(instance, uuid, {"n", "i", "h", "a", "o"});
+    {
+        for (KeySym sym : {FcitxKey_c, FcitxKey_v, FcitxKey_x, FcitxKey_a,
+                           FcitxKey_s, FcitxKey_f}) {
+            CHECK(!send_key_event(ic, Key(sym, KeyState::Ctrl)));
+        }
+        CHECK(ic->inputPanel().clientPreedit().toString() == "nihao");
+        CHECK(ic->inputPanel().clientPreedit().cursor() == 5);
+
+        // Ctrl+. / Ctrl+, page the candidate list like PageDown / PageUp.
+        CHECK(send_key_event(ic, Key(FcitxKey_period, KeyState::Ctrl)));
+        auto list = ic->inputPanel().candidateList();
+        CHECK(list && list->toPageable());
+        CHECK(list->toPageable()->currentPage() == 1);
+        CHECK(ic->inputPanel().clientPreedit().toString() == "nihao");
+        CHECK(send_key_event(ic, Key(FcitxKey_comma, KeyState::Ctrl)));
+        list = ic->inputPanel().candidateList();
+        CHECK(list && list->toPageable());
+        CHECK(list->toPageable()->currentPage() == 0);
+
+        // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo and redo spelling edits without
+        // touching the application text.
+        CHECK(send_key_event(ic, Key(FcitxKey_z, KeyState::Ctrl)));
+        CHECK(ic->inputPanel().clientPreedit().toString() == "niha");
+        CHECK(send_key_event(ic, Key(FcitxKey_y, KeyState::Ctrl)));
+        CHECK(ic->inputPanel().clientPreedit().toString() == "nihao");
+        CHECK(send_key_event(ic, Key(FcitxKey_z, KeyState::Ctrl)));
+        CHECK(ic->inputPanel().clientPreedit().toString() == "niha");
+        CHECK(send_key_event(ic, Key(FcitxKey_z,
+                                     KeyState::Ctrl_Shift)));
+        CHECK(ic->inputPanel().clientPreedit().toString() == "nihao");
+
+        // Ctrl+Backspace clears the pending composition; after that Ctrl+Z is
+        // the application's again.
+        CHECK(send_key_event(ic, Key(FcitxKey_BackSpace, KeyState::Ctrl)));
+        CHECK(ic->inputPanel().clientPreedit().toString().empty());
+        CHECK(!ic->inputPanel().candidateList());
+        CHECK(!send_key_event(ic, Key(FcitxKey_z, KeyState::Ctrl)));
+    }
+
     // ---- mouse click selection (CandidateWord::select) ----
     frontend->call<ITestFrontend::pushCommitExpectation>("你好");
     type(instance, uuid, {"n", "i", "h", "a", "o"});

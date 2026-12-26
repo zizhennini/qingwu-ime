@@ -152,6 +152,17 @@ private:
     // Recompute input_ from raw_input_ (drops syllable separators, applies the
     // shuangpin conversion).
     void rebuild_input();
+    // Undo/redo snapshots for in-composition pinyin edits. Only edits to
+    // raw_input_ are recorded; committing, cancelling or emptying the
+    // composition discards the stacks so Ctrl+Z returns to the application.
+    struct HistoryState {
+        std::string raw;
+        std::size_t cursor = 0;
+    };
+    void remember_edit();
+    void clear_edit_history();
+    bool undo_composition();
+    bool redo_composition();
 
     Dictionary dict_;
     Dictionary initials_;
@@ -175,6 +186,8 @@ private:
     // Closing brackets/quotes inserted by paired punctuation, innermost last.
     // A matching closing key skips over the character already in the app.
     std::vector<std::string> pending_closers_;
+    std::vector<HistoryState> undo_stack_;
+    std::vector<HistoryState> redo_stack_;
     std::unordered_map<std::string, std::int32_t> user_freq_;
     // code -> texts, in file order. See scripts/qingwu-config --add-phrase.
     std::unordered_map<std::string, std::vector<std::string>> phrases_;

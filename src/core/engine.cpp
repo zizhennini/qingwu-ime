@@ -1330,6 +1330,47 @@ void Engine::reset_composition() {
     candidates_.clear();
     quick_uuid_.clear();
     page_ = 0;
+    clear_edit_history();
+}
+
+void Engine::clear_edit_history() {
+    undo_stack_.clear();
+    redo_stack_.clear();
+}
+
+void Engine::remember_edit() {
+    constexpr std::size_t kHistoryLimit = 128;
+    undo_stack_.push_back(HistoryState{raw_input_, cursor_});
+    if (undo_stack_.size() > kHistoryLimit) undo_stack_.erase(undo_stack_.begin());
+    redo_stack_.clear();
+}
+
+bool Engine::undo_composition() {
+    if (undo_stack_.empty()) return false;
+    redo_stack_.push_back(HistoryState{raw_input_, cursor_});
+    if (redo_stack_.size() > 128) redo_stack_.erase(redo_stack_.begin());
+    HistoryState state = std::move(undo_stack_.back());
+    undo_stack_.pop_back();
+    raw_input_ = std::move(state.raw);
+    cursor_ = state.cursor;
+    rebuild_input();
+    refresh_candidates();
+    if (raw_input_.empty()) clear_edit_history();
+    return true;
+}
+
+bool Engine::redo_composition() {
+    if (redo_stack_.empty()) return false;
+    undo_stack_.push_back(HistoryState{raw_input_, cursor_});
+    if (undo_stack_.size() > 128) undo_stack_.erase(undo_stack_.begin());
+    HistoryState state = std::move(redo_stack_.back());
+    redo_stack_.pop_back();
+    raw_input_ = std::move(state.raw);
+    cursor_ = state.cursor;
+    rebuild_input();
+    refresh_candidates();
+    if (raw_input_.empty()) clear_edit_history();
+    return true;
 }
 
 void Engine::reset() {
@@ -2232,6 +2273,59 @@ EngineResult Engine::process(const Key& key) {
         result.display_changed = true;
         return result;
     }
+    // Qingwu-specific composition shortcuts. They only consume keys while a
+    // pinyin composition is active (or has undo history); when idle, every
+    // Ctrl shortcut is left untouched for the application, which keeps
+    // Ctrl+C / Ctrl+V / Ctrl+X / Ctrl+A / Ctrl+S etc. fully functional.
+    if (!english_ && key.ctrl && !key.alt && !key.super) {
+        char shortcut = 0;
+        if (key.kind == KeyKind::kChar) {
+            shortcut = key.ch;
+            if (shortcut >= 'A' && shortcut <= 'Z') {
+                shortcut = static_cast<char>(shortcut - 'A' + 'a');
+            }
+        }
+        if (key.kind == KeyKind::kChar && shortcut == 'z' && !key.shift) {
+            if (undo_composition()) {
+                result.consumed = true;
+                result.display_changed = true;
+                return result;
+            }
+        } else if (key.kind == KeyKind::kChar &&
+                   ((shortcut == 'y' && !key.shift) ||
+                    (shortcut == 'z' && key.shift))) {
+            if (redo_composition()) {
+                result.consumed = true;
+                result.display_changed = true;
+                return result;
+            }
+        } else if (key.kind == KeyKind::kChar && shortcut == ',' && !key.shift) {
+            if (!raw_input_.empty()) {
+                if (page_ > 0) {
+                    --page_;
+                    result.display_changed = true;
+                }
+                result.consumed = true;
+                return result;
+            }
+        } else if (key.kind == KeyKind::kChar && shortcut == '.' && !key.shift) {
+            if (!raw_input_.empty()) {
+                if (page_ + 1 < page_count()) {
+                    ++page_;
+                    result.display_changed = true;
+                }
+                result.consumed = true;
+                return result;
+            }
+        } else if (key.kind == KeyKind::kBackspace && !key.shift) {
+            if (!raw_input_.empty()) {
+                reset_composition();
+                result.consumed = true;
+                result.display_changed = true;
+                return result;
+            }
+        }
+    }
     if (key.ctrl || key.alt || key.super || key.kind == KeyKind::kUnknown) {
         return result;
     }
@@ -2267,6 +2361,7 @@ EngineResult Engine::process(const Key& key) {
     auto append_composition_char = [this](char ch) {
         if (raw_input_.size() >= kMaxInput) return false;
         if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+        remember_edit();
         raw_input_.insert(cursor_, 1, ch);
         ++cursor_;
         rebuild_input();
@@ -2301,6 +2396,7 @@ EngineResult Engine::process(const Key& key) {
             if (ch >= 'A' && ch <= 'Z') {
                 if (raw_input_.size() < kMaxInput) {
                     if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    remember_edit();
                     raw_input_.insert(cursor_, 1,
                                       static_cast<char>(ch - 'A' + 'a'));
                     ++cursor_;
@@ -2314,6 +2410,7 @@ EngineResult Engine::process(const Key& key) {
             if (ch >= 'a' && ch <= 'z') {
                 if (raw_input_.size() < kMaxInput) {
                     if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    remember_edit();
                     raw_input_.insert(cursor_, 1, ch);
                     ++cursor_;
                     rebuild_input();
@@ -2388,6 +2485,7 @@ EngineResult Engine::process(const Key& key) {
                 // Syllable separator, common for "xi'an".
                 if (raw_input_.size() < kMaxInput) {
                     if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    remember_edit();
                     raw_input_.insert(cursor_, 1, '\'');
                     ++cursor_;
                 }
@@ -2443,6 +2541,7 @@ EngineResult Engine::process(const Key& key) {
             // category (v1..v5) instead of selecting a candidate.
             if (quick_mode_active() && raw_input_.size() == 1 &&
                 key.ch >= '0' && key.ch <= '9') {
+                remember_edit();
                 raw_input_.push_back(key.ch);
                 cursor_ = raw_input_.size();
                 rebuild_input();
@@ -2501,10 +2600,12 @@ EngineResult Engine::process(const Key& key) {
             if (!raw_input_.empty()) {
                 if (cursor_ > 0) {
                     if (cursor_ > raw_input_.size()) cursor_ = raw_input_.size();
+                    remember_edit();
                     raw_input_.erase(cursor_ - 1, 1);
                     --cursor_;
                     rebuild_input();
                     refresh_candidates();
+                    if (raw_input_.empty()) clear_edit_history();
                 }
                 result.consumed = true;
                 result.display_changed = true;
@@ -2518,9 +2619,11 @@ EngineResult Engine::process(const Key& key) {
         case KeyKind::kDelete: {
             if (raw_input_.empty()) pending_closers_.clear();
             if (cursor_ < raw_input_.size()) {
+                remember_edit();
                 raw_input_.erase(cursor_, 1);
                 rebuild_input();
                 refresh_candidates();
+                if (raw_input_.empty()) clear_edit_history();
                 result.display_changed = true;
             }
             if (!raw_input_.empty()) result.consumed = true;

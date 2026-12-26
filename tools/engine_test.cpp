@@ -464,6 +464,104 @@ int main(int argc, char** argv) {
         CHECK_MSG(engine.preedit().empty(), "no composition after idle left");
     }
 
+    // ---- application shortcut passthrough and composition shortcuts ------
+    {
+        write_config(config_home, "{}");
+        qingwu::Engine engine;
+        CHECK_MSG(engine.initialize(data_dir, user_dir), "initialize shortcuts");
+
+        auto letter = [](char ch, bool ctrl, bool shift = false) {
+            qingwu::Key key;
+            key.kind = qingwu::KeyKind::kChar;
+            key.ch = ch;
+            key.ctrl = ctrl;
+            key.shift = shift;
+            return key;
+        };
+        auto special = [](qingwu::KeyKind kind, bool ctrl, bool shift = false) {
+            qingwu::Key key;
+            key.kind = kind;
+            key.ctrl = ctrl;
+            key.shift = shift;
+            return key;
+        };
+
+        // Common application shortcuts are forwarded untouched while idle.
+        for (char shortcut : {'c', 'v', 'x', 'a', 's', 'f', 'z', 'y'}) {
+            const auto res = engine.process(letter(shortcut, true));
+            CHECK_MSG(!res.consumed && res.commit.empty(),
+                      "idle Ctrl shortcut is left to the application");
+        }
+
+        type(engine, "nihao");
+        CHECK_MSG(engine.preedit() == "nihao", "shortcut fixture preedit");
+        CHECK_MSG(engine.page_count() > 1, "shortcut fixture has multiple pages");
+
+        // Copy / paste / cut / select-all / save / find must keep reaching
+        // the application while a composition is open.
+        for (char shortcut : {'c', 'v', 'x', 'a', 's', 'f'}) {
+            const auto res = engine.process(letter(shortcut, true));
+            CHECK_MSG(!res.consumed && res.commit.empty(),
+                      "application Ctrl shortcut stays unconsumed while composing");
+            CHECK_MSG(engine.preedit() == "nihao" && engine.cursor() == 5,
+                      "application shortcut keeps the composition");
+        }
+
+        // Qingwu paging shortcuts: Ctrl+. / Ctrl+, do not insert punctuation.
+        auto res = engine.process(letter('.', true));
+        CHECK_MSG(res.consumed && engine.page() == 1,
+                  "Ctrl+. pages forward during composition");
+        CHECK_MSG(engine.preedit() == "nihao", "Ctrl+. keeps the spelling");
+        res = engine.process(letter(',', true));
+        CHECK_MSG(res.consumed && engine.page() == 0,
+                  "Ctrl+, pages back during composition");
+
+        // Ctrl+Z undoes the last raw edits one at a time; Ctrl+Y and
+        // Ctrl+Shift+Z redo them. New input clears the redo stack.
+        res = engine.process(letter('z', true));
+        CHECK_MSG(res.consumed && engine.preedit() == "niha" &&
+                      engine.cursor() == 4,
+                  "Ctrl+Z undoes the last spelling edit");
+        CHECK_MSG(!engine.visible_candidates().empty(),
+                  "undo rebuilds candidates");
+        res = engine.process(letter('z', true));
+        CHECK_MSG(res.consumed && engine.preedit() == "nih",
+                  "Ctrl+Z repeats through history");
+        res = engine.process(letter('y', true));
+        CHECK_MSG(res.consumed && engine.preedit() == "niha",
+                  "Ctrl+Y redoes an undone edit");
+        res = engine.process(letter('z', true));
+        CHECK_MSG(res.consumed && engine.preedit() == "nih",
+                  "Ctrl+Z before redo shortcut");
+        res = engine.process(letter('Z', true, true));
+        CHECK_MSG(res.consumed && engine.preedit() == "niha",
+                  "Ctrl+Shift+Z redoes an undone edit");
+        type(engine, "a");
+        CHECK_MSG(engine.preedit() == "nihaa" && engine.cursor() == 5,
+                  "typing after undo edits at the caret");
+        res = engine.process(letter('y', true));
+        CHECK_MSG(!res.consumed && engine.preedit() == "nihaa",
+                  "new input clears the redo history");
+
+        // Ctrl+Backspace clears the whole composition; the history is
+        // discarded so the next Ctrl+Z belongs to the application again.
+        res = engine.process(special(qingwu::KeyKind::kBackspace, true));
+        CHECK_MSG(res.consumed && engine.preedit().empty() &&
+                      engine.visible_candidates().empty(),
+                  "Ctrl+Backspace clears the pending pinyin");
+        res = engine.process(letter('z', true));
+        CHECK_MSG(!res.consumed, "Ctrl+Z is forwarded after composition cleared");
+
+        // Undoing back to an empty composition is consumed once, then the
+        // shortcut returns to the application.
+        type(engine, "n");
+        res = engine.process(letter('z', true));
+        CHECK_MSG(res.consumed && engine.preedit().empty(),
+                  "Ctrl+Z can undo the first letter");
+        res = engine.process(letter('z', true));
+        CHECK_MSG(!res.consumed, "Ctrl+Z idle after undoing to empty");
+    }
+
     // ---- Caps Lock commits literal Latin letters --------------------------
     {
         write_config(config_home, "{}");
