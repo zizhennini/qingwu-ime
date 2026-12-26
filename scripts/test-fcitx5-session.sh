@@ -20,7 +20,7 @@ STAGE="${1:-$ROOT/build/deb/stage}"
 WORK="$(mktemp -d /tmp/qingwu-session-test-XXXXXX)"
 TRIPLET="$(gcc -dumpmachine)"
 
-for tool in Xvfb import dbus-run-session fcitx5 fcitx5-remote python3; do
+for tool in Xvfb import dbus-run-session dbus-send fcitx5 fcitx5-remote python3; do
     command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 1; }
 done
 if [ ! -e "$STAGE/usr/lib/$TRIPLET/fcitx5/libqingwu.so" ]; then
@@ -112,8 +112,23 @@ start_daemon() {
     fcitx5 --disable=all --enable=dbus,dbusfrontend,keyboard,classicui,xcb,qingwu \
         >> "$WORK/daemon.log" 2>&1 &
     DAEMON_PID=$!
-    sleep 2.5
-    if ! fcitx5-remote --check; then
+    # Fcitx 5.0.x (Ubuntu 22.04) has no `fcitx5-remote --check`; wait for the
+    # daemon to own its D-Bus name directly so we do not trigger auto-activation.
+    local ready=0
+    for _ in {1..50}; do
+        if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
+            break
+        fi
+        if dbus-send --session --print-reply --reply-timeout=1000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner string:org.fcitx.Fcitx5 \
+            2>/dev/null | grep -q 'boolean true'; then
+            ready=1
+            break
+        fi
+        sleep 0.1
+    done
+    if [ "$ready" -ne 1 ]; then
         echo "FAIL: fcitx5 daemon did not start" >&2
         cat "$WORK/daemon.log"
         exit 1
