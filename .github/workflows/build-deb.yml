@@ -6,6 +6,12 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '已有 Release 标签（如 v0.2.1）：按该标签源码构建并补传 arm64 安装包、刷新发布说明；留空则仅构建'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -17,7 +23,9 @@ concurrency:
 jobs:
   build:
     # Run each supported distro target as a container on a supported runner.
-    runs-on: ubuntu-24.04
+    # amd64 targets use the standard x64 runner; arm64 targets use GitHub's
+    # native arm64 runner (public repositories) so no emulation is involved.
+    runs-on: ${{ matrix.runner }}
     container:
       image: ubuntu:${{ matrix.ubuntu }}
     strategy:
@@ -26,12 +34,32 @@ jobs:
         include:
           - ubuntu: '20.04'
             frontend: fcitx4
+            runner: ubuntu-24.04
+            arch_suffix: ''
           - ubuntu: '22.04'
             frontend: fcitx5
+            runner: ubuntu-24.04
+            arch_suffix: ''
           - ubuntu: '24.04'
             frontend: fcitx5
+            runner: ubuntu-24.04
+            arch_suffix: ''
           - ubuntu: '26.04'
             frontend: fcitx5
+            runner: ubuntu-24.04
+            arch_suffix: ''
+          - ubuntu: '22.04'
+            frontend: fcitx5
+            runner: ubuntu-24.04-arm
+            arch_suffix: '-arm64'
+          - ubuntu: '24.04'
+            frontend: fcitx5
+            runner: ubuntu-24.04-arm
+            arch_suffix: '-arm64'
+          - ubuntu: '26.04'
+            frontend: fcitx5
+            runner: ubuntu-24.04-arm
+            arch_suffix: '-arm64'
     timeout-minutes: 30
     # Force unattended mode: no debconf/locale/timezone questions can stall
     # an unattended build.
@@ -53,6 +81,8 @@ jobs:
 
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
 
       - name: Install build dependencies
         env:
@@ -86,30 +116,39 @@ jobs:
       - name: Upload DEB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: deb-ubuntu-${{ matrix.ubuntu }}
+          name: deb-ubuntu-${{ matrix.ubuntu }}${{ matrix.arch_suffix }}
           path: dist/*.deb
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.release_tag != ''
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       GIT_TERMINAL_PROMPT: '0'
       GH_PROMPT_DISABLED: '1'
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+      INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
         with:
           # Release notes fall back to the commit range between tags.
           fetch-depth: 0
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
+
+      - name: Check out current CHANGELOG for backfills
+        if: inputs.release_tag != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: release-meta
+          sparse-checkout: CHANGELOG.md
 
       - name: Resolve version
         id: version
-        env:
-          REF_NAME: ${{ github.ref_name }}
-        run: echo "version=${REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Download DEB artifacts
         uses: actions/download-artifact@v4
@@ -120,7 +159,6 @@ jobs:
       - name: Prepare release notes and assets
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p release-assets
           for f in artifacts/*/*.deb; do
@@ -131,16 +169,23 @@ jobs:
           # Prefer the curated, human-readable summary from CHANGELOG.md.
           # GitHub's --generate-notes only lists merged PRs, which is empty
           # for direct pushes; a commit list is used only as a last resort.
+          # Backfills for an existing tag use the default branch's CHANGELOG
+          # so updated architecture notes are reflected on the Release page.
+          if [ -n "${INPUT_RELEASE_TAG}" ]; then
+            changelog="release-meta/CHANGELOG.md"
+          else
+            changelog="CHANGELOG.md"
+          fi
           summary="$(awk -v ver="$VERSION" '
             /^## / { if (inside) exit; if (index($0, "[" ver "]")) { inside=1; next } }
             inside { print }
-          ' CHANGELOG.md)"
-          prev_tag="$(git describe --tags --abbrev=0 "${REF_NAME}^" 2>/dev/null || true)"
+          ' "$changelog")"
+          prev_tag="$(git describe --tags --abbrev=0 "${RELEASE_TAG}^" 2>/dev/null || true)"
           if [ -n "$prev_tag" ]; then
-            range="${prev_tag}..${REF_NAME}"
-            compare="**完整变更**: https://github.com/${GITHUB_REPOSITORY}/compare/${prev_tag}...${REF_NAME}"
+            range="${prev_tag}..${RELEASE_TAG}"
+            compare="**完整变更**: https://github.com/${GITHUB_REPOSITORY}/compare/${prev_tag}...${RELEASE_TAG}"
           else
-            range="$REF_NAME"
+            range="$RELEASE_TAG"
             compare=""
           fi
           {
@@ -170,14 +215,25 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          REF_NAME: ${{ github.ref_name }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          if [ -n "${INPUT_RELEASE_TAG}" ] && gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            # Backfill for an existing release: attach the newly built arm64
+            # packages without touching the already published amd64 assets,
+            # then refresh the notes (asset list and architecture summary).
+            mapfile -t arm64_assets < <(find release-assets -maxdepth 1 -type f -name '*_arm64.deb' -print | sort)
+            if [ "${#arm64_assets[@]}" -gt 0 ]; then
+              gh release upload "$RELEASE_TAG" "${arm64_assets[@]}" --clobber
+            fi
+            gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+            exit 0
+          fi
+
           extra=()
-          case "$REF_NAME" in
+          case "$RELEASE_TAG" in
             *-beta*|*-rc*) extra+=(--prerelease) ;;
           esac
-          gh release create "$REF_NAME" release-assets/*.deb \
+          gh release create "$RELEASE_TAG" release-assets/*.deb \
             --title "青梧输入法 Linux v${VERSION}" \
             --notes-file release-notes.md \
             --verify-tag "${extra[@]}"

@@ -10,7 +10,7 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.2.1**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.1) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.2.1**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.1) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04–26.04 amd64; Ubuntu 22.04+ also arm64) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
 - ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / mixed pinyin / 10 fuzzy groups / 5 double-pinyin schemes / frequency-scored DP sentence composition / partial selection / custom phrases / `v` quick symbols and dates / local toolbox
@@ -127,12 +127,13 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
 
 ### Installation
 
-Download the `.deb` for your distribution from [Releases](https://github.com/zizhennini/qingwu-ime/releases) (Ubuntu 20.04 gets the Fcitx 4 build; 22.04 and later get the Fcitx 5 build):
+Download the `.deb` for your distribution and architecture from [Releases](https://github.com/zizhennini/qingwu-ime/releases): Ubuntu 20.04 is amd64 only (Fcitx 4); Ubuntu 22.04 / 24.04 / 26.04 ship both amd64 and arm64 (Fcitx 5):
 
 ```bash
-# The file name includes the distribution; replace it with the one you downloaded
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb   # resolves dependencies
-fcitx5 -r                                                        # use fcitx -r on Fcitx 4
+# The file name includes the distribution and architecture; replace it with the one you downloaded
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb        # amd64; resolves dependencies
+sudo apt install ./deb-ubuntu-22.04-arm64_qingwu-ime_0.2.1_arm64.deb  # arm64 (e.g. RK3588 boards)
+fcitx5 -r                                                             # use fcitx -r on Fcitx 4
 ```
 
 > 💡 If your system's default framework is not Fcitx, run `im-config -n fcitx` and log in again. The tray autostart entry also needs a **fresh login**; for the current session, run `qingwu-tray &` manually.
@@ -436,16 +437,16 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # real fcitx5 daemon +
 
 ## 📦 Releases and CI
 
-`.github/workflows/build-deb.yml` builds four distributions with a container matrix on an Ubuntu 24.04 runner:
+`.github/workflows/build-deb.yml` builds the following packages with a container matrix on Ubuntu 24.04 (amd64) and Ubuntu 24.04 arm64 runners:
 
-| Distribution | Frontend | Notes |
-| --- | --- | --- |
-| Ubuntu 20.04 | Fcitx 4 | builds only `fcitx-qingwu.so` |
-| Ubuntu 22.04 | Fcitx 5 | builds only `libqingwu.so` |
-| Ubuntu 24.04 | Fcitx 5 | builds only `libqingwu.so` |
-| Ubuntu 26.04 | Fcitx 5 | builds only `libqingwu.so` |
+| Distribution | Architecture | Frontend | Notes |
+| --- | --- | --- | --- |
+| Ubuntu 20.04 | amd64 | Fcitx 4 | builds only `fcitx-qingwu.so` |
+| Ubuntu 22.04 | amd64 / arm64 | Fcitx 5 | builds only `libqingwu.so` |
+| Ubuntu 24.04 | amd64 / arm64 | Fcitx 5 | builds only `libqingwu.so` |
+| Ubuntu 26.04 | amd64 / arm64 | Fcitx 5 | builds only `libqingwu.so` |
 
-Pushes to `main`, pull requests and manual runs execute configure → build → ctest → dpkg-deb, uploading the four `.deb` files as Actions artifacts. Pushing a `v*` tag also creates a GitHub Release with all four distribution packages attached.
+Pushes to `main`, pull requests and manual runs execute configure → build → ctest → dpkg-deb and upload seven `.deb` files (four amd64 + three arm64) as Actions artifacts. Pushing a `v*` tag also creates a GitHub Release with all seven packages attached. Manual runs accept a `release_tag` input (for example `v0.2.1`) to rebuild from that tag, upload the arm64 packages to the existing Release, and refresh its notes.
 
 To publish a new version, create and push a tag (the version is the tag without its leading `v`; non-tag builds use `project(qingwu-ime VERSION ...)` in `CMakeLists.txt`):
 
@@ -457,7 +458,7 @@ git push origin v0.2.1
 
 The Release “What's changed” text comes from the `CHANGELOG.md` section matching the tag version, written for users. If that section is missing, the workflow falls back to listing commits between the two tags.
 
-**Processor architecture**: CI and the official `.deb` files currently cover **amd64 (x86_64) only**. The source uses `CMAKE_LIBRARY_ARCHITECTURE` for Fcitx library paths and takes the package architecture from the host's `dpkg --print-architecture`; nothing hardcodes x86_64, so native builds on arm64 hosts work with the same flow. Native builds, all 42 tests, real Fcitx 5 session checks and `.deb` packaging have been verified on Orange Pi 5 and Forlinx ELF 2 (Ubuntu 22.04 arm64), but arm64 is not covered by CI yet, so no official arm64 package is published.
+**Processor architecture**: CI and the official `.deb` files cover both **amd64 (x86_64)** and **arm64 (aarch64)**: Ubuntu 20.04 is amd64 only (Fcitx 4), while Ubuntu 22.04 / 24.04 / 26.04 ship both architectures (Fcitx 5). arm64 packages are built natively by GitHub Actions on `ubuntu-24.04-arm` runners inside arm64 containers and run the same 42 CTest checks; they have also been verified on Orange Pi 5 and Forlinx ELF 2 (RK3588, Ubuntu 22.04 arm64) with native builds, real Fcitx 5 + GTK3 session checks and `.deb` installation. The source uses `CMAKE_LIBRARY_ARCHITECTURE` for Fcitx library paths and takes the package architecture from the host's `dpkg --print-architecture`; no architecture is hardcoded.
 
 Downloads: <https://github.com/zizhennini/qingwu-ime/releases>
 

@@ -10,7 +10,7 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.2.1**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.1) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04 / 22.04 / 24.04 / 26.04） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.2.1**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.1) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04–26.04 amd64；22.04 及以上另有 arm64） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
 - ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 混拼 / 10 组模糊音 / 5 种双拼 / 按词频动态规划组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期 / 本地工具箱
@@ -127,12 +127,13 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
 
 ### 安装
 
-从 [Releases](https://github.com/zizhennini/qingwu-ime/releases) 下载对应发行版的 `.deb`（Ubuntu 20.04 为 Fcitx 4 版，22.04 及以上为 Fcitx 5 版）：
+从 [Releases](https://github.com/zizhennini/qingwu-ime/releases) 下载对应发行版与架构的 `.deb`：Ubuntu 20.04 仅提供 amd64（Fcitx 4 版）；Ubuntu 22.04 / 24.04 / 26.04 同时提供 amd64 与 arm64（Fcitx 5 版）：
 
 ```bash
-# 文件名带发行版前缀，按实际下载的包替换
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb   # 自动补齐依赖
-fcitx5 -r                                                        # Fcitx 4 机器改用 fcitx -r
+# 文件名带发行版与架构前缀，按实际下载的包替换
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb        # amd64，自动补齐依赖
+sudo apt install ./deb-ubuntu-22.04-arm64_qingwu-ime_0.2.1_arm64.deb  # arm64（如 RK3588 开发板）
+fcitx5 -r                                                             # Fcitx 4 机器改用 fcitx -r
 ```
 
 > 💡 若系统默认框架不是 Fcitx，先执行 `im-config -n fcitx` 并重新登录。托盘自启动项也要**重新登录**后生效；当前会话可先手动运行 `qingwu-tray &`。
@@ -437,16 +438,16 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # 真实 fcitx5 守护进程 +
 
 ## 📦 发布与 CI
 
-`.github/workflows/build-deb.yml` 在 Ubuntu 24.04 runner 上用容器矩阵构建四个发行版：
+`.github/workflows/build-deb.yml` 在 Ubuntu 24.04（amd64）与 Ubuntu 24.04 arm64 runner 上用容器矩阵构建以下安装包：
 
-| 发行版 | 前端 | 说明 |
-| --- | --- | --- |
-| Ubuntu 20.04 | Fcitx 4 | 只构建 `fcitx-qingwu.so` |
-| Ubuntu 22.04 | Fcitx 5 | 只构建 `libqingwu.so` |
-| Ubuntu 24.04 | Fcitx 5 | 只构建 `libqingwu.so` |
-| Ubuntu 26.04 | Fcitx 5 | 只构建 `libqingwu.so` |
+| 发行版 | 架构 | 前端 | 说明 |
+| --- | --- | --- | --- |
+| Ubuntu 20.04 | amd64 | Fcitx 4 | 只构建 `fcitx-qingwu.so` |
+| Ubuntu 22.04 | amd64 / arm64 | Fcitx 5 | 只构建 `libqingwu.so` |
+| Ubuntu 24.04 | amd64 / arm64 | Fcitx 5 | 只构建 `libqingwu.so` |
+| Ubuntu 26.04 | amd64 / arm64 | Fcitx 5 | 只构建 `libqingwu.so` |
 
-推送到 `main`、Pull Request 或手动触发时执行 configure → build → ctest → dpkg-deb，四个 `.deb` 分别作为 Actions artifact 上传；推送 `v*` 标签时自动创建 GitHub Release，把四个发行版的安装包都作为附件发布。
+推送到 `main`、Pull Request 或手动触发时执行 configure → build → ctest → dpkg-deb，共七个 `.deb`（4 个 amd64 + 3 个 arm64）分别作为 Actions artifact 上传；推送 `v*` 标签时自动创建 GitHub Release，把七个安装包都作为附件发布。手动触发工作流时可在 `release_tag` 填入已有标签（例如 `v0.2.1`），按该标签源码重新构建，把 arm64 安装包补传到已有 Release 并刷新发布说明。
 
 发布新版本只需打标签（版本号取标签去掉前导 `v`；非标签构建取 `CMakeLists.txt` 中的 `project(qingwu-ime VERSION ...)`）：
 
@@ -458,7 +459,7 @@ git push origin v0.2.1
 
 Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对应的章节，是面向用户的版本摘要；若该章节缺失，工作流会退化为列出两个标签之间的提交记录。
 
-**处理器架构**：当前 CI 与官方 `.deb` 仅提供 **amd64（x86_64）**。源码的 Fcitx 库路径使用 `CMAKE_LIBRARY_ARCHITECTURE`、打包架构取自宿主 `dpkg --print-architecture`，没有写死 x86_64，因此可以在 arm64 主机按上述流程原生构建；已在 Orange Pi 5 与飞凌 ELF 2（Ubuntu 22.04 arm64）上完成原生构建、42 项测试、真实 Fcitx 5 会话验证与 `.deb` 打包，但 arm64 构建尚未纳入 CI，本项目暂不发布 arm64 官方安装包。
+**处理器架构**：CI 与官方 `.deb` 同时覆盖 **amd64（x86_64）与 arm64（aarch64）**：Ubuntu 20.04 仅 amd64（Fcitx 4），Ubuntu 22.04 / 24.04 / 26.04 同时提供两种架构（Fcitx 5）。arm64 包由 GitHub Actions 的 `ubuntu-24.04-arm` 原生 runner 在 arm64 容器中构建，并跑完同一套 42 项 CTest；此外已在 Orange Pi 5 与飞凌 ELF 2（RK3588，Ubuntu 22.04 arm64）上完成原生构建、真实 Fcitx 5 + GTK3 会话验证与 `.deb` 安装验证。源码的 Fcitx 库路径使用 `CMAKE_LIBRARY_ARCHITECTURE`、打包架构取自宿主 `dpkg --print-architecture`，不写死架构。
 
 下载页面：<https://github.com/zizhennini/qingwu-ime/releases>
 

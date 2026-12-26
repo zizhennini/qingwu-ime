@@ -8,7 +8,7 @@
 
 ### 变更
 
-- **arm64 源码构建验证**：在 Orange Pi 5 与飞凌 ELF 2（RK3588，Ubuntu 22.04 arm64，Fcitx 5.0.14）上完成原生 Release 构建、隔离环境 42/42 CTest、真实 Fcitx 5 + GTK3 会话测试（两套主题下输入 `nihao` 均正确上屏「你好」）与 arm64 `.deb` 打包验证，并在 ELF 2 上完成安装验证；CI 与 GitHub Release 仍仅发布 amd64 官方安装包，arm64 包可在板端按 README 流程原生构建。
+- **arm64 官方安装包与构建验证**：GitHub Actions 新增 `ubuntu-24.04-arm` 原生 runner，与 amd64 一样为 Ubuntu 22.04 / 24.04 / 26.04 构建 Fcitx 5 `.deb` 并随 Release 发布（Ubuntu 20.04 仍仅提供 amd64）；本版本 Release 同时提供 4 个 amd64 与 3 个 arm64 安装包，手动触发工作流可传入已有 `release_tag` 补传 arm64 并刷新发布说明。已在 Orange Pi 5 与飞凌 ELF 2（RK3588，Ubuntu 22.04 arm64，Fcitx 5.0.14）上完成原生 Release 构建、隔离环境 42/42 CTest、真实 Fcitx 5 + GTK3 会话测试（两套主题下输入 `nihao` 均正确上屏「你好」）与 `.deb` 打包验证，并在 ELF 2 上完成系统安装、启动 Fcitx 5 与青梧输入法实机打字验证。
 
 - **会话测试脚本兼容 Fcitx 5.0.x**：`scripts/test-fcitx5-session.sh` 原先调用 Fcitx 5.0.14 不支持的 `fcitx5-remote --check`，在 Ubuntu 22.04 上会误报守护进程未启动；现改为检测守护进程存活并通过 `dbus-send` 查询 `org.fcitx.Fcitx5` 名称所有权（不触发 D-Bus 自动激活）。在 Orange Pi 5 与飞凌 ELF 2 上完成真实 Fcitx 5 + GTK3 会话验证：两套主题下键入 `nihao` 均正确上屏「你好」，候选窗正常渲染。
 
