@@ -4,11 +4,13 @@
 版本对应的章节，作为 GitHub Release 的“更新内容”。打标签前请先在本文件补上该
 版本的摘要；缺失时工作流会退化为按提交列表生成。
 
-## [未发布]
+## [0.2.1] - 2026-12-26
 
 ### 变更
 
-- **会话测试脚本兼容 Fcitx 5.0.x**：`scripts/test-fcitx5-session.sh` 原先调用 Fcitx 5.0.14 不支持的 `fcitx5-remote --check`，在 Ubuntu 22.04 上会误报守护进程未启动；现改为检测守护进程存活并通过 `dbus-send` 查询 `org.fcitx.Fcitx5` 名称所有权（不触发 D-Bus 自动激活）。在 Orange Pi 5（Ubuntu 22.04 arm64）上完成真实 Fcitx 5 + GTK3 会话验证：两套主题下键入 `nihao` 均正确上屏「你好」，候选窗正常渲染。
+- **arm64 源码构建验证**：在 Orange Pi 5 与飞凌 ELF 2（RK3588，Ubuntu 22.04 arm64，Fcitx 5.0.14）上完成原生 Release 构建、隔离环境 42/42 CTest、真实 Fcitx 5 + GTK3 会话测试（两套主题下输入 `nihao` 均正确上屏「你好」）与 arm64 `.deb` 打包验证，并在 ELF 2 上完成安装验证；CI 与 GitHub Release 仍仅发布 amd64 官方安装包，arm64 包可在板端按 README 流程原生构建。
+
+- **会话测试脚本兼容 Fcitx 5.0.x**：`scripts/test-fcitx5-session.sh` 原先调用 Fcitx 5.0.14 不支持的 `fcitx5-remote --check`，在 Ubuntu 22.04 上会误报守护进程未启动；现改为检测守护进程存活并通过 `dbus-send` 查询 `org.fcitx.Fcitx5` 名称所有权（不触发 D-Bus 自动激活）。在 Orange Pi 5 与飞凌 ELF 2 上完成真实 Fcitx 5 + GTK3 会话验证：两套主题下键入 `nihao` 均正确上屏「你好」，候选窗正常渲染。
 
 - **快捷键：应用快捷键放行与青梧组字快捷键**：空闲与组字时，常用应用快捷键 `Ctrl+C` / `Ctrl+V` / `Ctrl+X` / `Ctrl+A` / `Ctrl+S` / `Ctrl+F` 等原样交给应用，不被输入法消费；组字时新增青梧自有快捷键：`Ctrl+Z` 逐步撤销拼音编辑，`Ctrl+Y` / `Ctrl+Shift+Z` 重做，`Ctrl+,` / `Ctrl+.` 上一页 / 下一页（不插入标点），`Ctrl+Backspace` 清空未上屏拼音并关闭候选窗。拼音清空、上屏或取消后历史栈丢弃，`Ctrl+Z` 立即交还应用。快捷键为内置固定键位，未新增配置字段，不改变现有按键习惯，也不涉及全局键盘监听；`engine_regressions` 新增快捷键回归，`fcitx5_end_to_end` 在真实 Fcitx 5 插件内验证应用快捷键放行与组字快捷键（翻页、撤销 / 重做、清空），隔离环境 `ctest` 42/42 通过；README / README.en 与演示页同步更新。
 

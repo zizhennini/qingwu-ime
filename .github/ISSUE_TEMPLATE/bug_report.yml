@@ -22,7 +22,7 @@ body:
     attributes:
       label: 青梧版本
       description: 来自 Release 标签、`qingwu-tray --check` 或 `qingwu-config --show`
-      placeholder: "例如 0.2.0"
+      placeholder: "例如 0.2.1"
     validations:
       required: true
   - type: input

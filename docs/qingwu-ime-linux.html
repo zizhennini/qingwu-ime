@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>青梧输入法 Linux 版 v0.2.0 — 功能动效演示</title>
+<title>青梧输入法 Linux 版 v0.2.1 — 功能动效演示</title>
 <link rel="icon" type="image/png" href="images/qingwu-icon.png" />
 <style>
   :root {
@@ -786,7 +786,7 @@
       <div class="hud-brand">
         <img class="hud-logo" src="images/qingwu-icon.png" alt="青梧图标" />
         <div class="hud-title">青梧输入法 · Linux 版</div>
-        <div class="hud-tag">v0.2.0 · GPL-3.0</div>
+        <div class="hud-tag">v0.2.1 · GPL-3.0</div>
       </div>
       <div class="hud-step" id="stepDots">
         <div class="step-dot"><div class="step-dot-fill" id="sd0"></div></div>
@@ -818,7 +818,7 @@
     <section class="scene" id="scene2">
       <div class="hero-emblem" id="s2Logo"><img src="images/qingwu-icon.png" alt="青梧凤羽图标" /></div>
       <div class="hero-title" id="s2Title">
-        青梧输入法 · Linux 版 <span class="hero-ver">v0.2.0</span>
+        青梧输入法 · Linux 版 <span class="hero-ver">v0.2.1</span>
       </div>
       <div class="hero-sub" id="s2Sub">原生 C++ 核心引擎 · 开源免费 · 装完即用</div>
       <div class="stat-row">
@@ -1103,7 +1103,7 @@
             <div class="win-dot" style="background:#f59e0b"></div>
             <div class="win-dot" style="background:#22c55e"></div>
           </div>
-          <div class="win-title">bash — 安装青梧输入法 v0.2.0</div>
+          <div class="win-title">bash — 安装青梧输入法 v0.2.1</div>
           <div style="width:54px"></div>
         </div>
         <div class="term-body">
@@ -1212,7 +1212,7 @@
 
   const subtitles = [
     { s: 0.0, e: 4.5, html: '在 Ubuntu 上写代码写文档，<span class="hl">终于不用再折腾输入法了</span>' },
-    { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.2.0</span>：191万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
+    { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.2.1</span>：191万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
     { s: 9.5, e: 15.5, html: '原生 C++ 引擎 + mmap 索引：<span class="hl">全拼、简拼、混拼及简拼 / 混拼整句组句、双拼、模糊音、按词频动态规划组句、整句记忆与离线 bigram 跨量词桥接 / 单字同音救援重排、v 快捷符号 / 日期与本地工具箱</span>一应俱全，附 <span class="hl">417 条可复现评测基线</span>' },
     { s: 15.5, e: 21.0, html: '内置 <span class="hl">12 套高颜值主题</span>（7 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
     { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span> 与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
@@ -1385,7 +1385,7 @@
     // ===== Scene 6: One-Line Install =====
     if (t >= 25.4 && t <= 29.7) {
       const lt = t - 25.5; // 0 .. 4.0s
-      const c1 = 'sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.0_amd64.deb';
+      const c1 = 'sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb';
       const c2 = 'fcitx5 -r';
       const cm = '# Ubuntu 20.04 使用 fcitx -r';
       el('cmdLine1').textContent = c1.slice(0, Math.floor(prog(lt, 0.15, 1.5) * c1.length));

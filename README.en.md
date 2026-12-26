@@ -10,7 +10,7 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.2.0**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.0) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.2.1**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.1) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04 / 22.04 / 24.04 / 26.04) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **Dual native frameworks**: one engine with a thin adapter for Fcitx 4 and Fcitx 5; key handling, candidates, configuration and the user dictionary are identical
 - ⌨️ **Large dictionary + real sentence composition**: 1.91 million pinyin entries, full pinyin / initials / mixed pinyin / 10 fuzzy groups / 5 double-pinyin schemes / frequency-scored DP sentence composition / partial selection / custom phrases / `v` quick symbols and dates / local toolbox
@@ -131,7 +131,7 @@ Download the `.deb` for your distribution from [Releases](https://github.com/ziz
 
 ```bash
 # The file name includes the distribution; replace it with the one you downloaded
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.0_amd64.deb   # resolves dependencies
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb   # resolves dependencies
 fcitx5 -r                                                        # use fcitx -r on Fcitx 4
 ```
 
@@ -372,7 +372,7 @@ bash scripts/install-local.sh --build-only  # build only, do not install
 bash scripts/install-local.sh --no-restart  # install without restarting the IME
 ```
 
-The local package version looks like `0.2.0+local.20261224.1200.e9e4ff7`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
+The local package version looks like `0.2.1+local.20261224.1200.e9e4ff7`, sorts above the latest release, and is still upgradable by a later official package; uncommitted changes add a `.dirty` suffix. Installation uses passwordless `sudo` when available and otherwise opens a desktop authorization prompt, then restarts fcitx and `qingwu-tray` and prints a short status summary.
 
 Packaging uses `cmake --install` into a staging directory followed by `dpkg-deb -b -Zgzip -z1`: CPack's default xz compression takes too long on the ~126 MiB binary dictionaries, while fast gzip takes seconds. The artifact is `dist/qingwu-ime_<version>_<arch>.deb`.
 
@@ -451,13 +451,13 @@ To publish a new version, create and push a tag (the version is the tag without 
 
 ```bash
 # First add the matching ## [x.y.z] section to CHANGELOG.md
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 The Release “What's changed” text comes from the `CHANGELOG.md` section matching the tag version, written for users. If that section is missing, the workflow falls back to listing commits between the two tags.
 
-**Processor architecture**: CI and the official `.deb` files currently cover **amd64 (x86_64) only**. The source uses `CMAKE_LIBRARY_ARCHITECTURE` for Fcitx library paths and takes the package architecture from the host's `dpkg --print-architecture`; nothing hardcodes x86_64, so a native build on an arm64 host should work with the same flow. However, arm64 is not covered by CI yet, so no official arm64 package is published.
+**Processor architecture**: CI and the official `.deb` files currently cover **amd64 (x86_64) only**. The source uses `CMAKE_LIBRARY_ARCHITECTURE` for Fcitx library paths and takes the package architecture from the host's `dpkg --print-architecture`; nothing hardcodes x86_64, so native builds on arm64 hosts work with the same flow. Native builds, all 42 tests, real Fcitx 5 session checks and `.deb` packaging have been verified on Orange Pi 5 and Forlinx ELF 2 (Ubuntu 22.04 arm64), but arm64 is not covered by CI yet, so no official arm64 package is published.
 
 Downloads: <https://github.com/zizhennini/qingwu-ime/releases>
 
