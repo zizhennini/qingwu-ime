@@ -60,7 +60,10 @@
 ### 🖥️ Tray and configuration
 
 - `qingwu-tray` starts at login and shows the phoenix-feather icon **only while Qingwu is active** (jade when active, muted gray-green when unfocused)
-- The menu covers page size, layout, double pinyin, fuzzy pinyin, Chinese punctuation, full shape, initials, mixed pinyin, sentence composition, custom phrases, sentence memory, context reranking, default English, paired punctuation, traditional Chinese and themes, plus “清理用户词库…” (clear learned words) and “诊断信息…” (diagnostics) maintenance entries
+- A fully flat menu (no nested submenus): Chinese/English toggle, input method, candidates per page, layout, double pinyin, fuzzy pinyin, input options (Chinese punctuation / full shape / initials / mixed pinyin / sentence composition / custom phrases / sentence memory / context reranking / default English / paired punctuation / traditional Chinese), theme, pet, plus custom-phrase editing, clear learned words, export / import config and dictionary, and diagnostics. Multi-choice entries open **instant-apply** radio / checkbox dialogs with only a “Close” button
+- On Fcitx 5 the tray automatically disables `notificationitem` and hides classic-ui's XEmbed fallback tray window, so only one Qingwu feather icon appears and it never duplicates Fcitx's own tray icon
+- The theme dialog lists “Default” plus 12 Qingwu skins (13 entries) and “Follow system light/dark”, with separate light and dark skin selectors; picking a skin manually turns following off
+- Dialogs are clamped to the work area of the monitor under the pointer (or the primary monitor), with scrollable bodies on small screens and action buttons always visible
 - It detects the running framework (Fcitx 4 / Fcitx 5) and hot reloads settings immediately; no `fcitx -r` needed
 
 ### 🐱 Desktop pet
@@ -110,9 +113,9 @@ All 12 skins ship in both Fcitx 4 and Fcitx 5 formats. Five follow Qingjian's pa
 | `qingwu-qingjian-orange` | Qingwu Qingjian Orange: warm orange background, dark brown text | Qingjian palette, Qingwu artwork |
 | `qingwu-qingjian-blue` | Qingwu Qingjian Blue: clear blue background, dark blue text | Qingjian palette, Qingwu artwork |
 
-- **Fcitx 5**: switch directly from the tray's Theme menu (it sends `ReloadAddonConfig("classicui")` for an immediate repaint), or set `Theme=qingwu` in `~/.config/fcitx5/conf/classicui.conf` and restart fcitx5
-- **Fcitx 4**: choose it under “Appearance → Skin” in `fcitx-config-gtk3`, or set `[Appearance] SkinName=qingwu` in `~/.config/fcitx/config` and run `fcitx -r`
-- **Follow the desktop light/dark preference**: enable “Follow system light/dark” in the tray's Theme menu, then choose the skins used for “When light” and “When dark” (defaults: `qingwu-zhuying` / `qingwu`). Every 5 seconds the tray reads `org.freedesktop.appearance/color-scheme` from the XDG portal (GNOME and KDE support it; without a portal it falls back to gsettings / GTK settings) and repaints when the desktop switches. If the preference cannot be determined, the current skin is kept. Picking a skin manually turns following off. Following only works while `qingwu-tray` is running; the config keys are `theme_follow_system`, `theme_light` and `theme_dark`.
+- **Fcitx 5**: open the tray's “皮肤：…” (Themes) dialog to switch directly — “Default” plus the 12 Qingwu skins (13 entries; any other installed Fcitx themes are listed too); selecting writes `Theme=` and sends `ReloadAddonConfig("classicui")` for an immediate repaint. Alternatively set `Theme=qingwu` in `~/.config/fcitx5/conf/classicui.conf` and restart fcitx5
+- **Fcitx 4**: choose it under “Appearance → Skin” in `fcitx-config-gtk3`, or set `[Appearance] SkinName=qingwu` in `~/.config/fcitx/config` and run `fcitx -r`; the tray's “皮肤与主题” dialog works too
+- **Follow the desktop light/dark preference**: enable “Follow system light/dark” in the tray's theme dialog, then choose the skins used for “When light” and “When dark” (defaults: `qingwu-zhuying` / `qingwu`). Every 5 seconds the tray resolves the preference in this order: XDG portal `org.freedesktop.appearance/color-scheme` → GNOME `color-scheme` → the active GTK / XFCE theme name and `prefer-dark` → GNOME `gtk-theme` (GNOME's `default` is not treated as light). If the preference cannot be determined, the current skin is kept. Picking a skin manually turns following off. Following only works while `qingwu-tray` is running; the config keys are `theme_follow_system`, `theme_light` and `theme_dark`.
 
 Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/`: the skin's `input.png` becomes a 9-patch background, with 9-patch margins and `ContentMargin` derived from `ShadowPad` / `PanelRadius` in `[SkinInfo]`; the first-candidate capsule reuses the new `highlight.png`, `HighlightColor` uses the theme accent, `HighlightCandidateColor` is chosen automatically for contrast on the capsule, and `HighlightBackgroundColor` is fully transparent so pinyin syllables do not get a colored box; page arrows set no `ClickMargin` so the full hit area stays clickable. Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. The five Qingjian-palette skins keep Qingjian's palette and fcitx_skin.conf template, but every image is redrawn by the script. To rebuild only the seven Qingwu originals:
 
@@ -304,46 +307,55 @@ qingwu-config --import ~/qingwu-backup.json --replace
 qingwu-config --export - | ssh other 'qingwu-config --import -'
 ```
 
-The tray's “Backup & restore ▸ Export config and dictionary… / Import config and dictionary…” items provide native file choosers and ask for confirmation before importing.
+The tray's “Export config and dictionary… / Import config and dictionary…” items provide native file choosers and ask for confirmation before importing.
 
 ---
 
 ## 🧰 Tray settings
 
-`qingwu-tray` is an AppIndicator tray applet (started at login via `/etc/xdg/autostart/qingwu-tray.desktop`). It detects the running framework by DBus service name (`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`). **When the input method switches to Qingwu**, the system tray shows the phoenix-feather icon (jade when active, muted gray-green when unfocused); the menu covers every setting. The tray UI is currently in Chinese; the labels below are translations:
+`qingwu-tray` is an AppIndicator tray applet (started at login via `/etc/xdg/autostart/qingwu-tray.desktop`). It detects the running framework by DBus service name (`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`). **When the input method switches to Qingwu**, a single phoenix-feather icon appears in the system tray (jade when active, muted gray-green when unfocused). The menu is fully flat because GNOME's top-bar AppIndicator extension does not support nested submenus; current values are shown in the labels. The tray UI is currently in Chinese; the labels below are translations:
 
 ```text
-Chinese / English toggle
-Input method     ▸  Qingwu / Qingjian / Sogou
-Candidates/page  ▸  1..10 radio
-Layout           ▸  vertical / horizontal radio
-Double pinyin    ▸  full pinyin / Xiaohe / Ziranma / Microsoft / Sogou / ABC
-Fuzzy pinyin     ▸  10 checkboxes
-Chinese punctuation ✓  Full shape ✓  Initials ✓  Sentence ✓  Phrases ✓  Default English ✓
-Edit custom phrases…
-Clear learned words…
-Backup & restore ▸  Export… / Import…
-Themes           ▸  installed skins / themes (Fcitx built-ins + 12 Qingwu skins)
-                    ├ Follow system light/dark ☐
-                    ├ Use when light ▸
-                    └ Use when dark ▸
-Diagnostics…
-Restart Fcitx4 / Fcitx5 / Quit tray
+中 / 英切换                     Chinese / English toggle
+输入法：青梧输入法…             Input method… (radio dialog; enabled IMs only)
+候选词个数：9…                  Candidates per page… (1..10 radio)
+候选窗布局：竖排…               Layout… (vertical / horizontal radio)
+双拼：全拼…                     Double pinyin… (full / Xiaohe / Ziranma / Microsoft / Sogou / ABC)
+模糊音：未开启…                 Fuzzy pinyin… (10 checkboxes)
+输入选项…                       Input options… (Chinese punctuation / Full shape / Initials /
+                               Mixed pinyin / Sentence / Custom phrases / Sentence memory /
+                               Context reranking / Default English / Paired punctuation / Traditional)
+编辑自定义短语…                 Edit custom phrases…
+清理用户词库…                   Clear learned words…
+导出配置与词库…                 Export config and dictionary…
+导入配置与词库…                 Import config and dictionary…
+桌宠                            Desktop pet (show / hide)
+皮肤：青梧墨玉…                 Themes… (Default + 12 Qingwu skins = 13 entries, with
+                               “Follow system light/dark” and light/dark mapping selectors)
+诊断信息…                       Diagnostics…
+重新启动 Fcitx5 / Fcitx4        Restart Fcitx5 / Fcitx4
+退出托盘                        Quit tray
 ```
 
-Clicking an item writes `~/.config/qingwu/config.json` and requests a hot reload, so it applies **immediately**; themes write `SkinType=` on Fcitx 4 and `Theme=` on Fcitx 5 and repaint at once. With “Follow system light/dark” enabled, the tray picks a skin from the light/dark mappings above; picking a skin manually turns following off.
+The radio / checkbox dialogs (input method, page size, layout, double pinyin, fuzzy pinyin, input options, themes) apply **immediately**: clicking writes the config and requests a hot reload; there is no OK button, only “Close”. Message / error / confirmation dialogs and the diagnostics window use a scrollable body with fixed buttons. Dialogs are limited to and centred in the work area of the monitor under the pointer (falling back to the primary monitor); on small screens such as 1024×600 the body scrolls with a visible scrollbar and the buttons stay on screen.
+
+Clicking an item writes `~/.config/qingwu/config.json` and requests a hot reload, so it applies **immediately**; themes write `SkinType=` on Fcitx 4 and `Theme=` on Fcitx 5 and also send `ReloadAddonConfig("classicui")` to repaint at once. With “Follow system light/dark” enabled, the tray picks a skin from the light/dark mappings; picking a skin manually turns following off.
+
+**Fcitx 5 single-icon takeover**: on first start the tray disables `notificationitem` via `Controller1.SetAddonsState` (written to `[Behavior/DisabledAddons]`) and restarts Fcitx5 once. classic-ui then enables its XEmbed fallback tray window `Fcitx5 Tray Window`; `qingwu-tray` unmaps that window in short bursts on startup, after Fcitx5 restarts and after `--setup`, then polls `XUnmapWindow` every 2 seconds as a fallback. Only the Qingwu feather icon remains, with no duplicate Fcitx keyboard icon. Takeover state lives in `~/.config/qingwu/tray-takeover.json` so logins do not restart Fcitx5 repeatedly; `--check` reports `notificationitem_enabled`, `marker` and any legacy override file.
+
+**Light/dark following**: every 5 seconds the tray resolves the desktop preference in this order: XDG portal `org.freedesktop.appearance/color-scheme` → GNOME `org.gnome.desktop.interface color-scheme` (`prefer-dark` / `prefer-light`) → the active `Gtk.Settings` theme name and `gtk-application-prefer-dark-theme` (also XFCE xfconf `/Net/ThemeName`) → GNOME `gtk-theme` as a fallback. GNOME's `default` means “unspecified” and is not treated as light; theme names containing `dark` / `black` / `night` / `midnight` count as dark. If the preference cannot be determined the current skin is kept. Following only works while `qingwu-tray` is running; the config keys are `theme_follow_system`, `theme_light` and `theme_dark`.
 
 [![Tray menu and command-line hot reload](docs/images/tray.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 ```bash
-qingwu-tray --check        # headless check: framework / current IM / state / config / skins / dependencies
-qingwu-tray --setup        # disable the framework's built-in tray (plus Sogou dbusmenu on Fcitx 4)
-qingwu-tray --undo-setup   # restore
+qingwu-tray --check        # headless check: framework / current IM / state / config / skins / takeover state / dependencies
+qingwu-tray --setup        # manually disable Fcitx 4's tray + Sogou dbusmenu, or Fcitx 5's notificationitem
+qingwu-tray --undo-setup   # restore the Fcitx 4 / Fcitx 5 built-in tray
 ```
 
-The tray's “诊断信息…” entry shares the same headless report as `qingwu-tray --check` (framework, current IM and state, Fcitx 5 tray takeover status, config JSON, skins and light/dark follow mapping, icon paths and dependency availability), shows it in a dialog and copies it in one click for issue reports.
+The tray's “诊断信息…” entry shares the same headless report as `qingwu-tray --check` (framework, current IM and state, Fcitx 5 tray takeover status, config JSON, skins and light/dark follow mapping, icon paths and dependency availability), shows it in a dialog with one-click “Copy and close” for issue reports.
 
-`--setup` follows the same approach as Qingjian's `qingjian-tray --setup`: Fcitx 4's notificationitem draws the wrong icon while inactive, and Sogou's dbusmenu addon steals menu clicks, so qingwu-tray registers its own tray; on Fcitx 5 it disables the `notificationitem` addon with a user-level override file (`--check` reports whether it is active).
+`--setup` / `--undo-setup` use the same takeover mechanism as auto-start: on Fcitx 4 they disable the built-in `notificationitem` and Sogou dbusmenu addon with user-level override files; on Fcitx 5 they call D-Bus `Controller1.SetAddonsState` to write `DisabledAddons` and restart Fcitx5 (and restore it on `--undo-setup`), cleaning up the legacy ineffective `~/.local/share/fcitx5/addon/notificationitem.conf` override.
 
 > 🧪 **Implementation note**: if `~/.local/share/dbus-1/services/` lacks `org.kde.StatusNotifierWatcher.service`, the tray creates it at startup. In long-running sessions dbus-daemon answers activation of that name with `ServiceUnknown`, which makes libappindicator silently give up and the icon never appears (a libappindicator dbus-glib bug; worked around on Ubuntu 20.04 on 2026-11-13). The file is harmless in healthy environments.
 

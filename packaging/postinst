@@ -69,7 +69,7 @@ Fcitx5 下轻按 Shift（全局 AltTriggerKeys）或 Ctrl+Space 可切换中英�
 配置文件： ~/.config/qingwu/config.json （qingwu-config 会自动通知运行中的
 框架热加载，立即生效）
 
-皮肤（12 套：5 套移植自青简输入法 + 7 套青梧专属）：
+皮肤（默认皮肤 + 12 套青梧皮肤：5 套移植自青简输入法 + 7 套青梧专属）：
   fcitx5: /usr/share/fcitx5/themes/qingwu*
     写 ~/.config/fcitx5/conf/classicui.conf 的 Theme= 或 qingwu-tray 菜单选择
   fcitx4: /usr/share/fcitx/skin/qingwu*/
@@ -80,10 +80,13 @@ Fcitx5 下轻按 Shift（全局 AltTriggerKeys）或 Ctrl+Space 可切换中英�
 
 托盘设置（推荐）：登录后自动运行 qingwu-tray，切到青梧输入法时托盘出现
 「凤羽」图标（激活青翠、失焦青灰），菜单可直接改候选数、横竖排、双拼、模糊音、标点成对、皮肤等，全部立即生效；
-自动适配 fcitx4 / fcitx5：
-    qingwu-tray --check         # 无界面检查当前框架 / 状态 / 配置 / 皮肤
-    qingwu-tray --setup         # 可选：禁用框架自带托盘与搜狗 dbusmenu 插件
-    qingwu-tray --undo-setup    # 恢复
+菜单为全平铺结构，皮肤对话框含「默认」+ 12 套青梧皮肤以及深浅色跟随。
+Fcitx5 下托盘首次启动会自动禁用 notificationitem 并隐藏 XEmbed 回退窗，
+系统托盘只保留一个青梧图标。自动适配 fcitx4 / fcitx5：
+    qingwu-tray --check         # 无界面检查当前框架 / 状态 / 配置 / 皮肤 / 接管状态
+    qingwu-tray --setup         # 可选：手动禁用框架自带托盘（Fcitx 5 首次启动已自动接管）
+    qingwu-tray --undo-setup    # 恢复框架自带托盘
+小屏或双屏环境下对话框会落在鼠标所在显示器并自动限高，正文可滚动、按钮始终可见。
 
 桌面桌宠：登录后自动出现（托盘「桌宠」可随时开关）：
     qingwu-pet --check          # 无界面检查 socket / 素材 / 配置

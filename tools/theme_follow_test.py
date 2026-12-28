@@ -7,6 +7,8 @@ missing (CI containers), the test is skipped instead of failing.
 import importlib.machinery
 import importlib.util
 import json
+import logging
+import os
 import sys
 import tempfile
 import types
@@ -64,6 +66,127 @@ def check_skin_write(tray, backend_class, filename):
         backend.set_skin("missing")
         check(backend.current_skin() == "qingwu",
               "%s ignores an unknown theme" % backend.NAME)
+
+
+def check_theme_resolution(tray):
+    """Explicit GNOME/XFCE preferences resolve dark correctly on real GTK."""
+    check(tray.theme_name_is_dark("Adwaita-dark") is True,
+          "Adwaita-dark is detected as dark")
+    check(tray.theme_name_is_dark("Arc-Dark") is True,
+          "Arc-Dark is detected as dark")
+    check(tray.theme_name_is_dark("Materia") is False,
+          "Materia is detected as light")
+    check(tray.theme_name_is_dark("") is None,
+          "empty theme name is unknown")
+    check(tray.theme_name_is_dark(None) is None,
+          "missing theme name is unknown")
+
+    names = ('_portal_prefers_dark', '_gsettings_string',
+             '_gtk_settings_theme', '_xfconf_string')
+    originals = {name: getattr(tray, name) for name in names}
+    original_desktop = os.environ.get('XDG_CURRENT_DESKTOP')
+
+    def resolve(portal=None, scheme=None, gtk=(None, None), xfconf=None,
+                gnome_theme=None, desktop=None):
+        tray._portal_prefers_dark = lambda: portal
+
+        def fake_gsettings(schema_id, key):
+            if key == 'color-scheme':
+                return scheme
+            if key == 'gtk-theme':
+                return gnome_theme
+            return None
+
+        tray._gsettings_string = fake_gsettings
+        tray._gtk_settings_theme = lambda: gtk
+        tray._xfconf_string = lambda *args: xfconf
+        if desktop is None:
+            os.environ.pop('XDG_CURRENT_DESKTOP', None)
+        else:
+            os.environ['XDG_CURRENT_DESKTOP'] = desktop
+        return tray.system_prefers_dark()
+
+    try:
+        check(resolve(portal=True, scheme='prefer-light',
+                      gtk=('Materia', False)) is True,
+              "portal dark overrides light gsettings")
+        check(resolve(portal=False, scheme='prefer-dark',
+                      gtk=('Adwaita-dark', False)) is False,
+              "portal light overrides dark gsettings")
+        check(resolve(scheme='prefer-dark', gtk=('Materia', False)) is True,
+              "GNOME color-scheme prefer-dark is dark")
+        check(resolve(scheme='prefer-light', xfconf='Adwaita-dark',
+                      gtk=('Adwaita-dark', False)) is False,
+              "GNOME color-scheme prefer-light is light")
+        check(resolve(scheme='default', gtk=('Adwaita', False),
+                      xfconf='Adwaita-dark', desktop='XFCE') is True,
+              "XFCE dark xfconf theme is not mistaken for light on default")
+        check(resolve(scheme='default', gtk=('Adwaita-dark', False),
+                      xfconf='Adwaita-dark', desktop='XFCE') is True,
+              "XFCE dark Gtk theme is detected")
+        check(resolve(scheme='default', gtk=('Materia', False),
+                      xfconf='Materia', desktop='XFCE') is False,
+              "XFCE light theme is detected")
+        check(resolve(scheme='default', gtk=('Adwaita', True),
+                      xfconf='Adwaita', desktop='XFCE') is True,
+              "gtk-application-prefer-dark-theme is dark")
+        check(resolve(scheme='default', gtk=(None, None),
+                      gnome_theme='Adwaita-dark', desktop='GNOME') is True,
+              "GNOME gsettings gtk-theme fallback detects dark")
+        check(resolve(scheme='default', gtk=(None, None),
+                      gnome_theme='Adwaita', desktop='GNOME') is False,
+              "GNOME gsettings gtk-theme fallback detects light")
+        check(resolve(scheme='default', gtk=(None, None),
+                      desktop='GNOME') is None,
+              "no available theme source returns unknown")
+        check(resolve(scheme='default', gtk=('Adwaita-dark', False),
+                      xfconf='Materia', desktop='GNOME') is True,
+              "non-XFCE desktop trusts its GTK theme over xfconf")
+    finally:
+        for name, value in originals.items():
+            setattr(tray, name, value)
+        if original_desktop is None:
+            os.environ.pop('XDG_CURRENT_DESKTOP', None)
+        else:
+            os.environ['XDG_CURRENT_DESKTOP'] = original_desktop
+
+
+def check_dialog_geometry(tray):
+    """Dialogs fit inside the active monitor workarea on every screen size."""
+    def area(x, y, width, height):
+        return types.SimpleNamespace(x=x, y=y, width=width, height=height)
+
+    x, y, w, h = tray.fit_dialog_rect(area(0, 31, 1920, 1049), 720, 420)
+    check((x, y, w, h) == (600, 345, 720, 420),
+          "dialog centers inside a 1080p workarea below the panel")
+
+    x, y, w, h = tray.fit_dialog_rect(area(0, 31, 800, 569), 440, 680)
+    check((w, h) == (440, 521),
+          "tall dialog height is clamped to an 800x600 workarea")
+    check(x >= 0 and y >= 31 and x + w <= 800 and y + h <= 600,
+          "clamped dialog stays fully inside the 800x600 workarea")
+    check(y == 55, "clamped dialog is centered vertically in the workarea")
+
+    x, y, w, h = tray.fit_dialog_rect(area(0, 0, 320, 200), 360, 1000)
+    check((x, y, w, h) == (16, 16, 288, 168),
+          "tiny screen shrinks margins and clamps both dimensions")
+
+    x, y, w, h = tray.fit_dialog_rect(area(-1280, 0, 1280, 1024), 440, 680)
+    check((x, y, w, h) == (-860, 172, 440, 680),
+          "dialog centers on a monitor left of the primary origin")
+    check(x >= -1280 and x + w <= 0,
+          "negative-origin monitor dialog stays on its own monitor")
+
+    for workarea in (area(0, 31, 800, 569), area(0, 0, 320, 200),
+                     area(-1280, 0, 1280, 1024)):
+        for desired in ((360, -1), (320, 400), (440, 680), (2000, 3000)):
+            x, y, w, h = tray.fit_dialog_rect(workarea, *desired)
+            check(x >= workarea.x and y >= workarea.y and
+                  x + w <= workarea.x + workarea.width and
+                  y + h <= workarea.y + workarea.height,
+                  "dialog %s stays inside workarea %s" %
+                  (desired, (workarea.x, workarea.y,
+                             workarea.width, workarea.height)))
 
 
 def check_apply_follow(tray):
@@ -135,6 +258,9 @@ def check_diagnostics(tray):
         override = root / "override" / "notificationitem.conf"
         override.parent.mkdir(parents=True)
         override.write_text("[Addon]\nEnabled=False\n", encoding="utf-8")
+        marker = root / "tray-takeover.json"
+        marker.write_text(json.dumps({"decision": "disabled"}),
+                          encoding="utf-8")
 
         class FakeBackend:
             NAME = "fcitx5"
@@ -149,23 +275,30 @@ def check_diagnostics(tray):
             def bus(self):
                 return object()
 
+            def addon_enabled(self, name):
+                return False if name == "notificationitem" else None
+
             def current_skin(self):
                 return "qingwu-zhuying"
 
             def available_skins(self):
                 return ["qingwu", "qingwu-zhuying"]
 
+        original_marker = tray.TAKEOVER_MARKER
+        tray.TAKEOVER_MARKER = marker
         tray.system_prefers_dark = lambda: True
         try:
             report = tray.check_report(FakeBackend())
         finally:
             tray.CONFIG = original_config
+            tray.TAKEOVER_MARKER = original_marker
             tray.system_prefers_dark = original_preference
         lines = report.splitlines()
         check(lines[0] ==
               "framework=fcitx5 im=qingwu state=2 qingwu_active=True dbus=True",
               "check report starts with framework state")
-        check("fcitx5_tray_takeover: override_exists=True disabled=True" in report,
+        check("fcitx5_tray_takeover: notificationitem_enabled=False "
+              "marker=disabled legacy_override=True" in report,
               "check report shows tray takeover status")
         check("config=" in report and "\"layout\": \"horizontal\"" in report,
               "check report embeds the effective config JSON")
@@ -215,6 +348,181 @@ def check_clear_user(tray):
           "missing qingwu-config does not reload the backend")
 
 
+def check_set_config_reload(tray):
+    """set_config accepts the live backend and missing config is quiet."""
+    class Collect(logging.Handler):
+        def __init__(self):
+            super().__init__()
+            self.records = []
+
+        def emit(self, record):
+            self.records.append(record)
+
+    with tempfile.TemporaryDirectory(prefix="qingwu-config-") as tmp:
+        root = Path(tmp)
+        original_config = tray.CONFIG
+        tray.CONFIG = root / "config.json"
+        calls = []
+        backend = types.SimpleNamespace(
+            reload_config=lambda: calls.append("reload"))
+        handler = Collect()
+        tray.log.addHandler(handler)
+        try:
+            missing = tray.load_config()
+            check(missing["page_size"] == tray.DEFAULTS["page_size"],
+                  "missing config falls back to defaults")
+            check(not any(record.levelno >= logging.WARNING
+                          for record in handler.records),
+                  "missing config does not log a warning")
+            tray.set_config("page_size", 5, backend=backend)
+            saved = json.loads(tray.CONFIG.read_text(encoding="utf-8"))
+            check(saved.get("page_size") == 5,
+                  "set_config writes the new value")
+            check(calls == ["reload"],
+                  "set_config reloads the supplied backend once")
+            tray.set_config("layout", "horizontal", reload=False,
+                            backend=backend)
+            check(calls == ["reload"],
+                  "set_config reload=False skips reload")
+            tray.set_config("traditional", True, backend=backend)
+            check(calls == ["reload", "reload"],
+                  "later set_config calls reload again")
+            tray.CONFIG.write_text("{broken", encoding="utf-8")
+            check(tray.load_config()["traditional"] is False,
+                  "corrupt config falls back to defaults")
+            check(any(record.levelno >= logging.WARNING
+                      for record in handler.records),
+                  "corrupt config still logs a warning")
+        finally:
+            tray.log.removeHandler(handler)
+            tray.CONFIG = original_config
+
+
+def check_takeover(tray):
+    """First-run Fcitx5 tray takeover is one-shot and survives failures."""
+    rows = [("notificationitem", "n", "d", 3, False, True, True)]
+    check(tray.addon_enabled_from_rows(rows, "notificationitem") is True,
+          "addon row reports enabled addon")
+    rows[0] = ("notificationitem", "n", "d", 3, False, False, True)
+    check(tray.addon_enabled_from_rows(rows, "notificationitem") is False,
+          "addon row reports disabled addon")
+    check(tray.addon_enabled_from_rows([], "notificationitem") is None,
+          "missing addon row is unknown")
+    check(tray.addon_enabled_from_rows([("notificationitem",)],
+                                       "notificationitem") is None,
+          "malformed addon row is unknown")
+
+    class FakeBackend:
+        NAME = "fcitx5"
+
+        def __init__(self, state, set_ok=True):
+            self.state = state
+            self.set_ok = set_ok
+            self.calls = []
+
+        def addon_enabled(self, name):
+            self.calls.append(("check", name))
+            return self.state
+
+        def set_notificationitem(self, enabled):
+            self.calls.append(("set", enabled))
+            if not self.set_ok:
+                return False
+            self.state = enabled
+            return True
+
+    with tempfile.TemporaryDirectory(prefix="qingwu-takeover-") as tmp:
+        root = Path(tmp)
+        marker = root / "tray-takeover.json"
+
+        backend = FakeBackend(True)
+        check(tray.auto_takeover_fcitx5(backend, marker) is True,
+              "enabled notificationitem is taken over")
+        check(backend.calls == [("check", "notificationitem"), ("set", False)],
+              "takeover disables notificationitem once")
+        check((tray.read_takeover_marker(marker) or {}).get("decision")
+              == "disabled", "takeover records disabled marker")
+
+        marker.unlink()
+        backend = FakeBackend(None)
+        check(tray.auto_takeover_fcitx5(backend, marker) is False,
+              "unavailable Fcitx5 DBus retries later")
+        check(backend.calls == [("check", "notificationitem")]
+              and not marker.exists(),
+              "unavailable retry leaves no marker")
+
+        backend = FakeBackend(False)
+        check(tray.auto_takeover_fcitx5(backend, marker) is True,
+              "already-disabled tray is accepted")
+        check((tray.read_takeover_marker(marker) or {}).get("decision")
+              == "already_disabled",
+              "already-disabled writes a one-shot marker")
+
+        marker.unlink()
+        backend = FakeBackend(True, set_ok=False)
+        check(tray.auto_takeover_fcitx5(backend, marker) is False,
+              "failed takeover is reported for retry")
+        check(not marker.exists(),
+              "failed takeover does not write a marker")
+
+        backend = FakeBackend(True)
+        check(tray.auto_takeover_fcitx5(backend, marker) is True,
+              "takeover succeeds after a retry")
+        calls = list(backend.calls)
+        check(tray.auto_takeover_fcitx5(backend, marker) is True,
+              "existing marker skips future takeover")
+        check(backend.calls == calls,
+              "existing marker never queries or restarts Fcitx5")
+
+        tray.write_takeover_marker("declined", marker)
+        check((tray.read_takeover_marker(marker) or {}).get("decision")
+              == "declined",
+              "undo decision is persisted")
+        marker.write_text("not json", encoding="utf-8")
+        check(tray.read_takeover_marker(marker) is None,
+              "corrupt marker is ignored")
+
+        other = root / "other-marker"
+        check(tray.auto_takeover_fcitx5(
+            types.SimpleNamespace(NAME="fcitx4"), other) is True
+            and not other.exists(),
+            "Fcitx4 does not auto-takeover")
+
+
+def check_menu_structure(tray):
+    """The tray menu must be flat: GNOME AppIndicator hides submenus."""
+    Gtk = getattr(tray, "Gtk", None)
+    if Gtk is None:
+        return
+    try:
+        ok = Gtk.init_check()
+        if isinstance(ok, tuple):
+            ok = ok[0]
+        if not ok:
+            return
+        fake = object.__new__(tray.Tray)
+        fake.backend = types.SimpleNamespace(DISPLAY="Fcitx5")
+        fake.menu = Gtk.Menu()
+        fake.build_menu()
+        children = fake.menu.get_children()
+    except Exception as error:
+        print("skipped menu structure: %s" % error, file=sys.stderr)
+        return
+    expected = [
+        "中 / 英切换", "输入法…", "候选词个数…", "候选窗布局…", "双拼…",
+        "模糊音…", "输入选项…", "编辑自定义短语…", "清理用户词库…",
+        "导出配置与词库…", "导入配置与词库…", "桌宠", "皮肤…",
+        "诊断信息…", "重新启动 Fcitx5", "退出托盘",
+    ]
+    labels = [item.get_label() for item in children
+              if not isinstance(item, Gtk.SeparatorMenuItem)]
+    check(labels == expected,
+          "tray menu exposes all settings as top-level items")
+    check(not any(isinstance(item, Gtk.MenuItem) and
+                  item.get_submenu() is not None for item in children),
+          "tray menu has no nested submenus")
+
+
 def main():
     if len(sys.argv) != 2:
         print("usage: %s QINGWU_TRAY" % sys.argv[0], file=sys.stderr)
@@ -257,9 +565,14 @@ def main():
 
     check_skin_write(tray, tray.Fcitx5Backend, "theme.conf")
     check_skin_write(tray, tray.Fcitx4Backend, "fcitx_skin.conf")
+    check_theme_resolution(tray)
+    check_dialog_geometry(tray)
     check_apply_follow(tray)
     check_diagnostics(tray)
     check_clear_user(tray)
+    check_set_config_reload(tray)
+    check_takeover(tray)
+    check_menu_structure(tray)
 
     if FAILURES:
         print("%d theme assertion(s) failed" % len(FAILURES), file=sys.stderr)

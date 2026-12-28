@@ -60,7 +60,10 @@
 ### 🖥️ 托盘与配置
 
 - 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示青羽图标（激活时青翠、失焦时青灰）
-- 菜单覆盖候选数、横竖排、双拼、模糊音、中文标点、全角、简拼、混拼、组句、自定义短语、整句记忆、上下文重排、默认英文、标点成对、繁体中文与皮肤；另有「清理用户词库…」与「诊断信息…」维护入口
+- 全平铺菜单（无嵌套子菜单）：中英切换、输入法、候选词个数、横竖排、双拼、模糊音、输入选项（中文标点 / 全角 / 简拼 / 混拼 / 组句 / 自定义短语 / 整句记忆 / 上下文重排 / 默认英文 / 标点成对 / 繁体中文）、皮肤、桌宠，以及自定义短语、清理用户词库、导出 / 导入配置与词库、诊断信息等维护入口；多选项打开**即时生效**的单选 / 复选对话框（只有「关闭」按钮）
+- Fcitx 5 下自动禁用自带 `notificationitem` 并隐藏 classic-ui 的 XEmbed 回退托盘窗，系统托盘只保留一个青梧「凤羽」图标，不会与 Fcitx 自带托盘重复
+- 皮肤对话框提供「默认」+ 12 套青梧皮肤（共 13 项）与「深浅色跟随系统」，可为浅色 / 深色分别指定皮肤；手动点选皮肤会取消跟随
+- 对话框自动限制在鼠标所在显示器的工作区内，小屏下正文滚动、底部按钮始终可见
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
 ### 🐱 桌面桌宠
@@ -110,9 +113,9 @@
 | `qingwu-qingjian-orange` | 青梧青简橙：暖橙底、深棕字 | 青简配色 · 青梧绘制 |
 | `qingwu-qingjian-blue` | 青梧青简蓝：晴蓝底、深蓝字 | 青简配色 · 青梧绘制 |
 
-- **Fcitx 5**：托盘菜单「皮肤」直接切换（会补发 `ReloadAddonConfig("classicui")` 即时换肤），或写 `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu` 后重启 fcitx5
-- **Fcitx 4**：`fcitx-config-gtk3` 的「外观 → 皮肤」里选择，或写 `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu`，改完 `fcitx -r` 生效
-- **深浅色跟随系统**：托盘「皮肤」勾选「深浅色跟随系统」后，分别指定「浅色时使用 / 深色时使用」的皮肤（默认 `qingwu-zhuying` / `qingwu`）。托盘每 5 秒通过 XDG portal 的 `org.freedesktop.appearance/color-scheme` 读取桌面偏好（GNOME/KDE 均支持；无 portal 时退回 gsettings / GTK 设置），切换系统主题时即时换肤；偏好无法判断时保持当前皮肤。手动点选其它皮肤会退出跟随。跟随只在 `qingwu-tray` 运行时生效，对应配置键为 `theme_follow_system`、`theme_light`、`theme_dark`。
+- **Fcitx 5**：托盘「皮肤：…」打开「皮肤与主题」对话框直接切换（含「默认」与 12 套青梧皮肤共 13 项，系统里安装的其它 Fcitx 主题也会列出；选用后写 `Theme=` 并补发 `ReloadAddonConfig("classicui")` 即时换肤），或写 `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu` 后重启 fcitx5
+- **Fcitx 4**：`fcitx-config-gtk3` 的「外观 → 皮肤」里选择，或写 `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu`，改完 `fcitx -r` 生效；也可在托盘的「皮肤与主题」对话框切换
+- **深浅色跟随系统**：托盘「皮肤与主题」对话框勾选「深浅色跟随系统」后，分别指定「浅色时使用 / 深色时使用」的皮肤（默认 `qingwu-zhuying` / `qingwu`）。托盘每 5 秒按 XDG portal 的 `org.freedesktop.appearance/color-scheme` → GNOME `color-scheme` → GTK / XFCE 当前主题名与 `prefer-dark` → GNOME `gtk-theme` 的顺序判断桌面偏好（GNOME 的 `default` 不当成浅色），切换系统深浅色时即时换肤；偏好无法判断时保持当前皮肤。手动点选其它皮肤会退出跟随。跟随只在 `qingwu-tray` 运行时生效，对应配置键为 `theme_follow_system`、`theme_light`、`theme_dark`。
 
 Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`：背景图复用皮肤的 `input.png` 做 9-patch，9-patch 固定角与 `ContentMargin` 由 `[SkinInfo]` 的 `ShadowPad` / `PanelRadius` 推导；首候选胶囊复用新增的 `highlight.png`，`HighlightColor` 取主题强调色，`HighlightCandidateColor` 按胶囊对比度自动选择可读字色，`HighlightBackgroundColor` 置为全透明以免拼音音节出现色块；翻页箭头不设 `ClickMargin`，保留完整点击区。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。五套青简配色皮肤沿用青简的调色板与 fcitx_skin.conf 模板，全部图片由脚本重绘；只想重建青梧专属的七套皮肤时可执行：
 
@@ -304,47 +307,54 @@ qingwu-config --import ~/qingwu-backup.json --replace
 qingwu-config --export - | ssh other 'qingwu-config --import -'
 ```
 
-托盘菜单的「备份与恢复 ▸ 导出配置与词库… / 导入配置与词库…」提供文件选择框，导入前会二次确认。
+托盘菜单的「导出配置与词库… / 导入配置与词库…」提供文件选择框，导入前会二次确认。
 
 ---
 
 ## 🧰 托盘设置
 
-`qingwu-tray` 是一个 AppIndicator 托盘小程序（登录后经 `/etc/xdg/autostart/qingwu-tray.desktop` 自启动），启动时通过 DBus 服务名自动识别正在运行的框架（`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`）。**当输入法切换到青梧时**，系统托盘出现青羽图标（激活时青翠、失焦时青灰），菜单覆盖全部设置：
+`qingwu-tray` 是一个 AppIndicator 托盘小程序（登录后经 `/etc/xdg/autostart/qingwu-tray.desktop` 自启动），启动时通过 DBus 服务名自动识别正在运行的框架（`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`）。**当输入法切换到青梧时**，系统托盘出现唯一一枚青羽图标（激活时青翠、失焦时青灰）。菜单为全平铺结构（GNOME 顶栏的 AppIndicator 扩展不支持嵌套子菜单），当前值直接显示在标签里：
 
 ```text
 中 / 英切换
-输入法     ▸  青梧 / 青简 / 搜狗 切换
-候选词个数 ▸  1..10 单选
-候选窗布局 ▸  竖排 / 横排 单选
-双拼       ▸  全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
-模糊音     ▸  10 组复选
-中文标点 ✓  全角 ✓  简拼 ✓  组句 ✓  自定义短语 ✓  默认英文 ✓
-标点成对 ✓  繁体中文 ☐
+输入法：青梧输入法…            打开输入法单选对话框（仅列出已启用输入法）
+候选词个数：9…                 1..10 单选
+候选窗布局：竖排…              竖排 / 横排 单选
+双拼：全拼…                    全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
+模糊音：未开启…                10 组复选
+输入选项…                      中文标点 / 全角 / 简拼 / 混拼 / 组句 / 自定义短语 /
+                               整句记忆 / 上下文重排 / 默认英文 / 标点成对 / 繁体中文
 编辑自定义短语…
 清理用户词库…
-备份与恢复 ▸  导出配置与词库… / 导入配置与词库…
-皮肤       ▸  已安装皮肤 / 主题单选（含 fcitx 自带与青梧 12 套）
-            ├ 深浅色跟随系统 ☐
-            ├ 浅色时使用 ▸
-            └ 深色时使用 ▸
+导出配置与词库…
+导入配置与词库…
+桌宠                           显示 / 隐藏桌宠
+皮肤：青梧墨玉…                默认 + 12 套青梧皮肤（共 13 项）单选，
+                               含「深浅色跟随系统」与浅色 / 深色映射下拉
 诊断信息…
-重新启动 Fcitx4 / Fcitx5 / 退出托盘
+重新启动 Fcitx5 / Fcitx4
+退出托盘
 ```
 
-点击菜单项即写 `~/.config/qingwu/config.json` 并触发热加载，**立即生效**；皮肤在 Fcitx 4 下写 `SkinType=`、Fcitx 5 下写 `Theme=`，即时换肤。勾选「深浅色跟随系统」时按上面的浅色 / 深色映射自动选择皮肤；手动点选皮肤会取消跟随。
+多选 / 单选对话框（输入法、候选词个数、候选窗布局、双拼、模糊音、输入选项、皮肤）都**即时生效**：点选后立即写配置并触发热加载，没有确定按钮，只有「关闭」。提示 / 错误 / 确认框与诊断信息框采用可滚动正文 + 固定按钮；对话框按鼠标所在显示器（否则主屏）的工作区限高限宽并夹取居中，小屏（例如 1024×600）上正文自动滚动，滚动条可见，底部按钮始终在屏幕内。
+
+点击菜单项即写 `~/.config/qingwu/config.json` 并触发热加载，**立即生效**；皮肤在 Fcitx 4 下写 `SkinType=`、Fcitx 5 下写 `Theme=` 并补发 `ReloadAddonConfig("classicui")` 即时换肤。勾选「深浅色跟随系统」时按浅色 / 深色映射自动选择皮肤；手动点选其它皮肤会退出跟随。
+
+**Fcitx 5 单托盘图标接管**：托盘首次启动会自动通过 `Controller1.SetAddonsState` 禁用 `notificationitem`（写入 `[Behavior/DisabledAddons]`）并重启一次 Fcitx5，之后经典界面（classic-ui）会启用 XEmbed 回退托盘窗 `Fcitx5 Tray Window`；`qingwu-tray` 在启动、Fcitx5 重启、`--setup` 后短延迟批量隐藏该窗口，并每 2 秒轮询 `XUnmapWindow` 兜底，因此系统托盘只显示一个青梧「凤羽」图标，也不会出现 Fcitx 自带的键盘图标。接管状态记录在 `~/.config/qingwu/tray-takeover.json`，不会每次登录重复重启；`--check` 会显示 `notificationitem_enabled`、`marker` 与旧版覆盖文件状态。
+
+**深浅色跟随**：托盘每 5 秒读取一次桌面偏好，顺序为 XDG portal 的 `org.freedesktop.appearance/color-scheme` → GNOME `org.gnome.desktop.interface color-scheme`（`prefer-dark` / `prefer-light`）→ `Gtk.Settings` 当前主题名与 `gtk-application-prefer-dark-theme`（XFCE 同时读取 xfconf `/Net/ThemeName`）→ GNOME `gtk-theme` 名称回退。GNOME 的 `default` 只表示未显式指定，不会被误判为浅色；主题名含 `dark` / `black` / `night` / `midnight` 等判为深色。都判断不出时保持当前皮肤，不猜测。跟随只在 `qingwu-tray` 运行时生效，对应配置键为 `theme_follow_system`、`theme_light`、`theme_dark`。
 
 [![托盘菜单与命令行热加载](docs/images/tray.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 ```bash
-qingwu-tray --check        # 无界面检查：框架 / 当前 IM / 状态 / 配置 / 皮肤 / 依赖
-qingwu-tray --setup        # 禁用框架自带托盘（Fcitx 4 另含搜狗 dbusmenu 插件）
-qingwu-tray --undo-setup   # 恢复
+qingwu-tray --check        # 无界面检查：框架 / 当前 IM / 状态 / 配置 / 皮肤 / 接管状态 / 依赖
+qingwu-tray --setup        # 手动禁用 Fcitx 4 自带托盘与搜狗 dbusmenu；Fcitx 5 下禁用 notificationitem
+qingwu-tray --undo-setup   # 恢复 Fcitx 4 / Fcitx 5 自带托盘
 ```
 
-托盘菜单的「诊断信息…」与 `qingwu-tray --check` 复用同一份无界面报告（框架、当前 IM 与状态、Fcitx 5 托盘接管状态、配置 JSON、皮肤与深浅色跟随、图标路径和依赖可用性），在对话框里展示并可一键复制，反馈问题时直接附上即可。
+托盘菜单的「诊断信息…」与 `qingwu-tray --check` 复用同一份无界面报告（框架、当前 IM 与状态、Fcitx 5 托盘接管状态、配置 JSON、皮肤与深浅色跟随、图标路径和依赖可用性），在对话框里展示并可一键复制（「复制并关闭」），反馈问题时直接附上即可。
 
-`--setup` 与青简 `qingjian-tray --setup` 的做法相同：Fcitx 4 的 notificationitem 在未激活时会画错图标，搜狗的 dbusmenu 插件会抢菜单点击事件，托盘由 qingwu-tray 自己注册；Fcitx 5 下则是禁用 `notificationitem` 插件（用户级覆盖文件，`qingwu-tray --check` 可查看生效状态）。
+`--setup` / `--undo-setup` 的接管方式：Fcitx 4 下禁用自带 `notificationitem` 与搜狗 dbusmenu 插件（用户级覆盖文件），托盘由 qingwu-tray 自己注册；Fcitx 5 下与自动接管相同，通过 D-Bus `Controller1.SetAddonsState` 写入 `DisabledAddons` 并重启 Fcitx5（`--undo-setup` 则恢复启用），同时清理旧版留下的无效 `~/.local/share/fcitx5/addon/notificationitem.conf` 覆盖文件。
 
 > 🧪 **实现备注**：启动时若发现 `~/.local/share/dbus-1/services/` 里没有 `org.kde.StatusNotifierWatcher.service` 会自动补一个——长时间运行的会话里 dbus-daemon 会对该名字的激活调用错答 `ServiceUnknown`，导致 libappindicator 静默放弃注册、图标永不出现（libappindicator 的 dbus-glib 缺陷，2026-11-13 在 Ubuntu 20.04 实测绕过）；该文件在正常环境下无副作用。
 

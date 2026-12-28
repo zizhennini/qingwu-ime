@@ -579,7 +579,7 @@
     background: #1a2234;
     border: 1px solid rgba(148, 163, 184, 0.28);
     border-radius: 22px;
-    padding: 24px;
+    padding: 18px;
     box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
   }
   .tray-topbar {
@@ -587,16 +587,16 @@
     align-items: center;
     justify-content: flex-end;
     gap: 14px;
-    padding: 10px 18px;
+    padding: 6px 14px;
     background: #0f172a;
-    border-radius: 14px;
-    margin-bottom: 18px;
-    font-size: 18px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    font-size: 16px;
     color: #94a3b8;
   }
   .tray-icon {
-    width: 32px;
-    height: 32px;
+    width: 26px;
+    height: 26px;
     object-fit: contain;
     display: block;
     filter: drop-shadow(0 2px 8px rgba(99, 226, 173, 0.38));
@@ -604,19 +604,19 @@
   .tray-menu {
     background: #1e293b;
     border: 1px solid rgba(148, 163, 184, 0.22);
-    border-radius: 16px;
-    padding: 12px;
+    border-radius: 14px;
+    padding: 8px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
   }
   .tray-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 9px 18px;
-    border-radius: 10px;
-    font-size: 20px;
+    padding: 4px 12px;
+    border-radius: 8px;
+    font-size: 16px;
     font-weight: 600;
     color: #e2e8f0;
   }
@@ -1054,29 +1054,29 @@
           </div>
           <div class="tray-menu">
             <div class="tray-item"><span>中 / 英切换</span><span class="tray-arrow">Shift</span></div>
-            <div class="tray-item"><span>输入法 · 青梧输入法 / 青简</span><span class="tray-arrow">▸</span></div>
-            <div class="tray-item"><span>候选词个数 (1..10)</span><span class="tray-arrow">▸</span></div>
-            <div class="tray-item" id="tmLayout"><span>候选窗布局 · 竖排 / 横排</span><span class="tray-arrow">▸</span></div>
-            <div class="tray-item" id="tmShuangpin"><span>双拼 · 小鹤 / 自然码 / 微软…</span><span class="tray-arrow">▸</span></div>
-            <div class="tray-item"><span>模糊音 (10 组复选)</span><span class="tray-arrow">▸</span></div>
-            <div class="tray-item"><span>中文标点 / 全角 / 简拼 / 混拼 / 组句</span><span class="tray-check">✓</span></div>
-            <div class="tray-item"><span>整句记忆 / 离线上下文重排</span><span class="tray-check">✓</span></div>
-            <div class="tray-item"><span>标点成对自动补全</span><span class="tray-check">✓</span></div>
-            <div class="tray-item"><span>繁体中文输出（OpenCC）</span><span class="tray-check" style="color:#64748b;">☐</span></div>
+            <div class="tray-item"><span>输入法：青梧输入法…</span></div>
+            <div class="tray-item"><span>候选词个数：9…</span></div>
+            <div class="tray-item" id="tmLayout"><span>候选窗布局：竖排…</span></div>
+            <div class="tray-item" id="tmShuangpin"><span>双拼：全拼…</span></div>
+            <div class="tray-item"><span>模糊音：未开启…</span></div>
+            <div class="tray-item"><span>输入选项…</span></div>
             <div class="tray-item"><span>编辑自定义短语…</span></div>
             <div class="tray-item"><span>清理用户词库…</span></div>
-            <div class="tray-item"><span>备份与恢复</span><span class="tray-arrow">▸</span></div>
+            <div class="tray-item"><span>导出配置与词库…</span></div>
+            <div class="tray-item"><span>导入配置与词库…</span></div>
             <div class="tray-item"><span>桌宠</span><span class="tray-check">✓</span></div>
-            <div class="tray-item" id="tmSkin"><span>皮肤 · 12 套主题 / 跟随系统</span><span class="tray-arrow">▸</span></div>
+            <div class="tray-item" id="tmSkin"><span>皮肤：青梧墨玉…</span><span class="tray-arrow">默认 + 12 套</span></div>
             <div class="tray-item"><span>诊断信息…</span></div>
+            <div class="tray-item"><span>重新启动 Fcitx5</span></div>
+            <div class="tray-item"><span>退出托盘</span></div>
           </div>
         </div>
 
         <div id="s5Info">
           <div class="section-eyebrow">QINGWU-TRAY &amp; QINGWU-CONFIG</div>
           <h2 class="section-h2">图形托盘 + 命令行<br />改完立即热加载</h2>
-          <p style="font-size:26px; color:#cbd5e1; line-height:1.65;">
-            登录自启动 <code style="color:#63e2ad; font-family:var(--font-mono);">qingwu-tray</code>，仅在青梧激活时显示青羽图标；点选托盘菜单或终端调参，通过 D-Bus + inotify 实时生效，<strong style="color:#ffffff;">无需重启输入法</strong>。新增清理用户词库与诊断信息入口。
+          <p style="font-size:25px; color:#cbd5e1; line-height:1.6;">
+            登录自启动 <code style="color:#63e2ad; font-family:var(--font-mono);">qingwu-tray</code>，仅在青梧激活时显示唯一一枚凤羽图标（Fcitx 5 下自动接管自带托盘并隐藏 XEmbed 回退窗）；全平铺菜单点开即用，单选 / 复选对话框改动立即生效，小屏自动滚动、按钮不裁切；皮肤含「默认 + 12 套」共 13 项并支持深浅色跟随。
           </p>
           <div class="hotreload-card">
             <div class="hotreload-title">⚡ 极客命令行即时生效</div>
@@ -1215,7 +1215,7 @@
     { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.2.1</span>：191万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
     { s: 9.5, e: 15.5, html: '原生 C++ 引擎 + mmap 索引：<span class="hl">全拼、简拼、混拼及简拼 / 混拼整句组句、双拼、模糊音、按词频动态规划组句、整句记忆与离线 bigram 跨量词桥接 / 单字同音救援重排、v 快捷符号 / 日期与本地工具箱</span>一应俱全，附 <span class="hl">417 条可复现评测基线</span>' },
     { s: 15.5, e: 21.0, html: '内置 <span class="hl">12 套高颜值主题</span>（7 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
-    { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span> 与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
+    { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span>（单图标自动接管、全平铺菜单与即时对话框、深浅色跟随）与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
     { s: 25.5, e: 29.5, html: 'GitHub 自动打包 <span class="hl">Ubuntu 20.04 ~ 26.04</span>，amd64 与 arm64 双架构 .deb，两行命令装完即用' },
     { s: 29.5, e: 34.0, html: '完全开源免费 · GitHub Releases 下载 .deb，<span class="hl">欢迎 Issue / PR / Star 支持青梧输入法</span>' },
   ];

@@ -35,8 +35,9 @@ except ImportError:
     raise
 
 gi.require_version('Gtk', '3.0')
+gi.require_version('Pango', '1.0')
 gi.require_version('AppIndicator3', '0.1')
-from gi.repository import AppIndicator3, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import AppIndicator3, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 try:
     import dbus
@@ -45,6 +46,7 @@ except ImportError:
 
 HOME = Path.home()
 CONFIG = HOME / '.config/qingwu/config.json'
+TAKEOVER_MARKER = HOME / '.config/qingwu/tray-takeover.json'
 PHRASES = HOME / '.config/qingwu/phrases.tsv'
 PHRASES_HEADER = ('# 青梧自定义短语：编码<TAB>文字，例如 zg<TAB>中国\n'
                   '# 编码为 1..16 个字母；文字支持 {date} {time} {weekday} 等模板\n'
@@ -230,6 +232,80 @@ def addon_override_content(source_text):
     if not re.search(r'(?m)^Enabled=', source_text):
         return source_text.rstrip('\n') + '\nEnabled=False\n'
     return source_text
+
+
+def read_takeover_marker(path=None):
+    """读取 Fcitx5 托盘接管标记；文件缺失或损坏时返回 None。"""
+    path = TAKEOVER_MARKER if path is None else Path(path)
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def write_takeover_marker(decision, path=None):
+    """记录接管决定，避免每次登录都重新禁用/重启 Fcitx5。"""
+    path = TAKEOVER_MARKER if path is None else Path(path)
+    data = {
+        'version': 1,
+        'decision': decision,
+        'updated': datetime.now().astimezone().isoformat(timespec='seconds'),
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + '.tmp')
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n',
+                       encoding='utf-8')
+        os.replace(tmp, path)
+    except OSError as error:
+        log.warning('takeover marker write failed path=%s error=%s',
+                    path, error)
+        return False
+    return True
+
+
+def addon_enabled_from_rows(rows, name):
+    """从 Controller1.GetAddons(V2) 行里取指定 addon 的启用状态。
+
+    Fcitx 5.0/5.1 的 a(sssibbb...) 行里 enabled 位于索引 5（与 GetAddons
+    的 a(sssibb) 同一位置）；找不到或行格式异常时返回 None。
+    """
+    for row in rows or ():
+        try:
+            if str(row[0]) == name:
+                return bool(row[5])
+        except (IndexError, TypeError):
+            continue
+    return None
+
+
+def auto_takeover_fcitx5(backend, marker_path=None):
+    """首次运行托盘时接管 Fcitx5 顶栏：禁用 notificationitem 并重启一次。
+
+    - 已有标记（无论是 qingwu-tray 自动接管、--setup 还是 --undo-setup
+      留下）时直接返回 True，不再改动用户配置。
+    - Fcitx5 D-Bus 暂不可用时返回 False，调用方稍后重试。
+    - 只有 Fcitx5 的 SetAddonsState + Restart 在 5.0.14 上可靠生效；
+      旧版本写用户级 addon 覆盖文件的做法在该版本实测无效。
+    """
+    path = TAKEOVER_MARKER if marker_path is None else Path(marker_path)
+    if path.exists():
+        return True
+    if getattr(backend, 'NAME', '') != 'fcitx5':
+        return True
+    state = backend.addon_enabled('notificationitem')
+    if state is None:
+        return False
+    if state is False:
+        write_takeover_marker('already_disabled', path)
+        log.info('tray takeover: fcitx5 notificationitem already disabled')
+        return True
+    if not backend.set_notificationitem(False):
+        return False
+    write_takeover_marker('disabled', path)
+    log.info('tray takeover: disabled fcitx5 notificationitem')
+    return True
 
 
 class Fcitx4Backend:
@@ -606,26 +682,65 @@ class Fcitx5Backend:
         self.dbus_try('ReloadAddonConfig', 'classicui')
         log.info('skin changed skin=%s', skin_id)
 
-    def setup_overrides(self):
-        self.ADDON_OVERRIDE_DIR.mkdir(parents=True, exist_ok=True)
-        for name in self.OVERRIDES:
-            source = Path('/usr/share/fcitx5/addon') / (name + '.conf')
-            if not source.is_file():
-                log.warning('addon description missing name=%s', name)
-                continue
-            content = addon_override_content(
-                source.read_text(encoding='utf-8', errors='replace'))
-            (self.ADDON_OVERRIDE_DIR / (name + '.conf')).write_text(
-                content, encoding='utf-8')
-            log.info('addon disabled name=%s', name)
+    def addon_enabled(self, name):
+        """查询 addon 是否启用；Fcitx5/D-Bus 不可用时返回 None。"""
+        interface = self.bus()
+        if interface is None:
+            return None
+        rows = None
+        for method in ('GetAddonsV2', 'GetAddons'):
+            try:
+                rows = getattr(interface, method)()
+                break
+            except dbus.DBusException as error:
+                log.warning('fcitx5 dbus call failed method=%s error=%s',
+                            method, error)
+        return addon_enabled_from_rows(rows, name)
+
+    def set_notificationitem(self, enabled):
+        """用 Controller1.SetAddonsState 禁用/恢复自带托盘并重启使其生效。
+
+        Fcitx5 5.0.14 不采用用户级 addon 覆盖文件里的 Enabled=False，实测
+        只有写入 [Behavior/DisabledAddons]（SetAddonsState 的持久化结果）
+        并在重启后才会真正卸载 notificationitem。
+        """
+        interface = self.bus()
+        if interface is None or dbus is None:
+            return False
+        try:
+            payload = dbus.Array(
+                [dbus.Struct((dbus.String('notificationitem'),
+                              dbus.Boolean(bool(enabled))), signature='sb')],
+                signature='(sb)')
+            interface.SetAddonsState(payload)
+        except (dbus.DBusException, TypeError) as error:
+            log.warning('fcitx5 set addons state failed name=notificationitem '
+                        'enabled=%s error=%s', enabled, error)
+            return False
+        # 清理旧版青梧留下的无效用户级覆盖，避免状态来源混淆。
+        (self.ADDON_OVERRIDE_DIR / 'notificationitem.conf').unlink(
+            missing_ok=True)
+        log.info('notificationitem enabled=%s (restarting Fcitx5)', enabled)
         self.restart()
-        print('已写入用户级配置并重启 Fcitx5，托盘由青梧接管。')
+        return True
+
+    def setup_overrides(self):
+        if not self.set_notificationitem(False):
+            print('无法通过 D-Bus 禁用 Fcitx5 自带托盘，请确认 Fcitx5 正在运行。',
+                  file=sys.stderr)
+            return False
+        write_takeover_marker('disabled')
+        print('已禁用 Fcitx5 自带托盘并重启，托盘由青梧接管。')
+        return True
 
     def undo_overrides(self):
-        for name in self.OVERRIDES:
-            (self.ADDON_OVERRIDE_DIR / (name + '.conf')).unlink(missing_ok=True)
-        self.restart()
-        print('已删除用户级配置并重启 Fcitx5，恢复 Fcitx5 自带托盘。')
+        if not self.set_notificationitem(True):
+            print('无法通过 D-Bus 恢复 Fcitx5 自带托盘，请确认 Fcitx5 正在运行。',
+                  file=sys.stderr)
+            return False
+        write_takeover_marker('declined')
+        print('已恢复 Fcitx5 自带托盘并重启。')
+        return True
 
     def deps_report(self):
         return {'dbus': self.bus() is not None}
@@ -650,7 +765,14 @@ def detect_backend():
 def load_config():
     data = dict(DEFAULTS)
     try:
-        data.update(json.loads(CONFIG.read_text(encoding='utf-8')))
+        loaded = json.loads(CONFIG.read_text(encoding='utf-8'))
+        if isinstance(loaded, dict):
+            data.update(loaded)
+        else:
+            log.warning('config load failed error=not a JSON object')
+    except FileNotFoundError:
+        # 首次安装或用户还没改过设置：使用默认值，不刷日志。
+        pass
     except (OSError, ValueError) as error:
         log.warning('config load failed error=%s', error)
     return data
@@ -670,13 +792,55 @@ def _gsettings_string(schema_id, key):
         return None
 
 
-def system_prefers_dark():
-    """桌面当前的深浅色偏好：XDG portal -> GNOME gsettings -> GTK。
+DARK_THEME_MARKERS = ('dark', 'black', 'night', 'nokto', 'midnight')
 
-    portal 的 org.freedesktop.appearance/color-scheme：0 无偏好、1 深色、
-    2 浅色；GNOME/KDE 都实现了它。都没有时返回 None（表示未知），调用方
-    应保持当前皮肤，而不是猜测成浅色。
-    """
+
+def theme_name_is_dark(name):
+    """按主题名判断是否为深色变体；空名返回 None（未知）。"""
+    if not isinstance(name, str):
+        return None
+    lowered = name.strip().lower()
+    if not lowered:
+        return None
+    return any(marker in lowered for marker in DARK_THEME_MARKERS)
+
+
+def _xfconf_string(channel, prop):
+    """读 XFCE xfconf 字符串（例如 xsettings /Net/ThemeName）；不可用返回 None。"""
+    executable = shutil.which('xfconf-query')
+    if not executable:
+        return None
+    try:
+        result = subprocess.run(
+            [executable, '-c', channel, '-p', prop],
+            capture_output=True, text=True, timeout=1, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        log.debug('xfconf read failed channel=%s prop=%s error=%s',
+                  channel, prop, error)
+        return None
+    if result.returncode != 0:
+        return None
+    value = result.stdout.strip()
+    return value or None
+
+
+def _gtk_settings_theme():
+    """返回 (Gtk.Settings 当前主题名, prefer-dark)；无显示服务时 (None, None)。"""
+    try:
+        settings = Gtk.Settings.get_default()
+        if settings is None:
+            return None, None
+        theme = settings.get_property('gtk-theme-name')
+        prefer = settings.get_property('gtk-application-prefer-dark-theme')
+        theme = str(theme).strip() if theme is not None else ''
+        return (theme or None), (bool(prefer) if prefer is not None else None)
+    except Exception as error:
+        log.debug('GTK theme settings unavailable error=%s', error)
+        return None, None
+
+
+def _portal_prefers_dark():
+    """XDG portal color-scheme：True 深色、False 浅色、None 未设置/不可用。"""
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         reply = bus.call_sync(
@@ -693,21 +857,45 @@ def system_prefers_dark():
             return False
     except Exception as error:
         log.debug('portal color-scheme unavailable error=%s', error)
+    return None
+
+
+def system_prefers_dark():
+    """桌面当前的深浅色偏好：portal -> GNOME color-scheme -> 实际 GTK/XFCE 主题。
+
+    顺序很重要：portal 的 color-scheme 是标准接口（1 深 / 2 浅）；GNOME
+    gsettings 的 `default` 只表示未显式指定，不能直接当作浅色，否则在
+    XFCE 等环境会忽略正在使用的深色主题。未显式指定时读取 XFCE
+    xsettings 的 `/Net/ThemeName` 与 Gtk.Settings 的当前主题名 /
+    prefer-dark（XSETTINGS 会把 XFCE 设置同步给 GTK）。都不可用时返回
+    None，调用方保持当前皮肤，不猜测。
+    """
+    preference = _portal_prefers_dark()
+    if preference is not None:
+        return preference
     scheme = _gsettings_string('org.gnome.desktop.interface', 'color-scheme')
     if scheme == 'prefer-dark':
         return True
-    if scheme in ('prefer-light', 'default'):
+    if scheme == 'prefer-light':
         return False
-    gtk_theme = _gsettings_string('org.gnome.desktop.interface', 'gtk-theme')
-    if gtk_theme:
-        return 'dark' in gtk_theme.lower()
-    try:
-        settings = Gtk.Settings.get_default()
-        if settings is not None:
-            return bool(settings.get_property(
-                'gtk-application-prefer-dark-theme'))
-    except Exception as error:
-        log.debug('GTK dark preference unavailable error=%s', error)
+    gtk_theme, prefer_dark = _gtk_settings_theme()
+    if prefer_dark is True:
+        return True
+    active_theme = gtk_theme
+    desktop = os.environ.get('XDG_CURRENT_DESKTOP', '').upper()
+    if 'XFCE' in desktop or not active_theme:
+        xfce_theme = _xfconf_string('xsettings', '/Net/ThemeName')
+        if xfce_theme:
+            active_theme = xfce_theme
+    if active_theme:
+        dark = theme_name_is_dark(active_theme)
+        if dark is not None:
+            return dark
+    # 没有可用显示服务时退回 GNOME gsettings 里配置的主题名。
+    fallback_theme = _gsettings_string('org.gnome.desktop.interface',
+                                       'gtk-theme')
+    if fallback_theme:
+        return theme_name_is_dark(fallback_theme)
     return None
 
 
@@ -723,8 +911,13 @@ def follow_theme(config, dark):
     return value or None
 
 
-def set_config(key, value, reload=True):
-    """读-改-写 config.json：保留未知键，其他字段不动。"""
+def set_config(key, value, reload=True, backend=None):
+    """读-改-写 config.json：保留未知键，其他字段不动。
+
+    默认直接向当前框架补发一次热加载；托盘里的调用会传入自己的 backend，
+    避免重新探测或拿到已经失效的连接。皮肤相关项传 reload=False，由
+    backend.set_skin() 负责，避免切换时打断正在输入的候选。
+    """
     try:
         data = json.loads(CONFIG.read_text(encoding='utf-8'))
         if not isinstance(data, dict):
@@ -740,9 +933,10 @@ def set_config(key, value, reload=True):
                    encoding='utf-8')
     os.replace(tmp, CONFIG)
     log.info('config changed key=%s value=%r', key, value)
-    # 皮肤相关项不改变引擎行为，避免切换时打断正在输入的候选。
     if reload:
-        reload_config()
+        if backend is None:
+            backend = detect_backend()
+        reload_config(backend)
 
 
 def reload_config(backend):
@@ -766,6 +960,166 @@ def already_running():
     return None
 
 
+_X11_LIB = None
+_X11_TRIED = False
+_X11_ERROR_HANDLER = None
+
+
+def _get_x11_lib():
+    """按需加载 libX11；纯 Wayland 无 DISPLAY 时返回 None。"""
+    global _X11_LIB, _X11_TRIED
+    if _X11_TRIED:
+        return _X11_LIB
+    _X11_TRIED = True
+    if not os.environ.get('DISPLAY'):
+        return None
+    try:
+        import ctypes
+        import ctypes.util
+        lib = ctypes.CDLL(ctypes.util.find_library('X11') or 'libX11.so.6')
+        lib.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        lib.XOpenDisplay.restype = ctypes.c_void_p
+        lib.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        lib.XDefaultRootWindow.restype = ctypes.c_ulong
+        lib.XQueryTree.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong,
+            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.POINTER(ctypes.c_ulong)),
+            ctypes.POINTER(ctypes.c_uint),
+        ]
+        lib.XQueryTree.restype = ctypes.c_int
+        lib.XFetchName.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        lib.XFetchName.restype = ctypes.c_int
+        lib.XGetClassHint.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p,
+        ]
+        lib.XGetClassHint.restype = ctypes.c_int
+        lib.XGetWindowAttributes.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p,
+        ]
+        lib.XGetWindowAttributes.restype = ctypes.c_int
+        lib.XFree.argtypes = [ctypes.c_void_p]
+        lib.XUnmapWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        lib.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        lib.XSetErrorHandler.argtypes = [ctypes.c_void_p]
+        lib.XSetErrorHandler.restype = ctypes.c_void_p
+        _X11_LIB = lib
+    except (OSError, AttributeError, ImportError) as error:
+        log.debug('libX11 unavailable error=%s', error)
+        _X11_LIB = None
+    return _X11_LIB
+
+
+def _x11_collect_windows(ctypes, lib, dpy, win, out, depth=0):
+    root = ctypes.c_ulong()
+    parent = ctypes.c_ulong()
+    children = ctypes.POINTER(ctypes.c_ulong)()
+    count = ctypes.c_uint()
+    if not lib.XQueryTree(dpy, win, ctypes.byref(root), ctypes.byref(parent),
+                          ctypes.byref(children), ctypes.byref(count)):
+        return
+    kids = []
+    try:
+        kids = [children[index] for index in range(count.value)]
+    finally:
+        if children:
+            lib.XFree(children)
+    out.extend(kids)
+    if depth < 8:
+        for child in kids:
+            _x11_collect_windows(ctypes, lib, dpy, child, out, depth + 1)
+
+
+def hide_fcitx_xembed_tray():
+    """隐藏 Fcitx5 classicui 在 notificationitem 被禁用后启用的 XEmbed 回退
+    托盘窗（WM_NAME=Fcitx5 Tray Window，WM_CLASS=fcitx）。XFCE 上它会被
+    systray 重新嵌入，GNOME Wayland 上它会作为顶层小窗贴在顶栏；不隐藏
+    就会与青梧托盘同时出现两个图标。返回本轮找到并 unmap 的窗口 id。
+    """
+    global _X11_ERROR_HANDLER
+    lib = _get_x11_lib()
+    if lib is None:
+        return []
+    import ctypes
+    if _X11_ERROR_HANDLER is None:
+        # 窗口树遍历可能撞上 fcitx 重启瞬间销毁的窗口；临时吞掉 X 错误，
+        # 结束后恢复原处理函数，避免影响 GTK/GDK 自己的 X 连接。
+        @ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+        def ignore_x11_error(_display, _event):
+            return 0
+        _X11_ERROR_HANDLER = ignore_x11_error
+
+    class XClassHint(ctypes.Structure):
+        _fields_ = [('res_name', ctypes.c_void_p),
+                    ('res_class', ctypes.c_void_p)]
+
+    class XWindowAttributes(ctypes.Structure):
+        _fields_ = [
+            ('x', ctypes.c_int), ('y', ctypes.c_int),
+            ('width', ctypes.c_int), ('height', ctypes.c_int),
+            ('border_width', ctypes.c_int), ('depth', ctypes.c_int),
+            ('visual', ctypes.c_void_p), ('root', ctypes.c_ulong),
+            ('class_', ctypes.c_int), ('bit_gravity', ctypes.c_int),
+            ('win_gravity', ctypes.c_int), ('backing_store', ctypes.c_int),
+            ('backing_planes', ctypes.c_ulong),
+            ('backing_pixel', ctypes.c_ulong),
+            ('save_under', ctypes.c_int), ('colormap', ctypes.c_ulong),
+            ('map_installed', ctypes.c_int), ('map_state', ctypes.c_int),
+            ('all_event_masks', ctypes.c_long),
+            ('your_event_mask', ctypes.c_long),
+            ('do_not_propagate_mask', ctypes.c_long),
+            ('override_redirect', ctypes.c_int), ('screen', ctypes.c_void_p),
+        ]
+
+    dpy = lib.XOpenDisplay(None)
+    if not dpy:
+        return []
+    old_handler = lib.XSetErrorHandler(
+        ctypes.cast(_X11_ERROR_HANDLER, ctypes.c_void_p))
+    hidden = []
+    try:
+        windows = []
+        _x11_collect_windows(ctypes, lib, dpy,
+                             lib.XDefaultRootWindow(dpy), windows)
+        for win in windows:
+            name_ptr = ctypes.c_void_p()
+            if not lib.XFetchName(dpy, win, ctypes.byref(name_ptr)):
+                continue
+            if not name_ptr.value:
+                continue
+            name = ctypes.string_at(name_ptr.value).decode('utf-8', 'replace')
+            lib.XFree(name_ptr)
+            if name != 'Fcitx5 Tray Window':
+                continue
+            attrs = XWindowAttributes()
+            if not lib.XGetWindowAttributes(dpy, win, ctypes.byref(attrs)):
+                continue
+            if attrs.map_state != 2:  # IsViewable；已隐藏则不再重复操作
+                continue
+            hint = XClassHint()
+            res_name = ''
+            if lib.XGetClassHint(dpy, win, ctypes.byref(hint)):
+                if hint.res_name:
+                    res_name = ctypes.string_at(hint.res_name).decode(
+                        'utf-8', 'replace')
+                    lib.XFree(hint.res_name)
+                if hint.res_class:
+                    lib.XFree(hint.res_class)
+            if res_name.lower() != 'fcitx':
+                continue
+            lib.XUnmapWindow(dpy, win)
+            hidden.append(win)
+        lib.XSync(dpy, 0)
+    finally:
+        lib.XSetErrorHandler(old_handler)
+        lib.XCloseDisplay(dpy)
+    return hidden
+
+
 def ensure_watcher_service_file():
     """绕过 libappindicator 的注册死路：会话长时间运行后 dbus-daemon 对
     org.kde.StatusNotifierWatcher 的激活调用会答 ServiceUnknown（明明有
@@ -777,7 +1131,11 @@ def ensure_watcher_service_file():
     service = service_dir / 'org.kde.StatusNotifierWatcher.service'
     content = '[D-BUS Service]\nName=org.kde.StatusNotifierWatcher\nExec=/bin/true\n'
     try:
-        if service.read_text(encoding='utf-8') != content:
+        try:
+            current = service.read_text(encoding='utf-8')
+        except OSError:
+            current = None
+        if current != content:
             service_dir.mkdir(parents=True, exist_ok=True)
             service.write_text(content, encoding='utf-8')
             log.info('wrote %s', service)
@@ -795,17 +1153,18 @@ def check_report(backend):
               im == IM_NAME and state == 2,
               backend.bus() is not None)]
     if backend.NAME == 'fcitx5':
-        # 接管状态：--setup 生效时用户级覆盖文件带 Enabled=False，
-        # fcitx5 自带的 notificationitem 托盘就不会再注册
+        # 接管状态：运行中的 notificationitem 是否启用、是否已有接管标记，
+        # 以及旧版遗留的用户级覆盖文件是否存在。
+        state = None
+        if hasattr(backend, 'addon_enabled'):
+            state = backend.addon_enabled('notificationitem')
         override = backend.ADDON_OVERRIDE_DIR / 'notificationitem.conf'
-        try:
-            disabled = 'Enabled=False' in override.read_text(
-                encoding='utf-8', errors='replace')
-        except OSError:
-            disabled = False
-        lines.append('fcitx5_tray_takeover: override_exists=%s disabled=%s '
-                     '(qingwu-tray --setup 可禁用 fcitx5 自带托盘)' %
-                     (override.is_file(), disabled))
+        marker = read_takeover_marker()
+        lines.append(
+            'fcitx5_tray_takeover: notificationitem_enabled=%s marker=%s '
+            'legacy_override=%s (qingwu-tray --setup / --undo-setup)' %
+            (state, (marker or {}).get('decision', 'none'),
+             override.is_file()))
     lines.append('config=%s' % json.dumps(config, ensure_ascii=False,
                                          sort_keys=True))
     lines.append('skin=%s skins=%s' % (backend.current_skin(),
@@ -840,13 +1199,43 @@ def clear_user_dictionary(owner):
     return True, result.stdout.strip()
 
 
+DIALOG_MARGIN = 24
+DIALOG_CHROME_HEIGHT = 96
+
+
+def dialog_limits(workarea, margin=DIALOG_MARGIN):
+    """返回 (x, y, width, height, max_width, max_height) 供对话框适配。
+
+    可用区域是显示器工作区（已扣除面板 / Dock），不是整块屏幕；小屏时
+    边距按比例缩小，避免 320×200 之类极小桌面把可用空间减成负数。
+    """
+    area_x = int(getattr(workarea, 'x', 0) or 0)
+    area_y = int(getattr(workarea, 'y', 0) or 0)
+    area_width = max(1, int(getattr(workarea, 'width', 0) or 0))
+    area_height = max(1, int(getattr(workarea, 'height', 0) or 0))
+    margin = max(0, min(int(margin), min(area_width, area_height) // 12))
+    return (area_x, area_y, area_width, area_height,
+            max(1, area_width - 2 * margin),
+            max(1, area_height - 2 * margin))
+
+
+def fit_dialog_rect(workarea, width, height, margin=DIALOG_MARGIN):
+    """把对话框尺寸夹到工作区内并在工作区居中，返回 (x, y, w, h)。"""
+    area_x, area_y, area_width, area_height, max_width, max_height = \
+        dialog_limits(workarea, margin)
+    fitted_width = max(1, min(int(width), max_width))
+    fitted_height = max(1, min(int(height), max_height))
+    x = area_x + max(0, (area_width - fitted_width) // 2)
+    y = area_y + max(0, (area_height - fitted_height) // 2)
+    return x, y, fitted_width, fitted_height
+
+
 class Tray:
     def __init__(self, backend):
         self.backend = backend
         self.syncing = False
         self.shown_state = None  # (im, state) -> 图标
         self.last_im = None
-        self.im_items = {}
         self.indicator = AppIndicator3.Indicator.new(
             'qingwu-tray', icon_path(ICON_CN),
             AppIndicator3.IndicatorCategory.APPLICATION_STATUS)
@@ -854,11 +1243,18 @@ class Tray:
         self.menu = Gtk.Menu()
         self.build_menu()
         self.indicator.set_menu(self.menu)
+        self.auto_takeover_done = False
         self.apply_follow_theme()
         self.refresh()
+        # 首次启动托盘时自动接管 Fcitx5 顶栏（先让窗口循环跑起来）。
+        GLib.idle_add(self.maybe_auto_takeover)
         GLib.timeout_add_seconds(1, self.refresh)
         # 每 5 秒查一次系统深浅色；portal 无响应时最多阻塞 300ms。
         GLib.timeout_add_seconds(5, self.poll_follow_theme)
+        # 禁用 notificationitem 后 classicui 会启用 XEmbed 回退托盘，
+        # 必须持续隐藏它，否则会出现第二个输入法图标。
+        self.schedule_xembed_hide()
+        GLib.timeout_add(2000, self.poll_xembed_hide)
         # 锁屏后 StatusNotifierWatcher 重新出现；重设状态触发注册
         Gio.bus_watch_name(Gio.BusType.SESSION, WATCHER_NAME,
                            Gio.BusNameWatcherFlags.NONE, self.on_watcher, None)
@@ -877,143 +1273,471 @@ class Tray:
         toggle.connect('activate', self.on_toggle)
         self.menu.append(toggle)
 
-        # 输入法切换：与 qingjian-tray 的同名子菜单对等，托盘二选一即可
-        im_menu = Gtk.Menu()
-        for name in self.backend.enabled_ims():
-            item = Gtk.MenuItem(label=IM_NAMES.get(name, name))
-            item.connect('activate', self.on_switch_im, name)
-            im_menu.append(item)
-            self.im_items[name] = item
-        self.append_submenu('输入法', im_menu)
+        # GNOME Shell 的 AppIndicator 扩展不会弹出嵌套子菜单，所以这里不再
+        # 使用 Gtk.Menu 子菜单：每个多选项都是顶层菜单项 + GTK 对话框。
+        self.im_item = self.add_action('输入法…', self.on_choose_im)
+        self.page_item = self.add_action('候选词个数…', self.on_choose_page_size)
+        self.layout_item = self.add_action('候选窗布局…', self.on_choose_layout)
+        self.shuangpin_item = self.add_action('双拼…', self.on_choose_shuangpin)
+        self.fuzzy_item = self.add_action('模糊音…', self.on_choose_fuzzy)
+        self.options_item = self.add_action('输入选项…', self.on_choose_options)
         self.menu.append(Gtk.SeparatorMenuItem())
 
-        # 候选词个数：1..10 单选
-        page_menu = Gtk.Menu()
-        first_radio = None
-        for count in range(1, 11):
-            radio = Gtk.RadioMenuItem(label='%d 个' % count, group=first_radio)
-            radio.connect('toggled', self.on_radio, 'page_size', count)
-            first_radio = first_radio or radio
-            page_menu.append(radio)
-        self.page_items = list(page_menu)
-        self.append_submenu('候选词个数', page_menu)
-
-        # 候选窗布局：竖排 / 横排
-        layout_menu = Gtk.Menu()
-        first_radio = None
-        for value, label in LAYOUTS:
-            radio = Gtk.RadioMenuItem(label=label, group=first_radio)
-            radio.connect('toggled', self.on_radio, 'layout', value)
-            first_radio = first_radio or radio
-            layout_menu.append(radio)
-        self.layout_items = list(layout_menu)
-        self.append_submenu('候选窗布局', layout_menu)
-
-        # 双拼方案
-        sp_menu = Gtk.Menu()
-        first_radio = None
-        for value, label in SHUANGPIN:
-            radio = Gtk.RadioMenuItem(label=label, group=first_radio)
-            radio.connect('toggled', self.on_radio, 'shuangpin', value)
-            first_radio = first_radio or radio
-            sp_menu.append(radio)
-        self.sp_items = list(sp_menu)
-        self.append_submenu('双拼', sp_menu)
-
-        # 模糊音：10 组复选
-        fuzzy_menu = Gtk.Menu()
-        self.fuzzy_items = []
-        for name, bit, label in FUZZY_BITS:
-            check = Gtk.CheckMenuItem(label=label)
-            check.connect('toggled', self.on_fuzzy, bit)
-            fuzzy_menu.append(check)
-            self.fuzzy_items.append((check, bit))
-        self.append_submenu('模糊音', fuzzy_menu)
-
-        # 布尔开关
-        self.boolean_items = []
-        for key, label in BOOLEAN_KEYS:
-            check = Gtk.CheckMenuItem(label=label)
-            check.connect('toggled', self.on_boolean, key)
-            self.menu.append(check)
-            self.boolean_items.append((check, key))
-
-        phrases = Gtk.MenuItem(label='编辑自定义短语…')
-        phrases.connect('activate', self.on_edit_phrases)
-        self.menu.append(phrases)
-
-        clear_user = Gtk.MenuItem(label='清理用户词库…')
-        clear_user.connect('activate', self.on_clear_user)
-        self.menu.append(clear_user)
-
-        backup_menu = Gtk.Menu()
-        export_item = Gtk.MenuItem(label='导出配置与词库…')
-        export_item.connect('activate', self.on_export_backup)
-        backup_menu.append(export_item)
-        import_item = Gtk.MenuItem(label='导入配置与词库…')
-        import_item.connect('activate', self.on_import_backup)
-        backup_menu.append(import_item)
-        self.append_submenu('备份与恢复', backup_menu)
+        self.add_action('编辑自定义短语…', self.on_edit_phrases)
+        self.add_action('清理用户词库…', self.on_clear_user)
+        self.add_action('导出配置与词库…', self.on_export_backup)
+        self.add_action('导入配置与词库…', self.on_import_backup)
 
         # 桌宠：显示/隐藏桌面猫（qingwu-pet 独立进程，事件由插件通过 socket 发送）
         self.pet_item = Gtk.CheckMenuItem(label='桌宠')
         self.pet_item.connect('toggled', self.on_pet_toggle)
         self.menu.append(self.pet_item)
 
-        # 皮肤：扫描已安装的 classic-ui 皮肤 / classicui 主题
-        skin_menu = Gtk.Menu()
-        first_radio = None
-        self.skin_items = []
-        for skin_id in self.backend.available_skins():
-            radio = Gtk.RadioMenuItem(label=self.backend.skin_label(skin_id),
-                                      group=first_radio)
-            radio.connect('toggled', self.on_skin, skin_id)
-            first_radio = first_radio or radio
-            skin_menu.append(radio)
-            self.skin_items.append((radio, skin_id))
-        skin_menu.append(Gtk.SeparatorMenuItem())
-        self.follow_item = Gtk.CheckMenuItem(label='深浅色跟随系统')
-        self.follow_item.connect('toggled', self.on_follow_system)
-        skin_menu.append(self.follow_item)
-        self.light_skin_items = self.build_theme_choice(
-            skin_menu, '浅色时使用', 'theme_light')
-        self.dark_skin_items = self.build_theme_choice(
-            skin_menu, '深色时使用', 'theme_dark')
-        self.append_submenu('皮肤', skin_menu)
+        self.skin_item = self.add_action('皮肤…', self.on_choose_skin)
 
         self.menu.append(Gtk.SeparatorMenuItem())
-        diagnostics = Gtk.MenuItem(label='诊断信息…')
-        diagnostics.connect('activate', self.on_show_diagnostics)
-        self.menu.append(diagnostics)
-        restart = Gtk.MenuItem(label='重新启动 %s' % self.backend.DISPLAY)
-        restart.connect('activate', self.on_restart)
-        self.menu.append(restart)
-        quit_item = Gtk.MenuItem(label='退出托盘')
-        quit_item.connect('activate', self.on_quit)
-        self.menu.append(quit_item)
+        self.add_action('诊断信息…', self.on_show_diagnostics)
+        self.add_action('重新启动 %s' % self.backend.DISPLAY, self.on_restart)
+        self.add_action('退出托盘', self.on_quit)
         self.menu.show_all()
 
-    def append_submenu(self, label, submenu):
-        root = Gtk.MenuItem(label=label)
-        root.set_submenu(submenu)
-        self.menu.append(root)
+    def add_action(self, label, callback):
+        item = Gtk.MenuItem(label=label)
+        item.connect('activate', callback)
+        self.menu.append(item)
+        return item
 
-    def build_theme_choice(self, parent, label, key):
-        """「浅色时使用 / 深色时使用」皮肤单选子菜单。"""
-        submenu = Gtk.Menu()
-        first_radio = None
-        items = []
-        for skin_id in self.backend.available_skins():
-            radio = Gtk.RadioMenuItem(label=self.backend.skin_label(skin_id),
-                                      group=first_radio)
-            radio.connect('toggled', self.on_theme_choice, key, skin_id)
-            first_radio = first_radio or radio
-            submenu.append(radio)
-            items.append((radio, skin_id))
-        root = Gtk.MenuItem(label=label)
-        root.set_submenu(submenu)
-        parent.append(root)
-        return items
+    def _target_workarea(self):
+        """对话框应落到的显示器工作区：优先鼠标所在屏，其次主屏。"""
+        try:
+            display = Gdk.Display.get_default()
+        except Exception as error:
+            log.debug('display unavailable error=%s', error)
+            display = None
+        monitor = None
+        if display is not None:
+            try:
+                seat = display.get_default_seat()
+                pointer = seat.get_pointer() if seat is not None else None
+                position = pointer.get_position() if pointer is not None else None
+                if position:
+                    if len(position) == 2:
+                        pointer_x, pointer_y = position[0], position[1]
+                    else:
+                        pointer_x, pointer_y = position[-2], position[-1]
+                    monitor = display.get_monitor_at_point(pointer_x, pointer_y)
+            except Exception as error:
+                log.debug('pointer monitor unavailable error=%s', error)
+                monitor = None
+            if monitor is None:
+                try:
+                    monitor = display.get_primary_monitor()
+                except Exception:
+                    monitor = None
+            if monitor is None:
+                try:
+                    monitor = display.get_monitor(0)
+                except Exception:
+                    monitor = None
+        if monitor is not None:
+            try:
+                area = monitor.get_workarea()
+                if area.width > 0 and area.height > 0:
+                    return area
+            except Exception as error:
+                log.debug('monitor workarea unavailable error=%s', error)
+        try:
+            screen = Gdk.Screen.get_default()
+            if screen is not None:
+                index = screen.get_primary_monitor()
+                if index is None or index < 0:
+                    index = 0
+                area = screen.get_monitor_workarea(index)
+                if area.width > 0 and area.height > 0:
+                    return area
+                area = Gdk.Rectangle()
+                area.x = 0
+                area.y = 0
+                area.width = max(1, screen.get_width())
+                area.height = max(1, screen.get_height())
+                return area
+        except Exception as error:
+            log.debug('screen workarea unavailable error=%s', error)
+        fallback = Gdk.Rectangle()
+        fallback.x, fallback.y = 0, 0
+        fallback.width, fallback.height = 1024, 768
+        return fallback
+
+    def _new_dialog(self, title, width=360, height=-1, resizable=False,
+                    hint=True, close_button=True):
+        """创建随当前显示器工作区缩放的对话框。
+
+        正文放进可滚动容器并限制最大内容高度，底部的操作按钮留在滚动区
+        外；小屏、低分辨率或大字号时正文滚动，按钮始终可见可点。
+        """
+        dialog = Gtk.Dialog(title='青梧输入法 - ' + title)
+        if close_button:
+            dialog.add_button('关闭', Gtk.ResponseType.CLOSE)
+            dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        dialog.set_resizable(resizable)
+        dialog.set_position(Gtk.WindowPosition.NONE)
+        area = self._target_workarea()
+        _x, _y, _aw, _ah, max_width, max_height = dialog_limits(area)
+        fitted_width = max(1, min(int(width), max_width))
+        body_limit = max(60, max_height - DIALOG_CHROME_HEIGHT)
+        content = dialog.get_content_area()
+        border = 12
+        content.set_border_width(border)
+        content.set_spacing(6)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        try:
+            # 始终使用占位滚动条，小屏上内容超出时一眼可见还有更多项，
+            # 不会像 overlay 滚动条那样看起来像末尾被裁掉。
+            scroll.set_overlay_scrolling(False)
+        except (AttributeError, TypeError):
+            pass
+        try:
+            scroll.set_propagate_natural_width(True)
+            scroll.set_propagate_natural_height(True)
+            scroll.set_max_content_height(body_limit)
+            scroll.set_max_content_width(max(1, fitted_width - 2 * border))
+        except (AttributeError, TypeError):
+            scroll.set_min_content_height(min(360, body_limit))
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        if hint:
+            hint_label = Gtk.Label(label='更改立即生效，无需重启输入法。')
+            hint_label.set_xalign(0)
+            hint_label.set_line_wrap(True)
+            hint_label.set_opacity(0.7)
+            body.pack_start(hint_label, False, False, 0)
+        scroll.add(body)
+        content.pack_start(scroll, True, True, 0)
+        dialog.qingwu_body = body
+        dialog.qingwu_scroll = scroll
+        dialog.qingwu_width = fitted_width
+        desired_height = (-1 if height <= 0
+                          else max(1, min(int(height), max_height)))
+        dialog.qingwu_height = desired_height if desired_height > 0 else 360
+        dialog.set_default_size(fitted_width, desired_height)
+        return dialog
+
+    def _fit_plain_dialog(self, dialog, width=None, height=None):
+        """给自带滚动/布局的对话框（文件选择、消息、诊断）设置尺寸上限。"""
+        area = self._target_workarea()
+        _x, _y, _aw, _ah, max_width, max_height = dialog_limits(area)
+        if isinstance(dialog, Gtk.MessageDialog):
+            # 默认标签不换行；长路径/提示在窄屏会把对话框撑出屏幕。
+            try:
+                max_chars = max(12, min(40, (max_width - 48) // 13))
+                for child in dialog.get_message_area().get_children():
+                    if isinstance(child, Gtk.Label):
+                        child.set_line_wrap(True)
+                        child.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                        child.set_max_width_chars(max_chars)
+            except Exception as error:
+                log.debug('message dialog wrap failed error=%s', error)
+        if width is None and height is None and isinstance(
+                dialog, Gtk.FileChooserDialog):
+            width, height = 900, 600
+        if width is not None or height is not None:
+            desired_width = max_width if width is None else min(int(width),
+                                                               max_width)
+            desired_height = (-1 if height is None
+                              else max(1, min(int(height), max_height)))
+            dialog.set_default_size(desired_width, desired_height)
+        dialog.set_position(Gtk.WindowPosition.NONE)
+
+    def _place_dialog(self, dialog):
+        """按实际尺寸把对话框夹回并居中到目标显示器工作区。"""
+        for _ in range(32):
+            try:
+                if not Gtk.events_pending():
+                    break
+                Gtk.main_iteration_do(False)
+            except Exception:
+                break
+        try:
+            width, height = dialog.get_size()
+        except Exception:
+            width = height = 1
+        if width <= 1 or height <= 1:
+            try:
+                default_width, default_height = dialog.get_default_size()
+            except Exception:
+                default_width = default_height = 0
+            if width <= 1:
+                width = (getattr(dialog, 'qingwu_width', 0)
+                         or default_width or 360)
+            if height <= 1:
+                height = (getattr(dialog, 'qingwu_height', 0)
+                          or default_height or 360)
+        area = self._target_workarea()
+        x, y, fitted_width, fitted_height = fit_dialog_rect(
+            area, width, height)
+        if (fitted_width, fitted_height) != (width, height):
+            try:
+                dialog.resize(fitted_width, fitted_height)
+            except Exception as error:
+                log.debug('dialog resize failed error=%s', error)
+        try:
+            dialog.move(x, y)
+        except Exception as error:
+            log.debug('dialog move failed error=%s', error)
+
+    def _reposition_dialog(self, dialog):
+        if not dialog.get_realized():
+            return False
+        self._place_dialog(dialog)
+        return False
+
+    def _watch_dialog_map(self, dialog):
+        """X11 下窗口 map 后才允许移动；map 后（idle）再定位一次。"""
+        if getattr(dialog, 'qingwu_map_watched', False):
+            return
+        dialog.qingwu_map_watched = True
+
+        def on_map(_widget, _event):
+            GLib.idle_add(self._reposition_dialog, dialog)
+            return False
+
+        dialog.connect('map-event', on_map)
+
+    def _run_dialog(self, dialog):
+        dialog.show_all()
+        self._watch_dialog_map(dialog)
+        self._place_dialog(dialog)
+        try:
+            return dialog.run()
+        finally:
+            dialog.destroy()
+
+    def _run_plain_dialog(self, dialog, width=None, height=None):
+        self._fit_plain_dialog(dialog, width=width, height=height)
+        dialog.show_all()
+        self._watch_dialog_map(dialog)
+        self._place_dialog(dialog)
+        return dialog.run()
+
+    def show_choice_dialog(self, title, options, current, apply):
+        dialog = self._new_dialog(title)
+        content = dialog.qingwu_body
+        first = None
+        for value, label in options:
+            if first is None:
+                radio = Gtk.RadioButton(label=label)
+                first = radio
+            else:
+                radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
+            if value == current:
+                radio.set_active(True)
+            content.pack_start(radio, False, False, 2)
+            radio.connect('toggled', self._dialog_choice_toggled, value, apply)
+        self._run_dialog(dialog)
+
+    def _dialog_choice_toggled(self, button, value, apply):
+        if not button.get_active():
+            return
+        try:
+            apply(value)
+        except Exception as error:
+            log.warning('dialog choice failed value=%r error=%s', value, error)
+
+    def on_choose_im(self, _item):
+        options = [(name, IM_NAMES.get(name, name))
+                   for name in self.backend.enabled_ims()]
+        self.show_choice_dialog('输入法', options, self.backend.current_im(),
+                                self.backend.switch_im)
+
+    def on_choose_page_size(self, _item):
+        self.show_choice_dialog(
+            '候选词个数', [(count, '%d 个' % count) for count in range(1, 11)],
+            load_config().get('page_size'),
+            lambda count: self.apply_config('page_size', count))
+
+    def on_choose_layout(self, _item):
+        self.show_choice_dialog(
+            '候选窗布局', list(LAYOUTS), load_config().get('layout'),
+            lambda value: self.apply_config('layout', value))
+
+    def on_choose_shuangpin(self, _item):
+        self.show_choice_dialog(
+            '双拼', list(SHUANGPIN), load_config().get('shuangpin'),
+            lambda value: self.apply_config('shuangpin', value))
+
+    def on_choose_fuzzy(self, _item):
+        dialog = self._new_dialog('模糊音', width=320)
+        content = dialog.qingwu_body
+        fuzzy = int(load_config().get('fuzzy', 0) or 0)
+        for _name, bit, label in FUZZY_BITS:
+            check = Gtk.CheckButton(label=label)
+            check.set_active(bool(fuzzy & bit))
+            check.connect('toggled', self._dialog_fuzzy_toggled, bit)
+            content.pack_start(check, False, False, 2)
+        self._run_dialog(dialog)
+
+    def _dialog_fuzzy_toggled(self, button, bit):
+        fuzzy = int(load_config().get('fuzzy', 0) or 0)
+        value = fuzzy | bit if button.get_active() else fuzzy & ~bit
+        self.apply_config('fuzzy', value)
+
+    def on_choose_options(self, _item):
+        dialog = self._new_dialog('输入选项', width=320)
+        content = dialog.qingwu_body
+        config = load_config()
+        for key, label in BOOLEAN_KEYS:
+            check = Gtk.CheckButton(label=label)
+            check.set_active(bool(config.get(key, DEFAULTS[key])))
+            check.connect('toggled', self._dialog_boolean_toggled, key)
+            content.pack_start(check, False, False, 2)
+        self._run_dialog(dialog)
+
+    def _dialog_boolean_toggled(self, button, key):
+        self.apply_config(key, bool(button.get_active()))
+
+    def on_choose_skin(self, _item):
+        dialog = self._new_dialog('皮肤与主题', width=440, height=680,
+                                  resizable=True)
+        content = dialog.qingwu_body
+        updating = [False]
+        skins = self.backend.available_skins()
+        radios = []
+        first = None
+        for skin_id in skins:
+            label = self.backend.skin_label(skin_id)
+            if first is None:
+                radio = Gtk.RadioButton(label=label)
+                first = radio
+            else:
+                radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
+            radio.set_tooltip_text(skin_id)
+            content.pack_start(radio, False, False, 2)
+            radios.append((skin_id, radio))
+
+        follow = Gtk.CheckButton(label='深浅色跟随系统')
+        content.pack_start(follow, False, False, 2)
+
+        grid = Gtk.Grid(column_spacing=10, row_spacing=6)
+        light_label = Gtk.Label(label='浅色时使用')
+        light_label.set_xalign(0)
+        dark_label = Gtk.Label(label='深色时使用')
+        dark_label.set_xalign(0)
+        light_combo = Gtk.ComboBoxText()
+        dark_combo = Gtk.ComboBoxText()
+        light_combo.set_hexpand(True)
+        dark_combo.set_hexpand(True)
+        for skin_id in skins:
+            label = self.backend.skin_label(skin_id)
+            light_combo.append(skin_id, label)
+            dark_combo.append(skin_id, label)
+        grid.attach(light_label, 0, 0, 1, 1)
+        grid.attach(light_combo, 1, 0, 1, 1)
+        grid.attach(dark_label, 0, 1, 1, 1)
+        grid.attach(dark_combo, 1, 1, 1, 1)
+        content.pack_start(grid, False, False, 2)
+
+        def refresh():
+            updating[0] = True
+            try:
+                config = load_config()
+                current = self.backend.current_skin()
+                for skin_id, radio in radios:
+                    radio.set_active(skin_id == current)
+                follow.set_active(bool(config.get('theme_follow_system')))
+                light_combo.set_active_id(str(config.get('theme_light') or ''))
+                dark_combo.set_active_id(str(config.get('theme_dark') or ''))
+            finally:
+                updating[0] = False
+
+        def on_skin(radio, skin_id):
+            if updating[0] or not radio.get_active():
+                return
+            self.choose_skin(skin_id)
+            refresh()
+
+        def on_follow(check):
+            if updating[0]:
+                return
+            self.set_follow_system(bool(check.get_active()))
+            refresh()
+
+        def on_mapping(combo, key):
+            if updating[0]:
+                return
+            skin_id = combo.get_active_id()
+            if skin_id:
+                self.set_theme_mapping(key, skin_id)
+                refresh()
+
+        for skin_id, radio in radios:
+            radio.connect('toggled', on_skin, skin_id)
+        follow.connect('toggled', on_follow)
+        light_combo.connect('changed', on_mapping, 'theme_light')
+        dark_combo.connect('changed', on_mapping, 'theme_dark')
+        refresh()
+        self._run_dialog(dialog)
+        self.sync_menu(self.last_im == IM_NAME)
+
+    def choose_skin(self, skin_id):
+        if skin_id not in self.backend.available_skins():
+            return
+        # 手动挑皮肤视为放弃跟随，避免下一次轮询又把它换回去。
+        if load_config().get('theme_follow_system'):
+            set_config('theme_follow_system', False, reload=False)
+            log.info('theme follow disabled by manual skin choice')
+        self.backend.set_skin(skin_id)
+        self.sync_menu(self.last_im == IM_NAME)
+
+    def set_follow_system(self, enabled):
+        set_config('theme_follow_system', bool(enabled), reload=False)
+        if enabled:
+            self.apply_follow_theme()
+        self.sync_menu(self.last_im == IM_NAME)
+
+    def set_theme_mapping(self, key, skin_id):
+        if key not in ('theme_light', 'theme_dark'):
+            return
+        if skin_id not in self.backend.available_skins():
+            return
+        set_config(key, skin_id, reload=False)
+        self.apply_follow_theme()
+        self.sync_menu(self.last_im == IM_NAME)
+
+    def maybe_auto_takeover(self):
+        if self.auto_takeover_done:
+            return False
+        try:
+            self.auto_takeover_done = auto_takeover_fcitx5(self.backend)
+        except Exception as error:
+            log.warning('tray takeover failed error=%s', error)
+        else:
+            if self.auto_takeover_done:
+                self.schedule_xembed_hide()
+        return False
+
+    def hide_xembed_once(self):
+        try:
+            windows = hide_fcitx_xembed_tray()
+        except Exception as error:
+            log.warning('hide xembed tray failed error=%s', error)
+            return False
+        for wid in windows:
+            log.info('hid fcitx5 xembed tray window wid=%#x', wid)
+        return False
+
+    def schedule_xembed_hide(self):
+        """Fcitx5 重启后 classicui 会新建 XEmbed 托盘窗，短延迟内连续兜底。"""
+        for delay in (250, 700, 1500, 3000):
+            GLib.timeout_add(delay, self.hide_xembed_once)
+        return False
+
+    def poll_xembed_hide(self):
+        self.hide_xembed_once()
+        return True
+
+    def apply_config(self, key, value):
+        set_config(key, value, backend=self.backend)
+        self.sync_menu(self.last_im == IM_NAME)
 
     def apply_follow_theme(self):
         """按系统偏好切换皮肤；未知偏好或目标缺失时保持现状。"""
@@ -1061,7 +1785,14 @@ class Tray:
             self.shown_state = target
             log.info('tray icon changed im=%s state=%s', self.last_im, state)
         self.sync_menu(engaged)
+        if not self.auto_takeover_done:
+            self.maybe_auto_takeover()
         return True
+
+    @staticmethod
+    def _set_menu_label(item, label):
+        if item.get_label() != label:
+            item.set_label(label)
 
     def sync_menu(self, active):
         if not active:
@@ -1069,45 +1800,25 @@ class Tray:
         self.syncing = True
         config = load_config()
         current = self.backend.current_im()
-        for name, item in self.im_items.items():
-            item.set_label(('● ' if name == current else '　 ')
-                           + IM_NAMES.get(name, name))
-        for index, item in enumerate(self.page_items):
-            item.set_active(config['page_size'] == index + 1)
-        for index, (value, _label) in enumerate(LAYOUTS):
-            self.layout_items[index].set_active(config['layout'] == value)
-        for index, (value, _label) in enumerate(SHUANGPIN):
-            self.sp_items[index].set_active(config['shuangpin'] == value)
-        for item, bit in self.fuzzy_items:
-            item.set_active(bool(config['fuzzy'] & bit))
-        for item, key in self.boolean_items:
-            item.set_active(bool(config[key]))
+        self._set_menu_label(self.im_item, '输入法：%s…' %
+                             IM_NAMES.get(current, current or '—'))
+        self._set_menu_label(self.page_item, '候选词个数：%s…' %
+                             config.get('page_size', DEFAULTS['page_size']))
+        layout = config.get('layout', DEFAULTS['layout'])
+        self._set_menu_label(self.layout_item, '候选窗布局：%s…' %
+                             dict(LAYOUTS).get(layout, layout))
+        shuangpin = config.get('shuangpin', DEFAULTS['shuangpin'])
+        self._set_menu_label(self.shuangpin_item, '双拼：%s…' %
+                             (dict(SHUANGPIN).get(shuangpin) or '全拼'))
+        fuzzy = int(config.get('fuzzy', 0) or 0)
+        fuzzy_text = ('未开启' if not fuzzy
+                      else '已开启 %d 组' % bin(fuzzy).count('1'))
+        self._set_menu_label(self.fuzzy_item, '模糊音：%s…' % fuzzy_text)
         skin = self.backend.current_skin()
-        for item, skin_id in self.skin_items:
-            item.set_active(skin_id == skin)
-        self.follow_item.set_active(bool(config['theme_follow_system']))
-        for item, skin_id in self.light_skin_items:
-            item.set_active(skin_id == config['theme_light'])
-        for item, skin_id in self.dark_skin_items:
-            item.set_active(skin_id == config['theme_dark'])
+        self._set_menu_label(self.skin_item, '皮肤：%s…' %
+                             self.backend.skin_label(skin))
         self.pet_item.set_active(pet_running())
         self.syncing = False
-
-    def on_radio(self, item, key, value):
-        if self.syncing or not item.get_active():
-            return
-        set_config(key, value)
-
-    def on_fuzzy(self, item, bit):
-        if self.syncing:
-            return
-        fuzzy = load_config()['fuzzy']
-        set_config('fuzzy', fuzzy | bit if item.get_active() else fuzzy & ~bit)
-
-    def on_boolean(self, item, key):
-        if self.syncing:
-            return
-        set_config(key, bool(item.get_active()))
 
     def on_pet_toggle(self, item):
         if self.syncing:
@@ -1158,18 +1869,40 @@ class Tray:
             log.warning('qingwu-config failed args=%s error=%s', args, error)
             return None
 
-    def show_message(self, kind, text, detail=''):
-        dialog = Gtk.MessageDialog(None, 0, kind, Gtk.ButtonsType.OK, text)
+    def _message_dialog(self, title, text, detail='', confirm=False):
+        """可滚动正文 + 固定按钮的提示/确认框，窄屏大字体下也不会截断。"""
+        dialog = self._new_dialog(title, width=360, hint=False,
+                                  close_button=False)
+        body = dialog.qingwu_body
+        heading = Gtk.Label(label=text)
+        heading.set_xalign(0)
+        heading.set_line_wrap(True)
+        heading.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        body.pack_start(heading, False, False, 0)
         if detail:
-            dialog.format_secondary_text(detail)
-        dialog.run()
-        dialog.destroy()
+            note = Gtk.Label(label=detail)
+            note.set_xalign(0)
+            note.set_line_wrap(True)
+            note.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            note.set_selectable(True)
+            note.set_opacity(0.8)
+            body.pack_start(note, False, False, 0)
+        if confirm:
+            dialog.add_button('取消', Gtk.ResponseType.CANCEL)
+            dialog.add_button('确定', Gtk.ResponseType.OK)
+        else:
+            dialog.add_button('确定', Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        return dialog
+
+    def show_message(self, kind, text, detail=''):
+        title = '错误' if kind == Gtk.MessageType.ERROR else '提示'
+        self._run_dialog(self._message_dialog(title, text, detail))
 
     def on_show_diagnostics(self, _item):
         report = check_report(self.backend)
         dialog = Gtk.Dialog(title='青梧输入法诊断信息')
         dialog.add_buttons('复制并关闭', 1, '关闭', Gtk.ResponseType.CLOSE)
-        dialog.set_default_size(720, 420)
         view = Gtk.TextView()
         view.set_editable(False)
         view.set_cursor_visible(False)
@@ -1180,9 +1913,8 @@ class Tray:
         scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroll.add(view)
         dialog.get_content_area().pack_start(scroll, True, True, 0)
-        dialog.show_all()
         try:
-            response = dialog.run()
+            response = self._run_plain_dialog(dialog, width=720, height=420)
         finally:
             dialog.destroy()
         if response == 1:
@@ -1191,16 +1923,11 @@ class Tray:
             clipboard.store()
 
     def on_clear_user(self, _item):
-        confirm = Gtk.MessageDialog(
-            None, 0, Gtk.MessageType.QUESTION, Gtk.ButtonsType.OK_CANCEL,
-            '清空用户词库？')
-        confirm.format_secondary_text(
+        confirm = self._message_dialog(
+            '确认', '清空用户词库？',
             '将清除已学习的用户词频（user.tsv），之后从零重新累计。\n'
-            '自定义短语与整句记忆不受影响。')
-        try:
-            response = confirm.run()
-        finally:
-            confirm.destroy()
+            '自定义短语与整句记忆不受影响。', confirm=True)
+        response = self._run_dialog(confirm)
         if response != Gtk.ResponseType.OK:
             return
         ok, message = clear_user_dictionary(self)
@@ -1218,7 +1945,7 @@ class Tray:
         dialog.set_current_name('qingwu-backup-%s.json' %
                                 datetime.now().strftime('%Y%m%d'))
         try:
-            response = dialog.run()
+            response = self._run_plain_dialog(dialog)
             path = dialog.get_filename()
         finally:
             dialog.destroy()
@@ -1245,22 +1972,17 @@ class Tray:
         filters.add_pattern('*.json')
         dialog.add_filter(filters)
         try:
-            response = dialog.run()
+            response = self._run_plain_dialog(dialog)
             path = dialog.get_filename()
         finally:
             dialog.destroy()
         if response != Gtk.ResponseType.OK or not path:
             return
-        confirm = Gtk.MessageDialog(
-            None, 0, Gtk.MessageType.QUESTION, Gtk.ButtonsType.OK_CANCEL,
-            '导入配置与词库？')
-        confirm.format_secondary_text(
+        confirm = self._message_dialog(
+            '确认', '导入配置与词库？',
             '默认合并当前配置与短语，用户词频会暂存并在运行中的输入法热加载或下次启动时生效。\n%s'
-            % path)
-        try:
-            response = confirm.run()
-        finally:
-            confirm.destroy()
+            % path, confirm=True)
+        response = self._run_dialog(confirm)
         if response != Gtk.ResponseType.OK:
             return
         result = self.run_qingwu_config('--import', path)
@@ -1278,39 +2000,24 @@ class Tray:
             self.show_message(Gtk.MessageType.INFO, '导入完成',
                               result.stdout.strip())
 
-    def on_skin(self, item, skin_id):
-        if self.syncing or not item.get_active():
-            return
-        # 手动挑皮肤视为放弃跟随，避免下一次轮询又把它换回去。
-        if load_config().get('theme_follow_system'):
-            set_config('theme_follow_system', False, reload=False)
-            self.syncing = True
-            self.follow_item.set_active(False)
-            self.syncing = False
-        self.backend.set_skin(skin_id)
-
-    def on_theme_choice(self, item, key, skin_id):
-        if self.syncing or not item.get_active():
-            return
-        set_config(key, skin_id, reload=False)
-        self.apply_follow_theme()
-
-    def on_follow_system(self, item):
-        if self.syncing:
-            return
-        enabled = bool(item.get_active())
-        set_config('theme_follow_system', enabled, reload=False)
-        if enabled:
-            self.apply_follow_theme()
-
     def on_toggle(self, _item):
-        self.backend.toggle()
+        # GNOME 顶栏菜单弹出时焦点会交给面板，fcitx 此时没有输入上下文
+        # （State=0），立刻 Toggle 不会作用到原应用；等焦点回到应用后再切换。
+        if self.backend.current_state() == 0:
+            self._toggle_when_focused(10)
+        else:
+            self.backend.toggle()
 
-    def on_switch_im(self, _item, name):
-        self.backend.switch_im(name)
+    def _toggle_when_focused(self, attempts):
+        if self.backend.current_state() == 0 and attempts > 0:
+            GLib.timeout_add(80, self._toggle_when_focused, attempts - 1)
+        else:
+            self.backend.toggle()
+        return False
 
     def on_restart(self, _item):
         self.backend.restart()
+        self.schedule_xembed_hide()
 
     def on_quit(self, _item):
         Gtk.main_quit()
@@ -1325,11 +2032,9 @@ def main():
     args = sys.argv[1:]
     backend = detect_backend()
     if args == ['--setup']:
-        backend.setup_overrides()
-        return 0
+        return 0 if backend.setup_overrides() is not False else 1
     if args == ['--undo-setup']:
-        backend.undo_overrides()
-        return 0
+        return 0 if backend.undo_overrides() is not False else 1
     if args == ['--check']:
         print(check_report(backend))
         return 0
