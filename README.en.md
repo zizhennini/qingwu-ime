@@ -458,7 +458,7 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # real fcitx5 daemon +
 | Ubuntu 24.04 | amd64 / arm64 | Fcitx 5 | builds only `libqingwu.so` |
 | Ubuntu 26.04 | amd64 / arm64 | Fcitx 5 | builds only `libqingwu.so` |
 
-Pushes to `main`, pull requests and manual runs execute configure → build → ctest → dpkg-deb and upload seven `.deb` files (four amd64 + three arm64) as Actions artifacts. Pushing a `v*` tag also creates a GitHub Release with all seven packages attached. To backfill arm64 packages into an existing Release, either pass its tag (for example `v0.2.1`) as the `release_tag` input of a manual run, or push a temporary `v0.2.1-backfill` tag: the workflow rebuilds from the matching source, uploads only the arm64 packages to the existing `v0.2.1` Release and refreshes its notes. The temporary tag can be deleted afterwards.
+Pushes to `main`, pull requests and manual runs execute configure → build → ctest → dpkg-deb and upload seven `.deb` files (four amd64 + three arm64) as Actions artifacts. Pushing a `v*` tag also creates a GitHub Release with all seven packages attached. An existing Release can be refreshed by passing its tag (for example `v0.2.1`) as the `release_tag` input of a manual run, by pushing a temporary `v0.2.1-backfill` tag, or by re-pushing the corrected tag: the workflow rebuilds all seven packages from the tag's source, replaces every asset on that Release and refreshes its notes, so the amd64 and arm64 packages always come from the same source revision. The temporary tag can be deleted afterwards.
 
 To publish a new version, create and push a tag (the version is the tag without its leading `v`; non-tag builds use `project(qingwu-ime VERSION ...)` in `CMakeLists.txt`):
 
