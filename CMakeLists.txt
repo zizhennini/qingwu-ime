@@ -659,7 +659,7 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/vendor/licenses/data/"
 # ---- Debian package ----
 # Packaging is done by scripts/build-deb.sh via `cmake --install` into a
 # staging tree followed by `dpkg-deb -b -Zgzip -z1`. CPack's default xz
-# compression takes a very long time on the ~126 MiB binary dictionaries, so
+# compression takes a very long time on the ~127 MiB binary dictionaries, so
 # it is intentionally not used here. packaging/control.in is expanded by that
 # script after install, when Installed-Size and the framework dependencies
 # (whatever front ends were built) are known.

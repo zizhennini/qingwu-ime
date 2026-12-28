@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -35,9 +36,10 @@ public:
     std::vector<DictCandidate> exact(const std::string& code, std::size_t limit) const;
 
     // Highest-frequency entries whose code starts with `prefix`. The range is
-    // contiguous because the index is sorted by code; the full range is
-    // scanned in place with a bounded top-N heap, so short prefixes never lose
-    // high-frequency candidates to a scan cap.
+    // contiguous because the index is sorted by code; wide prefixes use the
+    // generated top-k table, and remaining prefixes are scanned in place with
+    // a bounded top-N heap, so short prefixes never lose high-frequency
+    // candidates to a scan cap.
     std::vector<DictCandidate> prefix(const std::string& prefix, std::size_t limit) const;
 
     // Longest code in the dictionary that is a prefix of `input`, plus its
@@ -58,10 +60,16 @@ private:
     const char* strings_ = nullptr;
     std::size_t count_ = 0;
     std::size_t strings_size_ = 0;
+    const PrefixNode* prefix_nodes_ = nullptr;
+    const std::uint32_t* prefix_top_ = nullptr;
+    const char* prefix_keys_ = nullptr;
+    std::size_t prefix_count_ = 0;
+    std::size_t prefix_keys_size_ = 0;
 
     std::string code_at(const DictEntry& e) const;
     std::string text_at(const DictEntry& e) const;
     bool entry_has_code(const DictEntry& e, const std::string& code) const;
+    bool entry_text_view(const DictEntry& e, std::string_view* out) const;
     // First entry with code >= key (byte-wise strcmp semantics).
     std::size_t lower_bound(const std::string& key) const;
     std::size_t lower_bound_bytes(const char* key, std::size_t key_len) const;
@@ -69,6 +77,10 @@ private:
     // substrings across fuzzy variants and across consecutive keystrokes;
     // keeping the first matching row avoids most of the binary searches.
     std::size_t first_exact_index(const std::string& code) const;
+    // Prefix table lookup; returns nullptr when the prefix is not stored.
+    const PrefixNode* find_prefix_node(std::string_view prefix) const;
+    // Deterministic tie order: frequency desc, code asc, text asc.
+    bool entry_better(const DictEntry& a, const DictEntry& b) const;
 
     mutable std::unordered_map<std::string, std::uint32_t> exact_index_cache_;
 };

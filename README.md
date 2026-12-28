@@ -201,7 +201,7 @@ data/                   —— 构建期从上游词库生成的二进制词典 
 
 | 资产 | 复用方式 |
 | --- | --- |
-| 上游拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 清洗并补齐简拼，合并 `data/qingwu-extra.tsv`（1,504 条青梧品牌词与 AI / 开发工具 / 科技专用词）与全量词组补充 `data/qingwu-full.tsv.gz`，生成 1,911,189 条主索引与 1,906,400 条简拼索引 |
+| 上游拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 清洗并补齐简拼，合并 `data/qingwu-extra.tsv`（1,504 条青梧品牌词与 AI / 开发工具 / 科技专用词）与全量词组补充 `data/qingwu-full.tsv.gz`，生成 1,911,189 条主索引与 1,906,400 条简拼索引，并为 15,850 个宽前缀写入 top-16 候选表 |
 | 上游未标注词组（`code=100`） | 由 `scripts/generate_full_lexicon.py` 用 pypinyin 标注完整拼音后写入 `data/qingwu-full.tsv.gz`（9.0 MiB，随仓库提交；仅在重新生成该文件时需要 pypinyin），构建期直接合并 |
 | 拼音 / 双拼方案 `schemas/*.schema.json` | 原样随包安装，运行时直接解析双拼映射 |
 | 合法音节集合 (`spellings` 表) | 生成 `qingwu.syllables`，供音节切分使用 |
@@ -386,7 +386,7 @@ bash scripts/install-local.sh --no-restart  # 安装后不重启输入法
 
 本地包版本形如 `0.2.1+local.20261224.1200.e9e4ff7`，高于最近的正式版，后续正式包仍能正常覆盖升级；工作区有未提交改动时会追加 `.dirty` 后缀。安装优先使用无密码 `sudo`，否则弹出桌面授权框；随后自动重启 fcitx 与 `qingwu-tray`，并打印当前状态摘要。
 
-打包用 `cmake --install` 到 staging 目录再 `dpkg-deb -b -Zgzip -z1`：CPack 默认的 xz 压缩在约 126 MiB 的二进制词典上会耗时过久，快速 gzip 只需几秒。产物在 `dist/qingwu-ime_<版本>_<架构>.deb`。
+打包用 `cmake --install` 到 staging 目录再 `dpkg-deb -b -Zgzip -z1`：CPack 默认的 xz 压缩在约 127 MiB 的二进制词典上会耗时过久，快速 gzip 只需几秒。产物在 `dist/qingwu-ime_<版本>_<架构>.deb`。
 
 单独编译 / 测试：
 
@@ -418,7 +418,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 
 | 测试 | 内容 |
 | --- | --- |
-| `engine_regressions` | 光标编辑、快捷键（空闲与组字时 `Ctrl+C` / `Ctrl+V` / `Ctrl+X` / `Ctrl+A` / `Ctrl+S` / `Ctrl+F` 原样交还应用、`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 组字撤销 / 重做、`Ctrl+,` / `Ctrl+.` 翻页、`Ctrl+Backspace` 清空拼音、清空后 `Ctrl+Z` 归还应用）、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、本地工具箱（四则 / 括号 / 幂 / 百分比、人民币大写边界、Unicode 码位与拒绝项、UUID v4、数字追加进算式、`=` 提交、不计词频）、以词定字（首 / 末字、单字候选回落成对标点、繁体词组上下文）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、繁体转换（词组优先、非中文保留、预览 / 提交 / 短语模板、词频仍按简体保存、热切换）、中英切换，以及按词频动态规划组句（零频片段不劫持整句、句末语气词优先、零频整词仍可检索且完整编码词不挤压精确同音词）、前缀补全压过组句、`'` 显式音节边界整句分词、零频候选治理、截断 / 全零词典头拒绝，P6 的 bigram 解析（BOM、坏行跳过、重复项取大、缺表退化为空）、开关热重载、整句记忆（命中 / 落盘 / 重载 / 选择自增 / 关闭不写盘 / 繁体存简体并转换预览 / 5000 编码上限裁剪与最弱淘汰），离线排序 v3 的跨量词桥接（`woxiangheyibeikafei` 从第 6 升至第 1、单字量词 `年` 不被当作跳板、`jqxx` 现代词频补充后首选 `机器学习`），以及混拼拼音（`wsyige` → 我是一个、`wshi` → 我是、`wsyig` 尾首字母、`xianzc` → 现在才、`xianz` / `zhongg` 仍由普通前缀补全、纯全拼 / 纯简拼不变、关闭 `enable_mixed` 后不显示、与 `enable_initials` / 模糊音 / 双拼 / 显式 `'` 分隔互不冲突），以及统一缩写组句（纯简拼 `wmmtqgy` → 我们明天去公园、`wmmtqgyba` → 我们明天去公园吧、`wmdgsh` → 我们的故事会、`zhrmghgcl` → 中华人民共和国成立、`nmtqgy` → 你明天去公园、`bjdxjsjxy` → 北京大学计算机学院；混拼 `womenmtqgy` → 我们明天去公园、`womenmtqgyba` → 我们明天去公园吧、`womenyiqiqugy` → 我们一起去公园、`wsyigexuesheng` → 我是一个学生；`enable_mixed` / `enable_initials` / `enable_sentence` 开关与关闭 bigram 回落「我们的故事或」），以及 bigram 单字同音救援（反向单字索引只收录单字目标、越出常规前 4 的单字同音 `皆` 经 `所愿 → 皆` 接回、`愿你所愿皆成真` 与 `这个词库里有很多词` 首选、关闭 bigram 后不再首选） |
+| `engine_regressions` | 光标编辑、快捷键（空闲与组字时 `Ctrl+C` / `Ctrl+V` / `Ctrl+X` / `Ctrl+A` / `Ctrl+S` / `Ctrl+F` 原样交还应用、`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 组字撤销 / 重做、`Ctrl+,` / `Ctrl+.` 翻页、`Ctrl+Backspace` 清空拼音、清空后 `Ctrl+Z` 归还应用）、Caps Lock、配置重载、翻页、简拼、标点、成对括号与引号的光标回移 / 跳过、`v` 快捷符号与日期（`v1`–`v9` 分类、Emoji 翻页、相对日期、`v` 开头自定义短语回落）、本地工具箱（四则 / 括号 / 幂 / 百分比、人民币大写边界、Unicode 码位与拒绝项、UUID v4、数字追加进算式、`=` 提交、不计词频）、以词定字（首 / 末字、单字候选回落成对标点、繁体词组上下文）、数字选词越界保留组合、自定义短语、暂存词库热重载（`#replace` 与 `#remove` 增量移除保留其他未保存词频）、音节切分与 10 组模糊音变体（声母 / 韵母分拆、整韵母匹配、尾部仅声母、24 条上限）、繁体转换（词组优先、非中文保留、预览 / 提交 / 短语模板、词频仍按简体保存、热切换）、中英切换，以及按词频动态规划组句（零频片段不劫持整句、句末语气词优先、零频整词仍可检索且完整编码词不挤压精确同音词）、前缀补全压过组句、`'` 显式音节边界整句分词、零频候选治理、截断 / 全零词典头拒绝、宽前缀 top-16 表与全区间扫描结果一致，P6 的 bigram 解析（BOM、坏行跳过、重复项取大、缺表退化为空）、开关热重载、整句记忆（命中 / 落盘 / 重载 / 选择自增 / 关闭不写盘 / 繁体存简体并转换预览 / 5000 编码上限裁剪与最弱淘汰），离线排序 v3 的跨量词桥接（`woxiangheyibeikafei` 从第 6 升至第 1、单字量词 `年` 不被当作跳板、`jqxx` 现代词频补充后首选 `机器学习`），以及混拼拼音（`wsyige` → 我是一个、`wshi` → 我是、`wsyig` 尾首字母、`xianzc` → 现在才、`xianz` / `zhongg` 仍由普通前缀补全、纯全拼 / 纯简拼不变、关闭 `enable_mixed` 后不显示、与 `enable_initials` / 模糊音 / 双拼 / 显式 `'` 分隔互不冲突），以及统一缩写组句（纯简拼 `wmmtqgy` → 我们明天去公园、`wmmtqgyba` → 我们明天去公园吧、`wmdgsh` → 我们的故事会、`zhrmghgcl` → 中华人民共和国成立、`nmtqgy` → 你明天去公园、`bjdxjsjxy` → 北京大学计算机学院；混拼 `womenmtqgy` → 我们明天去公园、`womenmtqgyba` → 我们明天去公园吧、`womenyiqiqugy` → 我们一起去公园、`wsyigexuesheng` → 我是一个学生；`enable_mixed` / `enable_initials` / `enable_sentence` 开关与关闭 bigram 回落「我们的故事或」），以及 bigram 单字同音救援（反向单字索引只收录单字目标、越出常规前 4 的单字同音 `皆` 经 `所愿 → 皆` 接回、`愿你所愿皆成真` 与 `这个词库里有很多词` 首选、关闭 bigram 后不再首选） |
 | `lexicon_eval` | `tests/eval_cases.tsv` 可复现评测集（417 条：全拼词 / 整句 / 简拼 / 前缀 / 简拼与全拼冲突 / 零频低频保留）；输出分类 top1 / top3 / top9 / MRR、词典零频与低频分布、首页候选构成审计；逐条对比 `tests/eval_baseline.tsv`（名次变差或缺失即失败），并写 `eval_report.json`；要求目标全部进入前 9、总 top1 ≥ 95%、整句 top1 ≥ 93%；已知歧义样本另存 `tests/eval_known_limits.tsv` |
 | `bench_smoke` / `bench_fuzzy_smoke` | `qingwu-bench` 隔离配置冒烟（默认与 `--fuzzy 1023`）：打开词典并计时少量按键，输出初始化耗时、延迟分位数与峰值 RSS |
 | `dictionary_*` / `shuangpin_*` / `fuzzy_z_zh` / `fuzzy_f_h` / `fuzzy_ian_iang` / `fuzzy_uan_uang` | 词典索引、组句、简拼、混拼（`dictionary_mixed`：`wsyige` → 我是一个）、小鹤方案加载与部分选词、双拼转换，以及 `z/zh`、`f/h`、`ian/iang`、`uan/uang` 模糊音端到端 |
@@ -493,7 +493,7 @@ Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对�
 
 ### 📦 安装包为什么有 54 MB？
 
-主要来自共约 126 MiB 的两个二进制词典（主索引 72.0 MiB / 1,911,189 条，简拼索引 53.6 MiB / 1,906,400 条），gzip 压缩后安装包约 54 MB。词典用 mmap 只读加载、按需分页，不会整份读入常驻内存。
+主要来自共约 127 MiB 的两个二进制词典（主索引 72.8 MiB / 1,911,189 条，简拼索引 53.9 MiB / 1,906,400 条，含宽前缀 top-16 索引表），gzip 压缩后安装包约 54 MB。词典用 mmap 只读加载、按需分页，不会整份读入常驻内存。
 
 ### 🐞 反馈问题
 

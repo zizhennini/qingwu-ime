@@ -117,6 +117,35 @@ int main(int argc, char** argv) {
         }
         CHECK_MSG(has_shuo, "wide prefix scan keeps 说");
 
+        // The generated wide-prefix top-k table must agree with the full
+        // range scan fallback (limit > kPrefixTopK) in selection and order.
+        const char* const kCheckPrefixes[] = {
+            "a", "s", "sh", "zh", "zhong", "xian", "mingtian", "qingwu",
+        };
+        for (const char* prefix : kCheckPrefixes) {
+            const auto scan = dict.prefix(prefix, 17);
+            for (std::size_t limit : {std::size_t(8), std::size_t(16)}) {
+                const auto table = dict.prefix(prefix, limit);
+                bool same =
+                    table.size() == std::min(scan.size(), limit);
+                for (std::size_t i = 0; same && i < table.size(); ++i) {
+                    same = table[i].text == scan[i].text &&
+                           table[i].code == scan[i].code &&
+                           table[i].freq == scan[i].freq;
+                }
+                const std::string label =
+                    std::string("prefix table matches full scan: ") + prefix +
+                    " limit=" + std::to_string(limit);
+                CHECK_MSG(same, label.c_str());
+            }
+        }
+        const auto sh_table = dict.prefix("sh", 8);
+        CHECK_MSG(!sh_table.empty() && sh_table.front().text == "是",
+                  "prefix table keeps top candidate 是");
+        const auto zhong_table = dict.prefix("zhong", 8);
+        CHECK_MSG(!zhong_table.empty() && zhong_table.front().text == "中",
+                  "prefix table keeps top candidate 中");
+
         // A 29-byte code must still be found by the greedy sentence composer;
         // it used to probe only prefixes up to 24 bytes.
         const std::string long_code = "quanmianjianshexiaokangshehui";
@@ -2078,7 +2107,7 @@ int main(int argc, char** argv) {
             {
                 std::ofstream bad(bad_data + "/qingwu.dict.bin",
                                   std::ios::binary | std::ios::trunc);
-                bad.write("QWDICT01", 8);
+                bad.write("QWDICT02", 8);
             }
             qingwu::Engine engine;
             CHECK_MSG(!engine.initialize(bad_data, user_dir),

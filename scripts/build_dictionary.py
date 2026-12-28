@@ -13,14 +13,18 @@ src/core/dict_format.h:
     qingwu.initials.bin  code = syllable initials,     e.g. "nh"
     qingwu.syllables     newline separated legal syllables
 
-Both .bin files share the same (header, sorted entries, string blob) layout so
-the C++ side only needs one mmap based reader.  All data stays little-endian
+Both .bin files share the same (header, sorted entries, string blob, prefix
+table) layout so the C++ side only needs one mmap based reader.  The prefix
+table stores the top-16 highest-frequency entries for every wide prefix range;
+narrow prefixes are still scanned in place.  All data stays little-endian
 fixed width PODs, matching x86_64/aarch64 Linux.
 """
 
 import argparse
+import array
 import functools
 import gzip
+import heapq
 import json
 import os
 import re
@@ -30,10 +34,13 @@ import sys
 import tempfile
 import zipfile
 
-MAGIC = b"QWDICT01"
-VERSION = 1
+MAGIC = b"QWDICT02"
+VERSION = 2
 HEADER_STRUCT = struct.Struct("<8sIIII2I")   # 32 bytes
 ENTRY_STRUCT = struct.Struct("<IIiHH")       # 16 bytes
+PREFIX_NODE_STRUCT = struct.Struct("<IHH")   # 8 bytes
+PREFIX_TOP_K = 16                            # keep in sync with dict_format.h
+PREFIX_HEAVY_THRESHOLD = 128                 # keep in sync with dict_format.h
 CODE_RE = re.compile(r"[^a-z]")
 
 
@@ -338,6 +345,76 @@ def merge_extra(main_entries, initials_entries, extra_entries):
     return added_main, added_initials
 
 
+def build_prefix_index(rows):
+    """Return sorted (prefix_bytes, top_row_indices) for wide prefixes.
+
+    `rows` are the kept (code, -freq, text, freq) tuples in index order. A
+    prefix is stored when its entry range exceeds PREFIX_HEAVY_THRESHOLD; each
+    stored node holds the top PREFIX_TOP_K entries by the runtime selection
+    order (frequency desc, code asc, text asc). The recursion only descends
+    into wide ranges; small child ranges are ranked directly, so the total
+    work stays close to one pass over the heavy levels.
+    """
+    assert PREFIX_HEAVY_THRESHOLD >= PREFIX_TOP_K
+    nodes = []
+    if not rows:
+        return nodes
+
+    def rank_key(index):
+        row = rows[index]
+        # Match the full-range scan tie rule: highest frequency first, then
+        # the earliest code in index order, then text within the same code.
+        return (-row[3], row[0], row[2])
+
+    def top_small(lo, hi):
+        return heapq.nsmallest(
+            PREFIX_TOP_K, range(lo, hi), key=rank_key)
+
+    def build(prefix, prefix_bytes, lo, hi):
+        depth = len(prefix)
+        own_end = lo
+        own_top = []
+        while own_end < hi and rows[own_end][0] == prefix:
+            if len(own_top) < PREFIX_TOP_K:
+                own_top.append(own_end)
+            own_end += 1
+        candidates = list(own_top)
+        i = own_end
+        while i < hi:
+            ch = rows[i][0][depth]
+            j = i + 1
+            while j < hi and rows[j][0][depth] == ch:
+                j += 1
+            if j - i > PREFIX_HEAVY_THRESHOLD:
+                candidates.extend(
+                    build(prefix + ch, prefix_bytes + ch.encode("ascii"), i, j))
+            else:
+                candidates.extend(top_small(i, j))
+            i = j
+        top = heapq.nsmallest(PREFIX_TOP_K, candidates, key=rank_key)
+        nodes.append((prefix_bytes, top))
+        return top
+
+    n = len(rows)
+    i = 0
+    while i < n:
+        code = rows[i][0]
+        if not code:
+            i += 1
+            continue
+        ch = code[0]
+        j = i + 1
+        while j < n and rows[j][0] and rows[j][0][0] == ch:
+            j += 1
+        if j - i > PREFIX_HEAVY_THRESHOLD:
+            build(ch, ch.encode("ascii"), i, j)
+        i = j
+    # The recursion appends children before their parents; the runtime binary
+    # search needs nodes in lexicographic prefix order.
+    nodes.sort(key=lambda item: item[0])
+    return nodes
+
+
 def write_index(path, entries, label):
     """entries: dict (code, text) -> freq -> sorted binary file."""
     ordered = sorted(
@@ -346,10 +423,12 @@ def write_index(path, entries, label):
     )
     blob = bytearray()
     records = []
+    rows = []
     previous_code = None
     previous_offset = 0
     previous_len = 0
-    for code, _neg, text, freq in ordered:
+    for row in ordered:
+        code, _neg, text, freq = row
         code_bytes = code.encode("utf-8")
         text_bytes = text.encode("utf-8")
         if code == previous_code:
@@ -368,19 +447,47 @@ def write_index(path, entries, label):
         records.append(
             ENTRY_STRUCT.pack(code_off, text_off, freq, code_len, len(text_bytes))
         )
+        rows.append(row)
+    ordered = None
 
+    nodes = build_prefix_index(rows)
+    key_blob = bytearray()
+    node_records = []
+    top_indices = []
+    for prefix_bytes, top in nodes:
+        if len(top) != PREFIX_TOP_K:
+            raise RuntimeError("wide prefix node must hold %d entries" %
+                               PREFIX_TOP_K)
+        node_records.append(
+            PREFIX_NODE_STRUCT.pack(len(key_blob), len(prefix_bytes), 0)
+        )
+        key_blob.extend(prefix_bytes)
+        top_indices.extend(top)
+    top_array = array.array("I", top_indices)
+    if sys.byteorder != "little":
+        top_array.byteswap()
+    prefix_section = (
+        b"".join(node_records) + top_array.tobytes() + bytes(key_blob)
+    )
+
+    base_size = (HEADER_STRUCT.size + len(records) * ENTRY_STRUCT.size +
+                 len(blob))
+    pad = (-base_size) % 8
     header = HEADER_STRUCT.pack(
         MAGIC, VERSION, len(records), len(records) * ENTRY_STRUCT.size,
-        len(blob), 0, 0,
+        len(blob), len(nodes), len(prefix_section),
     )
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "wb") as out:
         out.write(header)
         out.writelines(records)
         out.write(blob)
-    print("  %-24s %8d entries  %6.1f MiB" % (
-        label, len(records), (len(header) + len(records) * ENTRY_STRUCT.size +
-                              len(blob)) / 1048576.0), file=sys.stderr)
+        if pad:
+            out.write(b"\0" * pad)
+        out.write(prefix_section)
+    total_size = base_size + pad + len(prefix_section)
+    print("  %-24s %8d entries %5d prefix nodes  %6.1f MiB" % (
+        label, len(records), len(nodes), total_size / 1048576.0), file=sys.stderr)
 
 
 def main():

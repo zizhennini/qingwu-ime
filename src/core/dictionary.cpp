@@ -7,7 +7,9 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include <limits>
 #include <queue>
+#include <string_view>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -30,12 +32,6 @@ bool valid_code(const DictEntry& e, std::size_t strings_size) {
            e.code_len <= strings_size - e.code_off;
 }
 
-struct FreqGreater {
-    bool operator()(const DictEntry* a, const DictEntry* b) const {
-        return a->freq > b->freq;  // min-heap on frequency
-    }
-};
-
 }  // namespace
 
 Dictionary::~Dictionary() { close(); }
@@ -51,6 +47,11 @@ void Dictionary::close() {
     count_ = 0;
     size_ = 0;
     strings_size_ = 0;
+    prefix_nodes_ = nullptr;
+    prefix_top_ = nullptr;
+    prefix_keys_ = nullptr;
+    prefix_count_ = 0;
+    prefix_keys_size_ = 0;
 }
 
 bool Dictionary::open(const std::string& path) {
@@ -70,12 +71,45 @@ bool Dictionary::open(const std::string& path) {
 
     exact_index_cache_.clear();
     const auto* header = static_cast<const DictHeader*>(mapped);
+    const std::size_t base_size =
+        sizeof(DictHeader) + static_cast<std::size_t>(header->index_bytes) +
+        static_cast<std::size_t>(header->strings_bytes);
     if (std::memcmp(header->magic, kDictMagic, sizeof(kDictMagic)) != 0 ||
         header->version != kDictVersion ||
         header->index_bytes != header->entry_count * sizeof(DictEntry) ||
-        sizeof(DictHeader) + header->index_bytes + header->strings_bytes > file_size) {
+        base_size > file_size) {
         ::munmap(mapped, file_size);
         return false;
+    }
+
+    const std::size_t prefix_count = header->prefix_count;
+    const std::size_t prefix_bytes = header->prefix_bytes;
+    const std::size_t prefix_off = (base_size + 7u) & ~std::size_t(7u);
+    if (prefix_count == 0) {
+        if (prefix_bytes != 0) {
+            ::munmap(mapped, file_size);
+            return false;
+        }
+    } else {
+        if (prefix_count > header->entry_count || prefix_off > file_size ||
+            prefix_bytes > file_size - prefix_off) {
+            ::munmap(mapped, file_size);
+            return false;
+        }
+        const std::uint64_t nodes_bytes =
+            static_cast<std::uint64_t>(prefix_count) * sizeof(PrefixNode);
+        const std::uint64_t top_bytes = static_cast<std::uint64_t>(prefix_count) *
+                                        kPrefixTopK * sizeof(std::uint32_t);
+        if (nodes_bytes + top_bytes > prefix_bytes) {
+            ::munmap(mapped, file_size);
+            return false;
+        }
+        const char* prefix = static_cast<const char*>(mapped) + prefix_off;
+        prefix_nodes_ = reinterpret_cast<const PrefixNode*>(prefix);
+        prefix_top_ = reinterpret_cast<const std::uint32_t*>(prefix + nodes_bytes);
+        prefix_keys_ = prefix + nodes_bytes + top_bytes;
+        prefix_keys_size_ = prefix_bytes - nodes_bytes - top_bytes;
+        prefix_count_ = prefix_count;
     }
 
     data_ = static_cast<const char*>(mapped);
@@ -95,10 +129,33 @@ std::string Dictionary::code_at(const DictEntry& e) const {
 }
 
 std::string Dictionary::text_at(const DictEntry& e) const {
+    std::string_view view;
+    if (!entry_text_view(e, &view)) return {};
+    return std::string(view);
+}
+
+bool Dictionary::entry_text_view(const DictEntry& e,
+                                 std::string_view* out) const {
     if (e.text_off > strings_size_ || e.text_len > strings_size_ - e.text_off) {
-        return {};
+        return false;
     }
-    return std::string(strings_ + e.text_off, e.text_len);
+    if (out) *out = std::string_view(strings_ + e.text_off, e.text_len);
+    return true;
+}
+
+bool Dictionary::entry_better(const DictEntry& a, const DictEntry& b) const {
+    if (a.freq != b.freq) return a.freq > b.freq;
+    // Ties prefer the lexicographically earliest code, matching the scan
+    // order of the full-range fallback (the index is code-sorted).
+    const int code_cmp = compare_code(strings_ + a.code_off, a.code_len,
+                                      strings_ + b.code_off, b.code_len);
+    if (code_cmp != 0) return code_cmp < 0;
+    std::string_view at;
+    std::string_view bt;
+    if (!entry_text_view(a, &at) || !entry_text_view(b, &bt)) {
+        return entry_text_view(a, &at);
+    }
+    return at.compare(bt) < 0;
 }
 
 std::size_t Dictionary::lower_bound_bytes(const char* key,
@@ -186,30 +243,106 @@ bool Dictionary::has_prefix(const std::string& prefix) const {
                        prefix.size()) == 0;
 }
 
+const PrefixNode* Dictionary::find_prefix_node(
+    std::string_view prefix) const {
+    if (!prefix_nodes_ || prefix_count_ == 0) return nullptr;
+    std::size_t lo = 0, hi = prefix_count_;
+    while (lo < hi) {
+        const std::size_t mid = lo + (hi - lo) / 2;
+        const PrefixNode& node = prefix_nodes_[mid];
+        if (node.key_off > prefix_keys_size_ ||
+            node.key_len > prefix_keys_size_ - node.key_off) {
+            return nullptr;
+        }
+        const char* key = prefix_keys_ + node.key_off;
+        const std::size_t n = std::min<std::size_t>(prefix.size(), node.key_len);
+        int cmp = n == 0 ? 0 : std::memcmp(key, prefix.data(), n);
+        if (cmp == 0) {
+            if (node.key_len < prefix.size()) {
+                cmp = -1;
+            } else if (node.key_len > prefix.size()) {
+                cmp = 1;
+            }
+        }
+        if (cmp < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if (lo >= prefix_count_) return nullptr;
+    const PrefixNode& node = prefix_nodes_[lo];
+    if (node.key_off > prefix_keys_size_ ||
+        node.key_len > prefix_keys_size_ - node.key_off ||
+        node.key_len != prefix.size() ||
+        (prefix.size() != 0 &&
+         std::memcmp(prefix_keys_ + node.key_off, prefix.data(),
+                     prefix.size()) != 0)) {
+        return nullptr;
+    }
+    return &node;
+}
+
 std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
                                               std::size_t limit) const {
     std::vector<DictCandidate> result;
     if (!is_open() || prefix.empty() || limit == 0) return result;
+
+    // Wide prefixes have a precomputed top-k list; materialising eight rows
+    // from the index avoids scanning tens of thousands of entries on the
+    // first keystrokes of common syllables. Prefixes absent from the table
+    // have a small range (below the generator threshold) and use the scan.
+    if (limit <= kPrefixTopK) {
+        const PrefixNode* node = find_prefix_node(prefix);
+        if (node) {
+            const std::size_t node_index =
+                static_cast<std::size_t>(node - prefix_nodes_);
+            const std::uint32_t* top =
+                prefix_top_ + node_index * kPrefixTopK;
+            result.reserve(limit);
+            for (std::size_t k = 0; k < limit; ++k) {
+                const std::uint32_t index = top[k];
+                if (index >= count_) continue;
+                const DictEntry& e = entries_[index];
+                std::string text = text_at(e);
+                if (text.empty() && e.text_len != 0) continue;
+                result.push_back(DictCandidate{
+                    std::move(text), code_at(e), e.freq});
+            }
+            std::sort(result.begin(), result.end(),
+                      [](const DictCandidate& a, const DictCandidate& b) {
+                          if (a.freq != b.freq) return a.freq > b.freq;
+                          if (a.text != b.text) return a.text < b.text;
+                          return a.code < b.code;
+                      });
+            return result;
+        }
+    }
+
     const std::size_t start = lower_bound(prefix);
     const std::size_t prefix_len = prefix.size();
     // The whole [prefix, nextPrefix) range is contiguous in the code-sorted
-    // index.  Do not cap the scan: short prefixes such as "sh" or "y" span
-    // 45k-65k rows, and a fixed cap silently dropped high-frequency words
-    // ("说", "与", "子", ...) that happened to sort past the cut-off.
-    // Compare in place and only materialise strings for rows that enter the
-    // bounded top-N heap; that keeps even the widest range allocation-free.
+    // index. Do not cap the scan: short prefixes such as "sh" or "y" span
+    // 45k-100k rows, and a fixed cap silently dropped high-frequency words
+    // ("说", "与", "子", ...) that happened to sort past the cut-off. Compare
+    // in place and only materialise strings for rows that enter the bounded
+    // top-N heap; that keeps even the widest fallback allocation-free.
+    auto better = [this](const DictEntry* a, const DictEntry* b) {
+        return entry_better(*a, *b);
+    };
     std::priority_queue<const DictEntry*, std::vector<const DictEntry*>,
-                        FreqGreater>
-        heap;
+                        decltype(better)>
+        heap(better);
     for (std::size_t i = start; i < count_; ++i) {
         const DictEntry& e = entries_[i];
         if (!valid_code(e, strings_size_) || e.code_len < prefix_len ||
             std::memcmp(strings_ + e.code_off, prefix.data(), prefix_len) != 0) {
             break;
         }
+        if (!entry_text_view(e, nullptr)) continue;
         if (heap.size() < limit) {
             heap.push(&e);
-        } else if (e.freq > heap.top()->freq) {
+        } else if (better(&e, heap.top())) {
             heap.pop();
             heap.push(&e);
         }
@@ -225,7 +358,8 @@ std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
     std::sort(result.begin(), result.end(),
               [](const DictCandidate& a, const DictCandidate& b) {
                   if (a.freq != b.freq) return a.freq > b.freq;
-                  return a.text < b.text;
+                  if (a.text != b.text) return a.text < b.text;
+                  return a.code < b.code;
               });
     return result;
 }
@@ -234,7 +368,7 @@ bool Dictionary::longest_prefix_word(const std::string& input, std::size_t* cons
                                      DictCandidate* out) const {
     if (!is_open() || input.empty()) return false;
     // Probe every prefix length from longest to shortest with an allocation-
-    // free binary search.  The engine accepts up to 64 bytes of pinyin; the
+    // free binary search. The engine accepts up to 64 bytes of pinyin; the
     // old 24-byte limit missed 25-64-byte codes such as the 29-byte
     // quanmianjianshexiaokangshehui (全面建设小康社会).
     const char* base = input.data();

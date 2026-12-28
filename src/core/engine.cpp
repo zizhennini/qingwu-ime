@@ -590,6 +590,7 @@ std::vector<SentenceHypothesis> compose_sentences(
                     edge += kSentenceFinalParticleBonus;
                 }
                 const bool bridge = is_bigram_bridge_word(hit.text);
+                const std::string bridge_head = bigram_bridge_head(hit.text);
                 for (const auto& base : states[i]) {
                     double transition = 0.0;
                     if (bigram && !base.last_word.empty()) {
@@ -621,9 +622,8 @@ std::vector<SentenceHypothesis> compose_sentences(
                         candidate.context_word = base.context_word.empty()
                                                      ? base.last_word
                                                      : base.context_word;
-                    } else {
-                        const std::string head = bigram_bridge_head(hit.text);
-                        if (!head.empty()) candidate.context_word = head;
+                    } else if (!bridge_head.empty()) {
+                        candidate.context_word = bridge_head;
                     }
                     candidate.has_multi_char_word =
                         base.has_multi_char_word || characters > 1;
