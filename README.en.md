@@ -1,4 +1,4 @@
-# 🪶 Qingwu IME
+# 🧧 Qingwu IME · New Year 2027
 
 [简体中文](README.md) · [English](README.en.md)
 
@@ -9,6 +9,11 @@
 [![license](https://img.shields.io/github/license/zizhennini/qingwu-ime?style=flat-square&color=34d399)](LICENSE)
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
+[![New Year 2027](https://img.shields.io/badge/%E9%9D%92%E6%A2%A7%E6%96%B0%E5%B2%81-2027-b91c1c?style=flat-square&labelColor=7f1d1d)](docs/qingwu-ime-linux.html)
+[![2027 Limited](https://img.shields.io/badge/2027%20%E9%99%90%E5%AE%9A-%E9%9F%B3%E7%AC%A6%20%2B%20%E7%83%9F%E8%8A%B1-d4a458?style=flat-square&labelColor=7f1d1d)](docs/qingwu-ime-linux.html)
+
+> 🏮 **Qingwu New Year 2027 · limited edition**: a lacquer-scarlet gradient, a 1px gold border and a gilded first candidate; keys launch notes near the caret and commits set off small fireworks.<br>
+> Pick “青梧新岁” under the tray's theme menu, and tune the effect in the top-level “2027 新岁特效” submenu.
 
 > 🎯 **Project**: Qingwu IME ([`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)) · 🏷️ **Latest release**: [**v0.3.0**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.3.0) · 📦 **Packages**: GitHub Releases (Ubuntu 20.04–26.04 amd64; Ubuntu 22.04+ also arm64) · 🖥️ **Live demo**: [zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
@@ -17,10 +22,8 @@
 - ✍️ **Paired punctuation and quick input**: brackets and quotes auto-close with the caret inside; the matching closing key skips ahead. In full pinyin, `v1`–`v9` pick symbol sets (including Greek letters, box drawing and emoji), `vrq` / `vsj` / `vzt` insert date and time, `vjs` calculates, `vrmb` writes RMB uppercase, `vuni` looks up Unicode and `vuuid` generates a UUID; `[` / `]` take the first / last character of a candidate word
 - 🎨 **Configurable candidate window**: horizontal or vertical, 1–10 candidates per page, 13 themes (8 exclusive to Qingwu), mouse selection and paging
 - 🧠 **Offline ranking v3**: complete-sentence commits are remembered per pinyin code as a top「记」candidate; a 517-pair lightweight general word-bigram table reranks dynamic-programming composition, bridges across short numeral+measure phrases (so `喝一杯咖啡` still hits `喝 → 咖啡`) and rescues lower-ranked single-character homophones (`愿你所愿皆成真`); full-pinyin, pure-initials and mixed-pinyin sentences share the same composition scoring, and both features can be disabled independently
-- 🔤 **Simplified / traditional output**: enable `traditional` to convert candidate previews and commits to traditional Chinese using bundled OpenCC mappings, while frequency learning stays keyed by simplified words
+- 🔤 **Simplified / traditional output**: enable `traditional` to convert candidate previews and commits to traditional Chinese using bundled simplified-to-traditional mapping tables, while frequency learning stays keyed by simplified words
 - ⚡ **No restart for settings**: `qingwu-config`, the tray menu, inotify and DBus hot reload; theme changes take effect immediately
-
-> Qingwu continues the [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux). Its dictionary and product behavior follow the Windows [Zhiyi IME](https://github.com/dd1000001000/zhiyi_ime). See [Acknowledgements](#-acknowledgements) for the full upstream and reference list.
 
 ---
 
@@ -48,7 +51,7 @@
 | **Paired punctuation** | `paired_punctuation` (on by default): typing `(`, `[`, `{`, `<` or a quote inserts the paired Chinese punctuation and moves the caret inside; pressing the matching closing key or quote skips over the closing mark instead of duplicating it. Can be turned off in configuration |
 | **Chinese / English** | Fcitx 4 uses the engine's built-in English submode; Fcitx 5 follows the framework-global `Shift` / `Ctrl+Space` |
 | **Frequency learning** | Selection adjusts word frequencies, stored in the XDG data directory and kept across reinstalls |
-| **Traditional output** | Optional `traditional` switch (off by default): candidate previews and commits are converted to traditional Chinese with phrase-first OpenCC rules (for example `头发→頭髮`, `发展→發展`, `软件→軟件`, `周日→週日`), while Latin text, punctuation and emoji stay untouched. Ranking, deduplication and frequency learning keep using simplified text, and the switch applies immediately. Uses bundled OpenCC character/phrase mappings (Apache-2.0) |
+| **Traditional output** | Optional `traditional` switch (off by default): candidate previews and commits are converted to traditional Chinese with phrase-first mapping rules (for example `头发→頭髮`, `发展→發展`, `软件→軟件`, `周日→週日`), while Latin text, punctuation and emoji stay untouched. Ranking, deduplication and frequency learning keep using simplified text, and the switch applies immediately. Uses bundled character/phrase mapping tables |
 
 ### 🎨 Candidate window
 
@@ -69,13 +72,11 @@
 ### 🐱 Desktop pet
 
 - `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, eyes and head following the pointer with 2.4x amplified motion, the matching paw landing on the key that was actually pressed, a tail flick on commit, and a nap after a long pause
-- The black cat is drawn live by [KuroCat](https://github.com/chanke17/KuroCat)'s MIT Cairo renderer and CatPhysics (attribution in `third_party/kurocat/NOTICE.txt`); the window, dragging, menu and input plumbing are Qingwu's own
+- The black cat is drawn live by a bundled MIT-licensed Cairo renderer and physics module; the window, dragging, menu and input plumbing are Qingwu's own. Full attribution and licenses are in the acknowledgements at the end of this file
 - The renderer caches static keycap masks at the output scale, and pointer queries and transparent click regions refresh on demand, reducing resident CPU and per-frame drawing cost
 - Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
 - The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
 - On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; pointer tracking uses the bundled GNOME Shell extension “Qingwu Pointer Bridge”, which `qingwu-pet` installs and enables on first run (log out and back in once to activate it; it can be disabled in Extensions), falling back to X11 queries when unavailable; X11 sessions are fully native
-
-> ℹ️ **Not ported** (Windows-only or dependent on closed components): the Laya context recommendation model, offline translation, voice input, taskbar menu, auto-update, backup/migration GUI and IMM compatibility layer. Qingwu ships its own optional local word-bigram reranker and sentence memory, unrelated to the Laya model.
 
 ---
 
@@ -93,9 +94,21 @@ The demo is a standalone static HTML page (typing animation, candidate window, t
 
 ---
 
+## 🧧 Qingwu New Year 2027 · Limited Edition
+
+> 🏮 **Scarlet lacquer, gilded highlights; one-click festive makeover.**
+
+| New Year highlight | Details |
+| --- | --- |
+| 🎨 **Limited skin** | `qingwu-2027` “青梧新岁”: lacquer-scarlet gradient, 1px gold border and gilded first candidate in Fcitx 4 / Fcitx 5 formats |
+| 🎆 **Key effects** | Keys launch notes near the caret and commits fire small fireworks; choose Off / Notes / Fireworks / Notes + Fireworks (default Notes + Fireworks) |
+| 🏮 **One-click switch** | Pick “青梧新岁” under the tray's theme menu; tune the effect in the top-level “2027 新岁特效” submenu, or run `qingwu-config --set theme_effect both` |
+
+---
+
 ## 🎨 Themes (13)
 
-All 13 skins ship in both Fcitx 4 and Fcitx 5 formats. Five follow Qingjian's palettes (palette and font sizing come from the default Qingjian theme; every image and layout metric is redrawn by Qingwu's script); eight are Qingwu originals (including the 2027 New Year limited edition). All themes share one clean rounded-glass panel: a baked shadow, a 1px theme-tinted border, a subtle top highlight and a solid capsule behind the first candidate. The background no longer carries any decorative motif that a 9-patch would stretch; the four concept themes and the 2027 edition differ only in palette, border and highlight (Keycat additionally keeps an original 22px cat-head logo).
+All 13 skins ship in both Fcitx 4 and Fcitx 5 formats. Five are classic ported palettes (every image and layout metric is redrawn by Qingwu's script); eight are Qingwu originals (including the 2027 New Year limited edition). All themes share one clean rounded-glass panel: a baked shadow, a 1px theme-tinted border, a subtle top highlight and a solid capsule behind the first candidate. The background no longer carries any decorative motif that a 9-patch would stretch; the four concept themes and the 2027 edition differ only in palette, border and highlight (Keycat additionally keeps an original 22px cat-head logo).
 
 [![The 13 candidate-window themes and both layouts](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
 
@@ -109,18 +122,18 @@ All 13 skins ship in both Fcitx 4 and Fcitx 5 formats. Five follow Qingjian's pa
 | `qingwu-moss` | **Qingwu Moss**: moss-green dark palette, amber highlight | Qingwu |
 | `qingwu-sakura` | **Qingwu Sakura Mist**: pale pink mist, rose highlight | Qingwu |
 | `qingwu-2027` | **Qingwu New Year 2027**: limited-edition lacquer-scarlet gradient, gold border and gilded highlight, with key notes / commit fireworks | Qingwu |
-| `qingwu-qingjian` | Qingwu Qingjian Green: pale green background, dark green text | Qingjian palette, Qingwu artwork |
-| `qingwu-qingjian-light` | Qingwu Qingjian Light: white background, black text | Qingjian palette, Qingwu artwork |
-| `qingwu-qingjian-dark` | Qingwu Qingjian Dark: black background, white text | Qingjian palette, Qingwu artwork |
-| `qingwu-qingjian-orange` | Qingwu Qingjian Orange: warm orange background, dark brown text | Qingjian palette, Qingwu artwork |
-| `qingwu-qingjian-blue` | Qingwu Qingjian Blue: clear blue background, dark blue text | Qingjian palette, Qingwu artwork |
+| `qingwu-qingjian` | Qingwu Qingjian Green: pale green background, dark green text | Classic palette, Qingwu artwork |
+| `qingwu-qingjian-light` | Qingwu Qingjian Light: white background, black text | Classic palette, Qingwu artwork |
+| `qingwu-qingjian-dark` | Qingwu Qingjian Dark: black background, white text | Classic palette, Qingwu artwork |
+| `qingwu-qingjian-orange` | Qingwu Qingjian Orange: warm orange background, dark brown text | Classic palette, Qingwu artwork |
+| `qingwu-qingjian-blue` | Qingwu Qingjian Blue: clear blue background, dark blue text | Classic palette, Qingwu artwork |
 
 - **Fcitx 5**: open the tray's “皮肤：…” (Themes) dialog to switch directly — “Default” plus the 13 Qingwu skins (14 entries; any other installed Fcitx themes are listed too); selecting writes `Theme=` and sends `ReloadAddonConfig("classicui")` for an immediate repaint. Alternatively set `Theme=qingwu` in `~/.config/fcitx5/conf/classicui.conf` and restart fcitx5
 - **Fcitx 4**: choose it under “Appearance → Skin” in `fcitx-config-gtk3`, or set `[Appearance] SkinName=qingwu` in `~/.config/fcitx/config` and run `fcitx -r`; the tray's “皮肤与主题” dialog works too
 - **Follow the desktop light/dark preference**: enable “Follow system light/dark” in the tray's theme dialog, then choose the skins used for “When light” and “When dark” (defaults: `qingwu-zhuying` / `qingwu`). Every 5 seconds the tray resolves the preference in this order: XDG portal `org.freedesktop.appearance/color-scheme` → GNOME `color-scheme` → the active GTK / XFCE theme name and `prefer-dark` → GNOME `gtk-theme` (GNOME's `default` is not treated as light). If the preference cannot be determined, the current skin is kept. Picking a skin manually turns following off. Following only works while `qingwu-tray` is running; the config keys are `theme_follow_system`, `theme_light` and `theme_dark`.
 - **`qingwu-2027` key effects**: only while `qingwu-2027` is the active skin and `qingwu-tray` is running, keys launch bouncing gilded / cinnabar / cloud-jade / amber notes near the caret and a commit fires a small firework burst. The tray starts a separate XWayland child process on demand for a transparent, click-through, never-focused popup that can be positioned accurately without fighting the Wayland tray surface (zero-width X11 caret rects are treated as valid caret positions); it hides itself (stopping the timer) when idle. Pick “2027 新岁特效: Off / Notes / Fireworks / Notes + Fireworks” from the tray's top-level “2027 新岁特效” submenu (or in the “皮肤…” dialog in flat fallback mode), or run `qingwu-config --set theme_effect notes|fireworks|both|off` (default `both`).
 
-Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/`: the skin's `input.png` becomes a 9-patch background, with 9-patch margins and `ContentMargin` derived from `ShadowPad` / `PanelRadius` in `[SkinInfo]`; the first-candidate capsule reuses the new `highlight.png`, `HighlightColor` uses the theme accent, `HighlightCandidateColor` is chosen automatically for contrast on the capsule, and `HighlightBackgroundColor` is fully transparent so pinyin syllables do not get a colored box; page arrows set no `ClickMargin` so the full hit area stays clickable. Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. The five Qingjian-palette skins keep Qingjian's palette and fcitx_skin.conf template, but every image is redrawn by the script. To rebuild only the eight Qingwu originals:
+Fcitx 5 themes are generated from the Fcitx 4 skins by `scripts/generate_fcitx5_themes.py` and committed under `data/fcitx5-themes/`: the skin's `input.png` becomes a 9-patch background, with 9-patch margins and `ContentMargin` derived from `ShadowPad` / `PanelRadius` in `[SkinInfo]`; the first-candidate capsule reuses the new `highlight.png`, `HighlightColor` uses the theme accent, `HighlightCandidateColor` is chosen automatically for contrast on the capsule, and `HighlightBackgroundColor` is fully transparent so pinyin syllables do not get a colored box; page arrows set no `ClickMargin` so the full hit area stays clickable. Every skin id is prefixed with `qingwu` so it coexists with other IMEs' themes without overwriting them. The five classic-palette skins follow the ported `fcitx_skin.conf` structure and palette, while every image is redrawn by the script; sources and licenses are listed in the acknowledgements at the end. To rebuild only the eight Qingwu originals:
 
 ```bash
 python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
@@ -186,12 +199,12 @@ key (Fcitx KeySym)
 src/core/engine.cpp     —— session state, candidates, composition, learning, punctuation
    ├── dictionary.cpp   —— mmap read-only indexes (full pinyin / initials)
    ├── pinyin.cpp       —— syllable splitting, fuzzy variants, double-pinyin conversion
-   ├── traditional.cpp  —— OpenCC simplified-to-traditional mappings (optional)
+   ├── traditional.cpp  —— simplified-to-traditional mappings (optional)
    ├── bigram.cpp       —— offline word-bigram collocation parser and scorer
    ├── toolbox.cpp      —— local toolbox (calculator / RMB / Unicode / UUID)
-   └── config.cpp       —— XDG configuration (nlohmann/json)
+   └── config.cpp       —— XDG configuration (JSON)
    ▲
-data/                   —— binary dictionaries generated at build time + lightweight bigram table
+data/                   —— binary dictionaries generated from the base lexicon at build time + lightweight bigram table
 ```
 
 The build detects the framework SDKs available on the host (`QINGWU_ENABLE_FCITX4` / `QINGWU_ENABLE_FCITX5`, `AUTO` by default): an Fcitx 5 machine builds only the Fcitx 5 addon, an Fcitx 4 machine only the Fcitx 4 addon; with both installed, both are built and the deb's `Depends` picks `fcitx-bin | fcitx5` based on the actual artifacts. CI overrides auto-detection with `QINGWU_FRONTEND` so each distribution ships only its target framework.
@@ -199,20 +212,6 @@ The build detects the framework SDKs available on the host (`QINGWU_ENABLE_FCITX
 `src/core/` does not depend on Fcitx, X11 or GLib, so `tools/query.cpp` (`qingwu-query`) can replay key sequences without a graphical session; that is what lets `ctest` exercise the core logic as regression tests.
 
 > 🕰️ **Why Fcitx 4 first**: the target machine (Ubuntu 20.04) ran `fcitx 4.2.9.7` by default, and the fcitx5 package was still a 2020 snapshot; supporting Fcitx 4 meant “install, `fcitx -r`, done”. Once the engine was fully decoupled from the framework, the Fcitx 5 adapter followed, and the same code works on both.
-
-### Reused from the Windows version
-
-| Asset | How it is used |
-| --- | --- |
-| Upstream pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` cleans it and rebuilds the initials keys at build time, merging `data/qingwu-extra.tsv` (1,504 curated Qingwu brand, AI, developer-tool and specialist technology terms) and the full phrase supplement `data/qingwu-full.tsv.gz` into 1,911,189 main entries and 1,906,400 initials entries, plus a top-16 candidate table for 15,850 wide prefixes |
-| Untagged upstream phrases (`code=100`) | `scripts/generate_full_lexicon.py` annotates them with pypinyin readings and writes `data/qingwu-full.tsv.gz` (9.0 MiB, committed to the repository; pypinyin is only needed to regenerate that file), merged directly at build time |
-| Pinyin / double-pinyin schemas `schemas/*.schema.json` | Installed as-is and parsed at runtime for double-pinyin mapping |
-| Legal syllable set (`spellings` table) | Generates `qingwu.syllables` for syllable splitting |
-| `default.json` / `themes.json` / `punctuation.json` / English word list | Installed as-is |
-| Binary dictionary design (fixed-width POD + mmap + prefix / initials indexes) | Reimplemented as a self-describing format following `docs/dictionary.md` |
-| Product behavior for composition, initials, fuzzy pinyin, learning, Chinese punctuation and double pinyin | Implemented from upstream documentation and schemas |
-
-The Windows TSF/IMM frontend, named pipes + IOCP, Direct2D candidate window, Win32 settings UI, NSIS installer, WinHTTP/BCrypt updater and DirectML inference are **not reused**: they are replaced by the Fcitx addon, the framework's candidate window, `qingwu-config` and the deb package.
 
 ---
 
@@ -254,7 +253,7 @@ qingwu-config --list-phrases
 | `enable_memory` | 0 / 1 | `1` | Local sentence memory: remember complete-input sentence results and rank them first for the same code |
 | `enable_bigram` | 0 / 1 | `1` | Offline word-bigram context reranking: lightweight general collocation table for composition, falling back automatically when absent |
 | `paired_punctuation` | 0 / 1 | `1` | Auto-close paired Chinese punctuation (brackets / quotes) |
-| `traditional` | 0 / 1 | `0` | Traditional Chinese output: previews and commits use OpenCC mappings; frequency learning stays simplified |
+| `traditional` | 0 / 1 | `0` | Traditional Chinese output: previews and commits use bundled simplified-to-traditional mappings; frequency learning stays simplified |
 | `default_english` | 0 / 1 | `0` | Fcitx 4 only |
 | `theme_follow_system` | 0 / 1 | `0` | Follow the desktop light/dark preference (handled by the tray) |
 | `theme_light` | skin id | `qingwu-zhuying` | Skin used when the desktop prefers light |
@@ -491,7 +490,7 @@ That is not a Qingwu bug. Fcitx 5 follows the framework-global convention: a lig
 
 ### 🧩 Which wins when initials and full pinyin conflict?
 
-Initial keys are generated from **the first letter of every Chinese character**: `办公室` → `bgs`, `中华人民共和国` → `zhrmghg`, `一年` → `yn`. When the same input can be read both as a full-pinyin prefix and as initials (for example `sh` is both a prefix of 「是」… and the initials of 「说话」), the two share one tier and frequency decides: `sh` still leads with common full-pinyin words such as 「是」, while common initials such as `nh` → 「你好」「女孩」 rank above rare zero-frequency full-prefix completions. The build script also re-segments upstream `syllable_ids` by character count: it occasionally split `gong` as `g:o:n:g` (办公室 once produced `bongs`) or merged two syllables into one (图案's `tuan`); those initial keys are now fixed. Full pinyin and sentence composition are unaffected.
+Initial keys are generated from **the first letter of every Chinese character**: `办公室` → `bgs`, `中华人民共和国` → `zhrmghg`, `一年` → `yn`. When the same input can be read both as a full-pinyin prefix and as initials (for example `sh` is both a prefix of 「是」… and the initials of 「说话」), the two share one tier and frequency decides: `sh` still leads with common full-pinyin words such as 「是」, while common initials such as `nh` → 「你好」「女孩」 rank above rare zero-frequency full-prefix completions. The build script also re-segments the base dictionary's `syllable_ids` by character count: it occasionally split `gong` as `g:o:n:g` (办公室 once produced `bongs`) or merged two syllables into one (图案's `tuan`); those initial keys are now fixed. Full pinyin and sentence composition are unaffected.
 
 ### 🖥️ The tray icon does not appear?
 
@@ -519,7 +518,7 @@ qingwu-ime/
 │   └── fcitx5/            # Fcitx 5 adapter
 ├── data/
 │   ├── qingwu-extra.tsv   # curated Qingwu brand, AI, developer-tool and technology terms (1,504 entries, merged at build time)
-│   ├── qingwu-full.tsv.gz # full upstream untagged phrases with pypinyin readings (merged at build time)
+│   ├── qingwu-full.tsv.gz # full untagged phrases with generated readings (merged at build time)
 │   ├── qingwu-bigrams.tsv # offline general word-bigram collocation table (copied to data dir at build time)
 │   ├── skins/             # 13 Fcitx 4 skins (committed generated artifacts)
 │   └── fcitx5-themes/     # matching Fcitx 5 themes (converted by script)
@@ -527,22 +526,31 @@ qingwu-ime/
 ├── tools/                 # qingwu-query, engine regressions and fcitx5 end-to-end tests
 ├── packaging/             # deb control / postinst / postrm
 ├── docs/                  # GitHub Pages demo and README screenshots
-├── vendor/                # upstream dictionary and third-party license notices
+├── vendor/                # base dictionary and third-party license notices
 └── CMakeLists.txt
 ```
 
 ---
 
-## 🙏 Acknowledgements
+## 📄 License
 
-Qingwu stands on these open-source projects; thanks to their authors and communities:
+This port keeps the upstream **GPL-3.0-only** license; dictionary data comes from rime-ice (GPL-3.0-only), full-phrase pinyin annotations used pypinyin (MIT, see `vendor/licenses/data/pypinyin-MIT.txt`), and optional traditional output uses OpenCC 1.1.3 simplified-to-traditional mappings (Apache-2.0, see `vendor/licenses/data/OpenCC-Apache-2.0.txt`). See `vendor/licenses/`, the upstream `NOTICE` and `THIRD_PARTY_NOTICES.txt` for full notices. Fcitx 4 / Fcitx 5 headers and link stubs come from system packages and are used for building only; they are not distributed in the deb.
+
+Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingjian) (GPL-3.0-or-later; see the headers of `scripts/generate_skin.py` and `scripts/generate_fcitx5_themes.py` and the third-party notices).
+
+---
+
+## 🧧 Qingwu New Year 2027 · Acknowledgements
+
+> 🏮 Qingwu stands on these open-source projects; thanks to their authors and communities. All reference projects, upstream sources and third-party acknowledgements are collected here.
 
 | Project | Role in Qingwu |
 | --- | --- |
 | [Zhiyi IME (Windows)](https://github.com/dd1000001000/zhiyi_ime) | Pinyin dictionary, double-pinyin schemas, reference for composition / initials / punctuation behavior |
 | [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux) | Direct upstream and branch base of this project |
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | Input method framework, classic-ui theme format, testfrontend end-to-end test infrastructure |
-| [Qingjian IME](https://github.com/qingjian-team/qingjian) | Source of the five ported Qingjian color skins; its rounded-card style also inspired the Qingwu originals |
+| [Qingjian IME](https://github.com/qingjian-team/qingjian) | Source of the five classic-palette skins (`qingwu-qingjian*`); its rounded-card style also inspired the Qingwu originals |
+| [KuroCat](https://github.com/chanke17/KuroCat) | MIT Cairo renderer and CatPhysics for the desktop cat (attribution in `third_party/kurocat/NOTICE.txt`) |
 | [rime-ice](https://github.com/iDvel/rime-ice) | Dictionary data source (GPL-3.0-only) |
 | [nlohmann/json](https://github.com/nlohmann/json) | JSON parsing in `src/core/config.cpp` (MIT) |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | Design reference for spacing, corners and solid capsule highlight hierarchy in the Qingwu originals (MIT, no assets reused) |
@@ -553,10 +561,16 @@ Qingwu stands on these open-source projects; thanks to their authors and communi
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | Full-pinyin readings for upstream `code=100` phrases (MIT, used only to generate `data/qingwu-full.tsv.gz`; no code redistributed) |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | Simplified-to-traditional character/phrase mapping data for optional traditional output (Apache-2.0, see `vendor/licenses/data/OpenCC-Apache-2.0.txt`) |
 
----
+### Assets reused from Zhiyi IME
 
-## 📄 License
+| Asset | How it is used |
+| --- | --- |
+| Upstream pinyin dictionary (`pinyin.dict.db.zip`) | `scripts/build_dictionary.py` cleans it and rebuilds the initials keys at build time, merging `data/qingwu-extra.tsv` (1,504 curated Qingwu brand, AI, developer-tool and specialist technology terms) and the full phrase supplement `data/qingwu-full.tsv.gz` into 1,911,189 main entries and 1,906,400 initials entries, plus a top-16 candidate table for 15,850 wide prefixes |
+| Untagged upstream phrases (`code=100`) | `scripts/generate_full_lexicon.py` annotates them with pypinyin readings and writes `data/qingwu-full.tsv.gz` (9.0 MiB, committed to the repository; pypinyin is only needed to regenerate that file), merged directly at build time |
+| Pinyin / double-pinyin schemas `schemas/*.schema.json` | Installed as-is and parsed at runtime for double-pinyin mapping |
+| Legal syllable set (`spellings` table) | Generates `qingwu.syllables` for syllable splitting |
+| `default.json` / `themes.json` / `punctuation.json` / English word list | Installed as-is |
+| Binary dictionary design (fixed-width POD + mmap + prefix / initials indexes) | Reimplemented as a self-describing format following `docs/dictionary.md` |
+| Product behavior for composition, initials, fuzzy pinyin, learning, Chinese punctuation and double pinyin | Implemented from upstream documentation and schemas |
 
-This port keeps the upstream **GPL-3.0-only** license; dictionary data comes from rime-ice (GPL-3.0-only), full-phrase pinyin annotations used pypinyin (MIT, see `vendor/licenses/data/pypinyin-MIT.txt`), and optional traditional output uses OpenCC 1.1.3 simplified-to-traditional mappings (Apache-2.0, see `vendor/licenses/data/OpenCC-Apache-2.0.txt`). See `vendor/licenses/`, the upstream `NOTICE` and `THIRD_PARTY_NOTICES.txt` for full notices. Fcitx 4 / Fcitx 5 headers and link stubs come from system packages and are used for building only; they are not distributed in the deb.
-
-Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingjian) (GPL-3.0-or-later; see the headers of `scripts/generate_skin.py` and `scripts/generate_fcitx5_themes.py` and the third-party notices).
+> ℹ️ **Not ported**: the Windows TSF/IMM frontend, named pipes + IOCP, Direct2D candidate window, Win32 settings UI, NSIS installer, WinHTTP/BCrypt updater, DirectML inference, Laya context recommendation model, offline translation, voice input, taskbar menu, auto-update, backup/migration GUI and IMM compatibility layer are outside this port. They are replaced by the Fcitx addon, the framework's candidate window, `qingwu-config` and the deb package. Qingwu ships its own optional local word-bigram reranker and sentence memory, unrelated to the Laya model.

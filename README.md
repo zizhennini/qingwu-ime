@@ -1,4 +1,4 @@
-# 🪶 青梧输入法
+# 🧧 青梧输入法 · 青梧新岁
 
 [简体中文](README.md) · [English](README.en.md)
 
@@ -9,6 +9,11 @@
 [![license](https://img.shields.io/github/license/zizhennini/qingwu-ime?style=flat-square&color=34d399)](LICENSE)
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
+[![青梧新岁](https://img.shields.io/badge/%E9%9D%92%E6%A2%A7%E6%96%B0%E5%B2%81-2027-b91c1c?style=flat-square&labelColor=7f1d1d)](docs/qingwu-ime-linux.html)
+[![2027 限定](https://img.shields.io/badge/2027%20%E9%99%90%E5%AE%9A-%E9%9F%B3%E7%AC%A6%20%2B%20%E7%83%9F%E8%8A%B1-d4a458?style=flat-square&labelColor=7f1d1d)](docs/qingwu-ime-linux.html)
+
+> 🏮 **青梧新岁 · 2027 限定**：朱漆正红渐变底、1px 金边与鎏金首候选；按键弹起音符，上屏绽放小烟花。<br>
+> 在托盘「皮肤」里选择「青梧新岁」即可换装，特效在顶层「2027 新岁特效」中调节。
 
 > 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.3.0**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.3.0) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04–26.04 amd64；22.04 及以上另有 arm64） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
@@ -17,10 +22,8 @@
 - ✍️ **标点成对与快捷输入**：括号引号自动补全并停在中部，再按右半键直接跳过；全拼下 `v1`–`v9` 取符号 / 希腊字母 / 制表符 / Emoji，`vrq` / `vsj` / `vzt` 取日期时间，`vjs` 算数、`vrmb` 人民币大写、`vuni` 查 Unicode、`vuuid` 生成 UUID；`[` / `]` 可从候选词中取首字 / 末字
 - 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、13 套主题（含 8 套青梧专属），鼠标点选与翻页
 - 🧠 **离线排序 v3**：整句提交按完整编码记入本地记忆，下次同编码以「记」候选置顶；517 条轻量通用 word bigram 搭配表辅助动态规划组句重排，并支持跨短数量短语桥接（`喝一杯咖啡` 也能命中 `喝 → 咖啡`）与低频单字同音救援（`愿你所愿皆成真`）；全拼、纯简拼与混拼整句共用组句评分，两者均可独立开关
-- 🔤 **简繁输出可切换**：开启 `traditional` 后候选预览与上屏统一按 OpenCC 规则转为繁体，词频学习仍按简体记录；映射数据随包附带，可离线使用
+- 🔤 **简繁输出可切换**：开启 `traditional` 后候选预览与上屏统一按随包附带的简转繁映射表转为繁体，词频学习仍按简体记录；映射数据随包附带，可离线使用
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
-
-> 青梧由 [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux) 继续开发而来，词库与产品行为参考 Windows 版 [知意输入法](https://github.com/dd1000001000/zhiyi_ime)。完整的上游与参考项目见文末 [「参考项目与致谢」](#-参考项目与致谢)。
 
 ---
 
@@ -48,7 +51,7 @@
 | **标点成对** | 默认开启 `paired_punctuation`：输入 `(`、`[`、`{`、`<` 或引号时插入成对中文标点并把光标停在中部；再按匹配的右半键或引号直接右移跳过，不重复输入，可用配置关闭 |
 | **中英切换** | Fcitx 4 由引擎内置英文子模式处理；Fcitx 5 遵循框架全局的 `Shift` / `Ctrl+Space` |
 | **词频自学习** | 选词后自动调整词频，记录保存在 XDG 数据目录，卸载不丢 |
-| **繁体中文输出** | 可选开关 `traditional`（默认关闭）：候选预览与上屏统一转换为繁体，词组优先（如 `头发→頭髮`、`发展→發展`、`软件→軟件`、`周日→週日`），英文、标点与 Emoji 原样保留；候选排序、去重与词频学习仍使用简体，切换开关即时生效。转换使用随包附带的 OpenCC 简转繁字符 / 词组映射表（Apache-2.0） |
+| **繁体中文输出** | 可选开关 `traditional`（默认关闭）：候选预览与上屏统一转换为繁体，词组优先（如 `头发→頭髮`、`发展→發展`、`软件→軟件`、`周日→週日`），英文、标点与 Emoji 原样保留；候选排序、去重与词频学习仍使用简体，切换开关即时生效。转换使用随包附带的简转繁字符 / 词组映射表 |
 
 ### 🎨 候选窗
 
@@ -69,13 +72,11 @@
 ### 🐱 桌面桌宠
 
 - 登录后 `qingwu-pet` 在桌面右下角显示「梧小喵」，**只在青梧输入法里打字时反应**：待机呼吸眨眼、眼睛和脑袋跟着鼠标大幅转动（2.4 倍跟随）、每颗键都由对应爪尖敲在键帽上、上屏甩尾、长空闲趴下睡觉
-- 黑猫由 [KuroCat](https://github.com/chanke17/KuroCat) 的 MIT Cairo 渲染器与 CatPhysics 实时绘制，署名见 `third_party/kurocat/NOTICE.txt`；窗口、拖动、菜单与输入联动均为青梧自有实现
+- 黑猫由内置的 MIT 许可 Cairo 渲染器与物理模块实时绘制，窗口、拖动、菜单与输入联动均为青梧自有实现；完整署名与许可见文末「参考项目与致谢」
 - 渲染器按输出尺寸缓存键帽静态图形，鼠标查询与透明点击区按需刷新，减少驻留 CPU 与逐帧绘制开销
 - 按住拖动换位置，单击摸头；右键菜单可调大小（75% / 100% / 125%）、暂停动画、退出
 - 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
 - GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；鼠标跟随通过随包附带的 GNOME Shell 扩展「青梧指针桥」读取全局指针，`qingwu-pet` 首次运行会自动安装并启用，注销重新登录一次后生效（可在「扩展」中停用），扩展不可用时回退到 X11 查询；X11 会话完全原生
-
-> ℹ️ **未移植**（Windows 版特有或依赖未公开组件）：Laya 上文推荐模型、离线翻译、语音输入、任务栏菜单、自动更新、备份迁移 GUI、IMM 兼容层。青梧另提供可关闭的本地 word bigram 通用搭配重排与整句记忆，与 Laya 模型无关。
 
 ---
 
@@ -93,9 +94,21 @@
 
 ---
 
+## 🧧 青梧新岁 · 2027 限定
+
+> 🏮 **朱漆正红，鎏金高亮；一键换装，输入有年味。**
+
+| 新岁亮点 | 说明 |
+| --- | --- |
+| 🎨 **限定皮肤** | `qingwu-2027`「青梧新岁」：朱漆正红渐变底、1px 金边与鎏金首候选，Fcitx 4 / Fcitx 5 双格式 |
+| 🎆 **按键特效** | 按键在光标旁弹起音符，上屏触发小烟花；可选「关闭 / 音符 / 烟花 / 音符 + 烟花」，默认音符 + 烟花 |
+| 🏮 **一键启用** | 托盘「皮肤」→「青梧新岁」即可换装；特效在顶层「2027 新岁特效」子菜单中调节，也可用 `qingwu-config --set theme_effect both` |
+
+---
+
 ## 🎨 主题一览（13 套）
 
-13 套皮肤同时提供 Fcitx 4 与 Fcitx 5 两种格式。5 套沿用青简配色（调色板与字号来自青简默认主题，图片与布局由青梧脚本重绘），8 套为青梧专属设计（含 2027 新岁限定）。全部主题统一为干净的圆角玻璃面板：烘焙投影、1px 主题色描边、顶部微高光，首候选是实色胶囊高亮。背景不再放任何会被 9-patch 拉伸的装饰纹样，四套概念主题与 2027 新岁限定只靠配色、描边与高亮区分（键猫额外保留一枚 22px 原创猫头 logo）。
+13 套皮肤同时提供 Fcitx 4 与 Fcitx 5 两种格式。5 套为经典移植配色（全部图片与布局由青梧脚本重绘），8 套为青梧专属设计（含 2027 新岁限定）。全部主题统一为干净的圆角玻璃面板：烘焙投影、1px 主题色描边、顶部微高光，首候选是实色胶囊高亮。背景不再放任何会被 9-patch 拉伸的装饰纹样，四套概念主题与 2027 新岁限定只靠配色、描边与高亮区分（键猫额外保留一枚 22px 原创猫头 logo）。
 
 [![13 套候选窗主题与横竖排](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
 
@@ -109,18 +122,18 @@
 | `qingwu-moss` | **青梧苔原**：苔绿暗色、琥珀高亮 | 青梧专属 |
 | `qingwu-sakura` | **青梧樱雾**：浅粉晨雾、玫红高亮 | 青梧专属 |
 | `qingwu-2027` | **青梧新岁**：2027 新岁限定，朱漆正红渐变、金边与鎏金高亮，配按键音符 / 上屏烟花特效 | 青梧专属 |
-| `qingwu-qingjian` | 青梧青简绿：淡绿底、深绿字 | 青简配色 · 青梧绘制 |
-| `qingwu-qingjian-light` | 青梧简白：白底黑字 | 青简配色 · 青梧绘制 |
-| `qingwu-qingjian-dark` | 青梧深黑：黑底白字 | 青简配色 · 青梧绘制 |
-| `qingwu-qingjian-orange` | 青梧青简橙：暖橙底、深棕字 | 青简配色 · 青梧绘制 |
-| `qingwu-qingjian-blue` | 青梧青简蓝：晴蓝底、深蓝字 | 青简配色 · 青梧绘制 |
+| `qingwu-qingjian` | 青梧青简绿：淡绿底、深绿字 | 经典配色 · 青梧绘制 |
+| `qingwu-qingjian-light` | 青梧简白：白底黑字 | 经典配色 · 青梧绘制 |
+| `qingwu-qingjian-dark` | 青梧深黑：黑底白字 | 经典配色 · 青梧绘制 |
+| `qingwu-qingjian-orange` | 青梧青简橙：暖橙底、深棕字 | 经典配色 · 青梧绘制 |
+| `qingwu-qingjian-blue` | 青梧青简蓝：晴蓝底、深蓝字 | 经典配色 · 青梧绘制 |
 
 - **Fcitx 5**：托盘「皮肤：…」打开「皮肤与主题」对话框直接切换（含「默认」与 13 套青梧皮肤共 14 项，系统里安装的其它 Fcitx 主题也会列出；选用后写 `Theme=` 并补发 `ReloadAddonConfig("classicui")` 即时换肤），或写 `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu` 后重启 fcitx5
 - **Fcitx 4**：`fcitx-config-gtk3` 的「外观 → 皮肤」里选择，或写 `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu`，改完 `fcitx -r` 生效；也可在托盘的「皮肤与主题」对话框切换
 - **深浅色跟随系统**：托盘「皮肤与主题」对话框勾选「深浅色跟随系统」后，分别指定「浅色时使用 / 深色时使用」的皮肤（默认 `qingwu-zhuying` / `qingwu`）。托盘每 5 秒按 XDG portal 的 `org.freedesktop.appearance/color-scheme` → GNOME `color-scheme` → GTK / XFCE 当前主题名与 `prefer-dark` → GNOME `gtk-theme` 的顺序判断桌面偏好（GNOME 的 `default` 不当成浅色），切换系统深浅色时即时换肤；偏好无法判断时保持当前皮肤。手动点选其它皮肤会退出跟随。跟随只在 `qingwu-tray` 运行时生效，对应配置键为 `theme_follow_system`、`theme_light`、`theme_dark`。
 - **`qingwu-2027` 按键特效**：仅当生效皮肤为 `qingwu-2027` 且 `qingwu-tray` 运行时，按键在光标附近弹起鎏金 / 朱红 / 云青 / 琥珀音符，上屏触发小烟花；特效由托盘按需启动的独立 XWayland 子进程绘制成透明、点击穿透、不抢焦点且可精确定位的弹出层（不会与 Wayland 托盘窗口抢后端，X11 下宽度为 0 的插入光标矩形也按真实光标定位），空闲自动隐藏并停止重绘。可在托盘顶层「2027 新岁特效」子菜单（全平铺回退模式下在「皮肤…」对话框）选择「关闭 / 音符 / 烟花 / 音符 + 烟花」，或执行 `qingwu-config --set theme_effect notes|fireworks|both|off`（默认 `both`）。
 
-Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`：背景图复用皮肤的 `input.png` 做 9-patch，9-patch 固定角与 `ContentMargin` 由 `[SkinInfo]` 的 `ShadowPad` / `PanelRadius` 推导；首候选胶囊复用新增的 `highlight.png`，`HighlightColor` 取主题强调色，`HighlightCandidateColor` 按胶囊对比度自动选择可读字色，`HighlightBackgroundColor` 置为全透明以免拼音音节出现色块；翻页箭头不设 `ClickMargin`，保留完整点击区。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。五套青简配色皮肤沿用青简的调色板与 fcitx_skin.conf 模板，全部图片由脚本重绘；只想重建青梧专属的八套皮肤时可执行：
+Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`：背景图复用皮肤的 `input.png` 做 9-patch，9-patch 固定角与 `ContentMargin` 由 `[SkinInfo]` 的 `ShadowPad` / `PanelRadius` 推导；首候选胶囊复用新增的 `highlight.png`，`HighlightColor` 取主题强调色，`HighlightCandidateColor` 按胶囊对比度自动选择可读字色，`HighlightBackgroundColor` 置为全透明以免拼音音节出现色块；翻页箭头不设 `ClickMargin`，保留完整点击区。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。五套经典配色皮肤沿用移植模板的调色板与 `fcitx_skin.conf` 结构，全部图片由脚本重绘；来源与许可见文末「参考项目与致谢」。只想重建青梧专属的八套皮肤时可执行：
 
 ```bash
 python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
@@ -186,12 +199,12 @@ fcitx5 -r                                                             # Fcitx 4 
 src/core/engine.cpp     —— 会话状态、候选生成、组句、自学习、标点
    ├── dictionary.cpp   —— mmap 只读索引（全拼 / 首字母两套）
    ├── pinyin.cpp       —— 音节切分、模糊音变体、双拼转换
-   ├── traditional.cpp  —— OpenCC 简转繁映射（可选繁体输出）
+   ├── traditional.cpp  —— 简转繁映射（可选繁体输出）
    ├── bigram.cpp       —— 离线 word bigram 常用搭配解析与评分
    ├── toolbox.cpp      —— 本地工具箱（算式 / 人民币大写 / Unicode / UUID）
-   └── config.cpp       —— XDG 配置 (nlohmann/json)
+   └── config.cpp       —— XDG 配置（JSON）
    ▲
-data/                   —— 构建期从上游词库生成的二进制词典 + 轻量 bigram 搭配表
+data/                   —— 构建期从基础词库生成的二进制词典 + 轻量 bigram 搭配表
 ```
 
 构建时自动检测主机可用的框架 SDK（`QINGWU_ENABLE_FCITX4` / `QINGWU_ENABLE_FCITX5`，默认 `AUTO`）：Fcitx 5 机器只编 Fcitx 5 插件，Fcitx 4 机器只编 Fcitx 4 插件；两者都装了就都编，deb 的 `Depends` 按实际产物自动生成 `fcitx-bin | fcitx5` 二选一。CI 用 `QINGWU_FRONTEND` 覆盖自动检测，确保每个发行版只生成目标框架的插件。
@@ -199,20 +212,6 @@ data/                   —— 构建期从上游词库生成的二进制词典 
 `src/core/` 不依赖 Fcitx、X11、GLib，`tools/query.cpp`（`qingwu-query`）可以脱离图形环境完整回放按键序列，核心逻辑因此能用 `ctest` 做回归测试。
 
 > 🕰️ **为什么最初是 Fcitx 4**：目标机器（Ubuntu 20.04）默认运行 `fcitx 4.2.9.7`，源里的 fcitx5 还是 2020 年的早期快照；先做 Fcitx 4 可以「装完 `fcitx -r` 就能用」。引擎与框架完全解耦后，Fcitx 5 适配层补齐，同一份代码在两种框架上都能用。
-
-### 从 Windows 版复用了什么
-
-| 资产 | 复用方式 |
-| --- | --- |
-| 上游拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 清洗并补齐简拼，合并 `data/qingwu-extra.tsv`（1,504 条青梧品牌词与 AI / 开发工具 / 科技专用词）与全量词组补充 `data/qingwu-full.tsv.gz`，生成 1,911,189 条主索引与 1,906,400 条简拼索引，并为 15,850 个宽前缀写入 top-16 候选表 |
-| 上游未标注词组（`code=100`） | 由 `scripts/generate_full_lexicon.py` 用 pypinyin 标注完整拼音后写入 `data/qingwu-full.tsv.gz`（9.0 MiB，随仓库提交；仅在重新生成该文件时需要 pypinyin），构建期直接合并 |
-| 拼音 / 双拼方案 `schemas/*.schema.json` | 原样随包安装，运行时直接解析双拼映射 |
-| 合法音节集合 (`spellings` 表) | 生成 `qingwu.syllables`，供音节切分使用 |
-| `default.json` / `themes.json` / `punctuation.json` / 英文词表 | 原样随包安装 |
-| 二进制词典的设计（定宽 POD + mmap + 前缀 / 简拼索引） | 按 `docs/dictionary.md` 的思路重新实现为自描述格式 |
-| 组句、简拼、模糊音、自学习、中文标点、双拼的产品行为 | 按上游文档与 schema 实现 |
-
-Windows 版的 TSF/IMM 前端、命名管道 + IOCP、Direct2D 候选窗、Win32 设置程序、NSIS 安装器、WinHTTP/BCrypt 更新、DirectML 推理在本移植中**不复用**：它们分别由 Fcitx 插件、框架自带候选窗、`qingwu-config`、deb 包替代。
 
 ---
 
@@ -254,7 +253,7 @@ qingwu-config --list-phrases
 | `enable_memory` | 0 / 1 | `1` | 本地整句记忆：记住完整输入的组句结果，下次同编码优先 |
 | `enable_bigram` | 0 / 1 | `1` | 离线 word bigram 上下文重排：轻量通用搭配表辅助组句，缺失表时自动回退 |
 | `paired_punctuation` | 0 / 1 | `1` | 中文标点成对自动补全（括号 / 引号） |
-| `traditional` | 0 / 1 | `0` | 繁体中文输出：候选预览与上屏按 OpenCC 映射转换，词频仍按简体记录 |
+| `traditional` | 0 / 1 | `0` | 繁体中文输出：候选预览与上屏按随包简转繁映射转换，词频仍按简体记录 |
 | `default_english` | 0 / 1 | `0` | 仅 Fcitx 4 生效 |
 | `theme_follow_system` | 0 / 1 | `0` | 深浅色跟随系统（托盘执行） |
 | `theme_light` | 皮肤 id | `qingwu-zhuying` | 系统浅色时使用的皮肤 |
@@ -490,7 +489,7 @@ Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对�
 
 ### 🧩 简拼和全拼冲突时谁优先？
 
-简拼键按**每个汉字的首字母**生成：`办公室` → `bgs`、`中华人民共和国` → `zhrmghg`、`一年` → `yn`。当同一个输入既能读成全拼前缀又能读成简拼（例如 `sh` 既是「是」…的前缀，也是「说话」的简拼）时，全拼前缀与简拼同属一层、按词频决定先后：`sh` 仍由高频全拼「是」等领先，`nh` 则由常用简拼「你好」「女孩」等排在低频全拼补全（如「嗯哼哼」）之前。构建脚本还会按汉字数重新切分上游的 `syllable_ids`：它偶尔把 `gong` 拆成 `g:o:n:g`（办公室曾生成 `bongs`）或把两个音节并成一个（图案的 `tuan`），这些词条的简拼键现已修正。全拼与组句不受影响。
+简拼键按**每个汉字的首字母**生成：`办公室` → `bgs`、`中华人民共和国` → `zhrmghg`、`一年` → `yn`。当同一个输入既能读成全拼前缀又能读成简拼（例如 `sh` 既是「是」…的前缀，也是「说话」的简拼）时，全拼前缀与简拼同属一层、按词频决定先后：`sh` 仍由高频全拼「是」等领先，`nh` 则由常用简拼「你好」「女孩」等排在低频全拼补全（如「嗯哼哼」）之前。构建脚本还会按汉字数重新切分基础词库的 `syllable_ids`：它偶尔把 `gong` 拆成 `g:o:n:g`（办公室曾生成 `bongs`）或把两个音节并成一个（图案的 `tuan`），这些词条的简拼键现已修正。全拼与组句不受影响。
 
 ### 🖥️ 托盘图标不出现？
 
@@ -518,7 +517,7 @@ qingwu-ime/
 │   └── fcitx5/            # Fcitx 5 适配层
 ├── data/
 │   ├── qingwu-extra.tsv   # 青梧品牌词与 AI / 开发 / 科技专用词补充词库（1,504 条，构建期合并）
-│   ├── qingwu-full.tsv.gz # 上游全量未标注词组及 pypinyin 读音（构建期合并）
+│   ├── qingwu-full.tsv.gz # 全量未标注词组及生成时标注的读音（构建期合并）
 │   ├── qingwu-bigrams.tsv # 离线 word bigram 通用搭配表（构建期复制到数据目录）
 │   ├── skins/             # 13 套 Fcitx 4 皮肤（已提交的生成产物）
 │   └── fcitx5-themes/     # 对应的 Fcitx 5 主题（由脚本转换）
@@ -526,22 +525,31 @@ qingwu-ime/
 ├── tools/                 # qingwu-query、引擎回归与 fcitx5 端到端测试
 ├── packaging/             # deb 的 control / postinst / postrm
 ├── docs/                  # GitHub Pages 演示页与 README 截图
-├── vendor/                # 上游词库与第三方许可证声明
+├── vendor/                # 基础词库与第三方许可证声明
 └── CMakeLists.txt
 ```
 
 ---
 
-## 🙏 参考项目与致谢
+## 📄 许可证
 
-青梧输入法站在这些开源项目的基础上，感谢它们的作者与社区：
+本移植沿用上游的 **GPL-3.0-only**；词库数据来自 rime-ice（GPL-3.0-only），全量词组的拼音标注使用了 pypinyin（MIT，见 `vendor/licenses/data/pypinyin-MIT.txt`），可选繁体输出使用 OpenCC 1.1.3 的简转繁映射数据（Apache-2.0，见 `vendor/licenses/data/OpenCC-Apache-2.0.txt`），完整声明见 `vendor/licenses/`、上游 `NOTICE` 与 `THIRD_PARTY_NOTICES.txt`。Fcitx 4 / Fcitx 5 头文件与链接桩来自系统软件源，仅用于构建，不随 deb 分发。
+
+皮肤部分取自 [qingjian](https://github.com/qingjian-team/qingjian)（GPL-3.0-or-later，见 `scripts/generate_skin.py` 与 `scripts/generate_fcitx5_themes.py` 文件头及第三方声明）。
+
+---
+
+## 🧧 青梧新岁 · 参考项目与致谢
+
+> 🏮 青梧输入法站在这些开源项目的基础上，感谢它们的作者与社区；所有参考项目、上游来源与第三方致谢统一列在这里。
 
 | 项目 | 在青梧中的角色 |
 | --- | --- |
 | [知意输入法（Windows）](https://github.com/dd1000001000/zhiyi_ime) | 拼音词库、双拼 schema、组句 / 简拼 / 标点等产品行为参考 |
 | [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux) | 本项目的直接上游与分支基础 |
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | 输入法框架、classic-ui 主题格式、testfrontend 端到端测试设施 |
-| [青简输入法](https://github.com/qingjian-team/qingjian) | 5 套青简配色皮肤的移植来源；青梧专属主题的圆角卡片风格亦受其启发 |
+| [青简输入法](https://github.com/qingjian-team/qingjian) | 5 套经典配色皮肤（`qingwu-qingjian*`）的移植来源；青梧专属主题的圆角卡片风格亦受其启发 |
+| [KuroCat](https://github.com/chanke17/KuroCat) | 桌宠黑猫的 MIT Cairo 渲染器与 CatPhysics（署名见 `third_party/kurocat/NOTICE.txt`） |
 | [rime-ice](https://github.com/iDvel/rime-ice) | 词库数据来源（GPL-3.0-only） |
 | [nlohmann/json](https://github.com/nlohmann/json) | `src/core/config.cpp` 的 JSON 解析（MIT） |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | 青梧专属主题在留白、圆角与实色胶囊高亮层次上的设计参考（MIT，未直接复用资源） |
@@ -552,10 +560,16 @@ qingwu-ime/
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | 为上游 `code=100` 词组标注完整拼音（MIT，仅生成 `data/qingwu-full.tsv.gz` 时使用，不随包分发代码） |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | 可选繁体输出使用的简转繁字符 / 词组映射数据（Apache-2.0，见 `vendor/licenses/data/OpenCC-Apache-2.0.txt`） |
 
----
+### 从知意输入法复用的资产
 
-## 📄 许可证
+| 资产 | 复用方式 |
+| --- | --- |
+| 上游拼音词库 (`pinyin.dict.db.zip`) | 构建期由 `scripts/build_dictionary.py` 清洗并补齐简拼，合并 `data/qingwu-extra.tsv`（1,504 条青梧品牌词与 AI / 开发工具 / 科技专用词）与全量词组补充 `data/qingwu-full.tsv.gz`，生成 1,911,189 条主索引与 1,906,400 条简拼索引，并为 15,850 个宽前缀写入 top-16 候选表 |
+| 上游未标注词组（`code=100`） | 由 `scripts/generate_full_lexicon.py` 用 pypinyin 标注完整拼音后写入 `data/qingwu-full.tsv.gz`（9.0 MiB，随仓库提交；仅在重新生成该文件时需要 pypinyin），构建期直接合并 |
+| 拼音 / 双拼方案 `schemas/*.schema.json` | 原样随包安装，运行时直接解析双拼映射 |
+| 合法音节集合 (`spellings` 表) | 生成 `qingwu.syllables`，供音节切分使用 |
+| `default.json` / `themes.json` / `punctuation.json` / 英文词表 | 原样随包安装 |
+| 二进制词典的设计（定宽 POD + mmap + 前缀 / 简拼索引） | 按 `docs/dictionary.md` 的思路重新实现为自描述格式 |
+| 组句、简拼、模糊音、自学习、中文标点、双拼的产品行为 | 按上游文档与 schema 实现 |
 
-本移植沿用上游的 **GPL-3.0-only**；词库数据来自 rime-ice（GPL-3.0-only），全量词组的拼音标注使用了 pypinyin（MIT，见 `vendor/licenses/data/pypinyin-MIT.txt`），可选繁体输出使用 OpenCC 1.1.3 的简转繁映射数据（Apache-2.0，见 `vendor/licenses/data/OpenCC-Apache-2.0.txt`），完整声明见 `vendor/licenses/`、上游 `NOTICE` 与 `THIRD_PARTY_NOTICES.txt`。Fcitx 4 / Fcitx 5 头文件与链接桩来自系统软件源，仅用于构建，不随 deb 分发。
-
-皮肤部分取自 [qingjian](https://github.com/qingjian-team/qingjian)（GPL-3.0-or-later，见 `scripts/generate_skin.py` 与 `scripts/generate_fcitx5_themes.py` 文件头及第三方声明）。
+> ℹ️ **未移植**：Windows 版的 TSF/IMM 前端、命名管道 + IOCP、Direct2D 候选窗、Win32 设置程序、NSIS 安装器、WinHTTP/BCrypt 更新、DirectML 推理在本移植中**不复用**，分别由 Fcitx 插件、框架自带候选窗、`qingwu-config`、deb 包替代；Windows 版特有或依赖未公开组件的 Laya 上文推荐模型、离线翻译、语音输入、任务栏菜单、自动更新、备份迁移 GUI、IMM 兼容层也不在移植范围内。青梧另提供可关闭的本地 word bigram 通用搭配重排与整句记忆，与 Laya 模型无关。
