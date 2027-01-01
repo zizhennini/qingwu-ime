@@ -83,6 +83,118 @@ def check_renderer(pet, lib):
     check(True, "commit and pet events are accepted")
 
 
+def check_theme_detection(pet):
+    """Pet follows the active Fcitx skin when it is qingwu-2027."""
+    with tempfile.TemporaryDirectory(prefix="qingwu-pet-theme-") as tmp:
+        root = Path(tmp)
+        f5 = root / "fcitx5/conf/classicui.conf"
+        f4 = root / "fcitx/conf/fcitx-classic-ui.config"
+        f5.parent.mkdir(parents=True); f4.parent.mkdir(parents=True)
+        paths = [(f5, "Theme"), (f4, "SkinType")]
+        f5.write_text("Theme=qingwu-keycat\n", encoding="utf-8")
+        check(pet.current_skin(paths) == "qingwu-keycat",
+              "Fcitx 5 Theme= is read as the active skin")
+        check(pet.newyear_theme_active(paths) is False,
+              "non-2027 skins keep the classic black cat")
+        f5.write_text("#Theme=qingwu-2027\nTheme=qingwu-2027\n", encoding="utf-8")
+        check(pet.newyear_theme_active(paths) is True,
+              "qingwu-2027 activates the New Year outfit")
+        f5.write_text("Theme=qingwu-keycat\n", encoding="utf-8")
+        f4.write_text("[ClassicUI]\nSkinType=\"qingwu-2027\"\n", encoding="utf-8")
+        os.utime(f4, (f5.stat().st_atime, f5.stat().st_mtime + 5))
+        check(pet.newyear_theme_active(paths) is True,
+              "Fcitx 4 SkinType=qingwu-2027 activates it too")
+        check(pet.current_skin(paths) == "qingwu-2027",
+              "the newest skin config wins when both exist")
+        old = os.environ.get("QINGWU_PET_THEME")
+        try:
+            os.environ["QINGWU_PET_THEME"] = "newyear"
+            check(pet.newyear_theme_active(paths) is True,
+                  "QINGWU_PET_THEME=newyear overrides the skin file")
+            os.environ["QINGWU_PET_THEME"] = "default"
+            check(pet.newyear_theme_active(paths) is False,
+                  "QINGWU_PET_THEME=default forces the classic cat")
+            os.environ["QINGWU_PET_THEME"] = "auto"
+            check(pet.newyear_theme_active(paths) is True,
+                  "auto mode follows the skin config again")
+        finally:
+            if old is None:
+                os.environ.pop("QINGWU_PET_THEME", None)
+            else:
+                os.environ["QINGWU_PET_THEME"] = old
+
+
+def check_newyear_render(pet, lib):
+    """The New Year outfit is visibly different and uses the renderer theme API."""
+    cat = pet.Cat(lib)
+    size = cat.width
+    buf = ctypes.create_string_buffer(size * size * 4)
+
+    def frame():
+        cat.tick(1 / 30)
+        cat.render(buf, size, size)
+        return buf.raw
+
+    cat.set_theme(False)
+    classic = frame()
+    check(cat.set_theme(True) is True and cat.theme_newyear is True,
+          "set_theme switches to the New Year outfit")
+    check(cat.set_theme(True) is False,
+          "setting the same theme twice is a no-op")
+    newyear = frame()
+    check(classic != newyear,
+          "the New Year outfit renders a visibly different frame")
+    check(hasattr(cat.lib, "qingwu_cat_get_theme")
+          and cat.lib.qingwu_cat_get_theme() == 1,
+          "the native renderer reports the New Year theme")
+    check(cat.set_theme(False) is True and cat.theme_newyear is False,
+          "switching back restores the classic black cat")
+    check(cat.lib.qingwu_cat_get_theme() == 0,
+          "the native renderer reports the classic theme again")
+
+
+def check_pet_app_theme(pet):
+    """PetApp.refresh_theme updates the cat and marks the input region dirty."""
+    class FakeCat:
+        def __init__(self):
+            self.theme_newyear = None
+
+        def set_theme(self, newyear):
+            self.theme_newyear = bool(newyear)
+            return True
+
+    class FakeWindow:
+        def __init__(self):
+            self._region_dirty = False
+
+    old = os.environ.get("QINGWU_PET_THEME")
+    try:
+        app = object.__new__(pet.PetApp)
+        app.cat = FakeCat()
+        app.window = FakeWindow()
+        app.theme_active = None
+        app.last_theme_check = 0.0
+        app.wake = lambda: None
+
+        os.environ["QINGWU_PET_THEME"] = "newyear"
+        check(app.refresh_theme(force=True) is True,
+              "PetApp switches theme when the skin becomes qingwu-2027")
+        check(app.cat.theme_newyear is True and app.window._region_dirty,
+              "theme switch updates the cat and refreshes the click region")
+        check(app.refresh_theme(force=True) is False,
+              "unchanged theme does not trigger another re-render request")
+
+        os.environ["QINGWU_PET_THEME"] = "default"
+        app.refresh_theme(force=True)
+        check(app.cat.theme_newyear is False,
+              "switching away restores the classic black cat")
+    finally:
+        if old is None:
+            os.environ.pop("QINGWU_PET_THEME", None)
+        else:
+            os.environ["QINGWU_PET_THEME"] = old
+
+
 def check_keymap(lib):
     """Shifted punctuation and keypad keys must land on the same keycaps."""
     lib = ctypes.CDLL(str(lib))
@@ -136,12 +248,17 @@ def check_tick_scheduling(pet):
         def __init__(self):
             self.pointer_calls = []
             self.ticks = []
+            self.theme = None
 
         def pointer(self, x, y, dt):
             self.pointer_calls.append((x, y, dt))
 
         def tick(self, dt):
             self.ticks.append(dt)
+
+        def set_theme(self, newyear):
+            self.theme = bool(newyear)
+            return True
 
     class FakeWindow:
         def __init__(self):
@@ -160,6 +277,8 @@ def check_tick_scheduling(pet):
     app.last_paint = 0.0
     app.last_pointer = None
     app._pointer_dt = 0.0
+    app.theme_active = None
+    app.last_theme_check = 0.0
     app.pointer = lambda: positions.pop(0)
     app.wake = lambda: setattr(app, "last_active", clock[0])
     pet.time = types.SimpleNamespace(monotonic=lambda: clock[0])
@@ -473,6 +592,9 @@ def main():
                else pet.library_path()).resolve()
     check_config(pet)
     check_renderer(pet, lib)
+    check_theme_detection(pet)
+    check_newyear_render(pet, lib)
+    check_pet_app_theme(pet)
     check_keymap(lib)
     check_frame_interval(pet)
     check_pointer_scaling(pet)

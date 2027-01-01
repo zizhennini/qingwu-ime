@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "linux/src/CatRenderer.hpp"
+#include "newyear_outfit_data.h"
 
 namespace {
 
@@ -39,6 +40,9 @@ constexpr double HeadAnchorY = 124.0 - ViewY;
 CatSettings g_settings;
 CatPhysics g_physics;
 InputEngine g_engine;
+SkinSpec g_newyearSkin;
+KeyboardSkinSpec g_newyearKeyboard;
+bool g_newyear = false;
 bool g_ready = false;
 bool g_havePointer = false;
 double g_pointerX = 180.0;
@@ -134,6 +138,56 @@ PhysicalKey mapKeysym(unsigned int sym) {
     }
 }
 
+SkinDecoration sticker(const unsigned char* png, unsigned int size,
+                       SkinAnchorPoint anchor, float offsetX, float offsetY,
+                       float scale, float rotation = 0.0f) {
+    SkinDecoration d;
+    d.png.assign(png, png + size);
+    d.anchor = anchor;
+    d.offsetX = offsetX;
+    d.offsetY = offsetY;
+    d.scale = scale;
+    d.rotation = rotation;
+    return d;
+}
+
+void buildNewYearOutfit() {
+    // Keep the black-cat coat; add the lacquer-red / gold Qingwu New Year
+    // outfit as anchored stickers and a matching keyboard palette.
+    g_newyearSkin = builtInSkin(CatCoatTheme::ClassicBlack);
+    g_newyearSkin.id = "qingwu:2027-newyear";
+    g_newyearSkin.name = "青梧新岁";
+    g_newyearSkin.builtIn = false;
+    g_newyearSkin.decorations.clear();
+    g_newyearSkin.decorations.push_back(sticker(
+        qingwu_pet_newyear::kNewYearHatPng,
+        qingwu_pet_newyear::kNewYearHatPngSize,
+        SkinAnchorPoint::HeadTop, 0.0f, -5.0f, 0.84f));
+    g_newyearSkin.decorations.push_back(sticker(
+        qingwu_pet_newyear::kNewYearScarfPng,
+        qingwu_pet_newyear::kNewYearScarfPngSize,
+        SkinAnchorPoint::Neck, 0.0f, 6.0f, 0.72f));
+    g_newyearSkin.decorations.push_back(sticker(
+        qingwu_pet_newyear::kNewYearTailBowPng,
+        qingwu_pet_newyear::kNewYearTailBowPngSize,
+        SkinAnchorPoint::TailTip, 0.0f, 0.0f, 0.78f, -8.0f));
+
+    g_newyearKeyboard = KeyboardSkinSpec();
+    g_newyearKeyboard.id = "qingwu:2027-keyboard";
+    g_newyearKeyboard.name = "青梧新岁";
+    g_newyearKeyboard.author = "青梧输入法";
+    g_newyearKeyboard.builtIn = false;
+    g_newyearKeyboard.mouseBody = SkinColor::hex(0xB91C1C);
+    g_newyearKeyboard.mouseBorder = SkinColor::hex(0x560A10);
+    g_newyearKeyboard.wheel = SkinColor::hex(0xFAC660);
+    g_newyearKeyboard.base = SkinColor::hex(0x3A0B10);
+    g_newyearKeyboard.deck = SkinColor::hex(0x7A141A);
+    g_newyearKeyboard.key = SkinColor::hex(0xFFF4E8);
+    g_newyearKeyboard.keyBorder = SkinColor::hex(0xD4A458);
+    g_newyearKeyboard.accent = SkinColor::hex(0xFAC660);
+    g_newyearKeyboard.darkText = true;
+}
+
 void initOnce() {
     if (g_ready) return;
     g_ready = true;
@@ -143,6 +197,8 @@ void initOnce() {
     g_settings.keyboardMarquee = true;
     g_settings.whiteOutline = true;
     g_settings.petInteraction = true;
+    g_settings.eyeTheme = EyeColorTheme::NeonChartreuse;
+    buildNewYearOutfit();
 
     const double now = nowSeconds();
     g_engine.lastKeyActivityTime = now;
@@ -169,6 +225,21 @@ int qingwu_cat_view_width() { return (int)ViewW; }
 int qingwu_cat_view_height() { return (int)ViewH; }
 
 void qingwu_cat_init() { initOnce(); }
+
+void qingwu_cat_set_theme(int newyear) {
+    initOnce();
+    const bool wanted = newyear != 0;
+    if (wanted == g_newyear) return;
+    g_newyear = wanted;
+    g_settings.eyeTheme = wanted ? EyeColorTheme::WarmAmber
+                                 : EyeColorTheme::NeonChartreuse;
+    g_physics.triggerPluginBounce();
+}
+
+int qingwu_cat_get_theme() {
+    initOnce();
+    return g_newyear ? 1 : 0;
+}
 
 void qingwu_cat_tick(double dt) {
     initOnce();
@@ -263,7 +334,12 @@ void qingwu_cat_render(unsigned char* data, int width, int height, int stride) {
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
     cairo_scale(cr, (double)width / ViewW, (double)height / ViewH);
     cairo_translate(cr, -ViewX, -ViewY);
-    CatRenderer::draw(cr, g_physics, g_settings);
+    if (g_newyear) {
+        CatRenderer::draw(cr, g_physics, g_settings, g_newyearSkin,
+                          g_newyearKeyboard);
+    } else {
+        CatRenderer::draw(cr, g_physics, g_settings);
+    }
     cairo_destroy(cr);
     cairo_surface_mark_dirty(surface);
     cairo_surface_destroy(surface);

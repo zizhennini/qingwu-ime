@@ -43,6 +43,8 @@ from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 HOME = Path.home()
 CONFIG = HOME / ".config/qingwu/pet.json"
+NEWYEAR_SKIN = "qingwu-2027"
+THEME_CHECK_INTERVAL = 1.0
 DEFAULT_SCALE = 1.0
 SCALES = (0.75, 1.0, 1.25)
 MARGIN_X = 28
@@ -253,6 +255,59 @@ def enable_pointer_extension_setting():
         return "failed"
 
 
+def skin_config_candidates():
+    """(path, key) pairs that store the active Fcitx classic-ui skin."""
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+    return [
+        (config_home / "fcitx5" / "conf" / "classicui.conf", "Theme"),
+        (config_home / "fcitx" / "conf" / "fcitx-classic-ui.config",
+         "SkinType"),
+    ]
+
+
+def read_skin_from_file(path, key):
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        name, value = stripped.split("=", 1)
+        if name.strip() == key:
+            value = value.strip().strip("\"'")
+            if value:
+                return value
+    return None
+
+
+def current_skin(paths=None):
+    """Read the most recently written Fcitx skin config; '' when unknown."""
+    found = []
+    for index, (path, key) in enumerate(paths or skin_config_candidates()):
+        try:
+            modified = Path(path).stat().st_mtime
+        except OSError:
+            modified = -1.0
+        skin = read_skin_from_file(path, key)
+        if skin:
+            found.append((modified, index, skin))
+    if not found:
+        return ""
+    return max(found)[2]
+
+
+def newyear_theme_active(paths=None):
+    """True when the qingwu-2027 skin is active or forced by env/tests."""
+    override = os.environ.get("QINGWU_PET_THEME", "auto").strip().lower()
+    if override in ("1", "newyear", "qingwu-2027", "2027"):
+        return True
+    if override in ("0", "default", "classic", "black"):
+        return False
+    return current_skin(paths) == NEWYEAR_SKIN
+
+
 def load_config(path=CONFIG):
     data = {"x": None, "y": None, "scale": DEFAULT_SCALE}
     try:
@@ -293,9 +348,23 @@ class Cat:
             ctypes.c_double, ctypes.c_double, ctypes.c_double]
         self.lib.qingwu_cat_render.argtypes = [
             ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        self.has_theme_api = hasattr(self.lib, "qingwu_cat_set_theme")
+        if self.has_theme_api:
+            self.lib.qingwu_cat_set_theme.argtypes = [ctypes.c_int]
+            self.lib.qingwu_cat_get_theme.restype = ctypes.c_int
+        self.theme_newyear = False
         self.lib.qingwu_cat_init()
         self.width = self.lib.qingwu_cat_view_width()
         self.height = self.lib.qingwu_cat_view_height()
+
+    def set_theme(self, newyear):
+        newyear = bool(newyear)
+        if newyear == self.theme_newyear:
+            return False
+        self.theme_newyear = newyear
+        if self.has_theme_api:
+            self.lib.qingwu_cat_set_theme(1 if newyear else 0)
+        return True
 
     def tick(self, dt):
         self.lib.qingwu_cat_tick(dt)
@@ -664,6 +733,27 @@ class PetApp:
         self._pointer_bridge_warned = False
         self.socket = PetSocket(self.on_key, self.on_commit, self.quit)
         self.quitting = False
+        self.theme_active = None
+        self.last_theme_check = 0.0
+        self.refresh_theme(force=True)
+
+    def refresh_theme(self, force=False, now=None):
+        """Follow the active Fcitx skin: qingwu-2027 wears the New Year outfit."""
+        if now is None:
+            now = time.monotonic()
+        if not force and now - self.last_theme_check < THEME_CHECK_INTERVAL:
+            return False
+        self.last_theme_check = now
+        active = newyear_theme_active()
+        if active == self.theme_active:
+            return False
+        self.theme_active = active
+        self.cat.set_theme(active)
+        if getattr(self, "window", None) is not None:
+            self.window._region_dirty = True
+            self.wake()
+        LOG.info("桌宠装扮切换：%s", "青梧新岁" if active else "经典黑猫")
+        return True
 
     def ensure_pointer_tracking(self):
         if not gnome_wayland_session():
@@ -747,6 +837,7 @@ class PetApp:
         if self.paused:
             return True
         now = time.monotonic()
+        self.refresh_theme(now=now)
         dt = min(max(now - self.last_tick, 0.0), 0.12)
         self.last_tick = now
         self._pointer_dt = min(self._pointer_dt + dt, 0.12)
@@ -808,8 +899,10 @@ def describe(lib_path=None):
                 running = True
             finally:
                 os.close(lock)
+    theme = "newyear" if newyear_theme_active() else "classic"
     print("pet=%s lib=%s view=%dx%d" % (
         "梧小喵·黑猫", cat.path, cat.width, cat.height))
+    print("theme=%s skin=%s" % (theme, current_skin() or "default"))
     print("socket=%s running=%s" % (path, running))
     print("config=%s" % json.dumps(config, ensure_ascii=False))
     print("display=%s gtk=%s cairo=%s pointer=%s" % (

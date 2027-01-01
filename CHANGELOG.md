@@ -4,6 +4,12 @@
 版本对应的章节，作为 GitHub Release 的“更新内容”。打标签前请先在本文件补上该
 版本的摘要；缺失时工作流会退化为按提交列表生成。
 
+## [Unreleased]
+
+### 变更
+
+- **桌宠「青梧新岁」装扮**：`qingwu-pet` 会自动读取当前 Fcitx 皮肤配置（Fcitx 5 `classicui.conf` 的 `Theme=` / Fcitx 4 `fcitx-classic-ui.config` 的 `SkinType=`）：当皮肤为 `qingwu-2027` 时，黑猫「梧小喵」换上朱漆红金新岁装——虎头帽、金铃围巾、尾巴蝴蝶结、红金配色键盘与琥珀金眼睛；切回其它皮肤自动恢复经典黑猫，位置 / 大小等既有 `pet.json` 配置保持不变。新增 `qingwu_cat_set_theme` / `qingwu_cat_get_theme` 渲染库接口与 C++ 侧贴纸装扮（`scripts/generate_pet_newyear.py` 生成 `src/pet/newyear_outfit_data.h`），`qingwu-pet --check` 报告 `theme=` / `skin=`，支持 `QINGWU_PET_THEME=default|newyear` 临时覆盖；演示页与 README 的桌宠同步展示新岁装扮，`tools/pet_test.py` 覆盖皮肤识别（Fcitx 4/5、注释、最新配置、环境变量）与换装渲染回归。
+
 ## [0.3.0] - 2027-01-01 · 青梧新岁
 
 ### 变更
