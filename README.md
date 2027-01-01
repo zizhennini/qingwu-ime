@@ -78,11 +78,10 @@
 - 渲染器按输出尺寸缓存键帽静态图形，鼠标查询与透明点击区按需刷新，减少驻留 CPU 与逐帧绘制开销
 - 按住拖动换位置，单击摸头；右键菜单可调大小（75% / 100% / 125%）、暂停动画、退出
 - 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
-- **青梧新岁装扮**：当当前输入法皮肤为 `qingwu-2027` 时，「梧小喵」自动换上红金新岁装——虎头帽、鎏金铃铛围巾、尾巴蝴蝶结、红金键盘与琥珀金眼睛；切回其它皮肤会恢复经典黑猫。可用 `QINGWU_PET_THEME=default|newyear` 临时强制外观，`qingwu-pet --check` 会报告当前 `theme=` / `skin=`
 - GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；鼠标跟随通过随包附带的 GNOME Shell 扩展「青梧指针桥」读取全局指针，`qingwu-pet` 首次运行会自动安装并启用，注销重新登录一次后生效（可在「扩展」中停用），扩展不可用时回退到 X11 查询；X11 会话完全原生
 
 <p align="center">
-  <img src="docs/images/qingwu-pet.png" width="240" alt="青梧新岁装扮的桌面桌宠梧小喵" />
+  <img src="docs/images/qingwu-pet.png" width="240" alt="青梧桌面桌宠梧小喵" />
 </p>
 
 ---

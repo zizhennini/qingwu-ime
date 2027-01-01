@@ -78,11 +78,10 @@
 - The renderer caches static keycap masks at the output scale, and pointer queries and transparent click regions refresh on demand, reducing resident CPU and per-frame drawing cost
 - Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
 - The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
-- **Qingwu New Year 2027 outfit**: when the active input-method skin is `qingwu-2027`, 梧小喵 automatically changes into the red-and-gold New Year look — a festive hat, gold-bell scarf, tail bow, red/gold keyboard and warm amber eyes; switching to any other skin restores the classic black cat. Use `QINGWU_PET_THEME=default|newyear` to override the look temporarily; `qingwu-pet --check` reports the active `theme=` / `skin=`
 - On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; pointer tracking uses the bundled GNOME Shell extension “Qingwu Pointer Bridge”, which `qingwu-pet` installs and enables on first run (log out and back in once to activate it; it can be disabled in Extensions), falling back to X11 queries when unavailable; X11 sessions are fully native
 
 <p align="center">
-  <img src="docs/images/qingwu-pet.png" width="240" alt="Qingwu New Year 2027 desktop pet 梧小喵" />
+  <img src="docs/images/qingwu-pet.png" width="240" alt="Qingwu desktop pet 梧小喵" />
 </p>
 
 ---
