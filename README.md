@@ -72,7 +72,7 @@
 - 黑猫由 [KuroCat](https://github.com/chanke17/KuroCat) 的 MIT Cairo 渲染器与 CatPhysics 实时绘制，署名见 `third_party/kurocat/NOTICE.txt`；窗口、拖动、菜单与输入联动均为青梧自有实现
 - 按住拖动换位置，单击摸头；右键菜单可调大小（75% / 100% / 125%）、暂停动画、退出
 - 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
-- GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；X11 会话完全原生
+- GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；鼠标跟随通过随包附带的 GNOME Shell 扩展「青梧指针桥」读取全局指针，`qingwu-pet` 首次运行会自动安装并启用，注销重新登录一次后生效（可在「扩展」中停用），扩展不可用时回退到 X11 查询；X11 会话完全原生
 
 > ℹ️ **未移植**（Windows 版特有或依赖未公开组件）：Laya 上文推荐模型、离线翻译、语音输入、任务栏菜单、自动更新、备份迁移 GUI、IMM 兼容层。青梧另提供可关闭的本地 word bigram 通用搭配重排与整句记忆，与 Laya 模型无关。
 

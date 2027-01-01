@@ -32,12 +32,83 @@ bool valid_code(const DictEntry& e, std::size_t strings_size) {
            e.code_len <= strings_size - e.code_off;
 }
 
+// Word-at-a-time hash for short ASCII pinyin codes. Only the slot selection
+// depends on the hash value; full byte comparison on lookup keeps the cache
+// exact even if two codes collide.
+std::uint64_t hash_code_bytes(const char* data, std::size_t len) {
+    std::uint64_t h = 0x9e3779b97f4a7c15ULL ^
+                      (static_cast<std::uint64_t>(len) << 32);
+    while (len >= 8) {
+        std::uint64_t w = 0;
+        std::memcpy(&w, data, 8);
+        h ^= w;
+        h *= 0xbf58476d1ce4e5b9ULL;
+        h ^= h >> 29;
+        data += 8;
+        len -= 8;
+    }
+    if (len != 0) {
+        std::uint64_t w = 0;
+        std::memcpy(&w, data, len);
+        h ^= w;
+        h *= 0xbf58476d1ce4e5b9ULL;
+        h ^= h >> 29;
+    }
+    h ^= h >> 32;
+    h *= 0xd6e8feb86659fd93ULL;
+    h ^= h >> 32;
+    return h;
+}
+
+void store_cache_words(char* dest, const char* data, std::size_t len) {
+    std::uint64_t* words = reinterpret_cast<std::uint64_t*>(dest);
+    words[0] = 0;
+    words[1] = 0;
+    words[2] = 0;
+    if (len <= 8) {
+        if (len != 0) std::memcpy(&words[0], data, len);
+    } else if (len <= 16) {
+        std::memcpy(&words[0], data, 8);
+        std::memcpy(&words[1], data + len - 8, len - 8);
+    } else {
+        std::memcpy(&words[0], data, 8);
+        std::memcpy(&words[1], data + 8, 8);
+        std::memcpy(&words[2], data + len - 8, len - 16);
+    }
+}
+
+bool cache_words_equal(const char* stored, const char* data, std::size_t len) {
+    const std::uint64_t* words =
+        reinterpret_cast<const std::uint64_t*>(stored);
+    if (len <= 8) {
+        std::uint64_t probe = 0;
+        if (len != 0) std::memcpy(&probe, data, len);
+        return words[0] == probe;
+    }
+    std::uint64_t lo = 0;
+    std::memcpy(&lo, data, 8);
+    if (words[0] != lo) return false;
+    if (len <= 16) {
+        std::uint64_t hi = 0;
+        std::memcpy(&hi, data + len - 8, len - 8);
+        return words[1] == hi;
+    }
+    std::uint64_t mid = 0;
+    std::memcpy(&mid, data + 8, 8);
+    if (words[1] != mid) return false;
+    std::uint64_t hi = 0;
+    std::memcpy(&hi, data + len - 8, len - 16);
+    return words[2] == hi;
+}
+
 }  // namespace
 
 Dictionary::~Dictionary() { close(); }
 
 void Dictionary::close() {
-    exact_index_cache_.clear();
+    std::vector<ExactCacheSlot>().swap(exact_index_cache_);
+    std::vector<std::uint32_t>().swap(prefix_lookup_);
+    std::vector<std::uint32_t>().swap(code2_offsets_);
     if (data_) {
         ::munmap(const_cast<char*>(data_), size_);
         data_ = nullptr;
@@ -69,7 +140,6 @@ bool Dictionary::open(const std::string& path) {
     if (mapped == MAP_FAILED) return false;
     ::madvise(mapped, file_size, MADV_WILLNEED);
 
-    exact_index_cache_.clear();
     const auto* header = static_cast<const DictHeader*>(mapped);
     const std::size_t base_size =
         sizeof(DictHeader) + static_cast<std::size_t>(header->index_bytes) +
@@ -110,6 +180,24 @@ bool Dictionary::open(const std::string& path) {
         prefix_keys_ = prefix + nodes_bytes + top_bytes;
         prefix_keys_size_ = prefix_bytes - nodes_bytes - top_bytes;
         prefix_count_ = prefix_count;
+        std::size_t capacity = 16;
+        while (capacity < prefix_count_ * 2) capacity <<= 1;
+        prefix_lookup_.assign(capacity, 0);
+        const std::size_t mask = capacity - 1;
+        for (std::size_t i = 0; i < prefix_count_; ++i) {
+            const PrefixNode& node = prefix_nodes_[i];
+            if (node.key_off > prefix_keys_size_ ||
+                node.key_len > prefix_keys_size_ - node.key_off) {
+                continue;
+            }
+            const std::uint64_t hash = hash_code_bytes(
+                prefix_keys_ + node.key_off, node.key_len);
+            std::size_t slot = static_cast<std::size_t>(hash) & mask;
+            while (prefix_lookup_[slot] != 0) {
+                slot = (slot + 1) & mask;
+            }
+            prefix_lookup_[slot] = static_cast<std::uint32_t>(i + 1);
+        }
     }
 
     data_ = static_cast<const char*>(mapped);
@@ -118,7 +206,26 @@ bool Dictionary::open(const std::string& path) {
     strings_size_ = header->strings_bytes;
     entries_ = reinterpret_cast<const DictEntry*>(data_ + sizeof(DictHeader));
     strings_ = data_ + sizeof(DictHeader) + header->index_bytes;
+    exact_index_cache_.assign(kExactCacheSlots, ExactCacheSlot{});
+    build_code2_index();
     return true;
+}
+
+void Dictionary::build_code2_index() {
+    code2_offsets_.clear();
+    if (count_ == 0) return;
+    if (count_ > 0xffffffffULL) return;
+    std::vector<std::uint32_t> offsets(26u * 26u + 1u, 0);
+    for (std::size_t bucket = 0; bucket < 26u * 26u; ++bucket) {
+        const char prefix[2] = {
+            static_cast<char>('a' + bucket / 26u),
+            static_cast<char>('a' + bucket % 26u),
+        };
+        offsets[bucket] = static_cast<std::uint32_t>(
+            lower_bound_bytes(prefix, 2));
+    }
+    offsets[26u * 26u] = static_cast<std::uint32_t>(count_);
+    code2_offsets_.swap(offsets);
 }
 
 std::string Dictionary::code_at(const DictEntry& e) const {
@@ -161,6 +268,17 @@ bool Dictionary::entry_better(const DictEntry& a, const DictEntry& b) const {
 std::size_t Dictionary::lower_bound_bytes(const char* key,
                                           std::size_t key_len) const {
     std::size_t lo = 0, hi = count_;
+    if (key_len >= 2 && !code2_offsets_.empty()) {
+        const unsigned char c0 = static_cast<unsigned char>(key[0]);
+        const unsigned char c1 = static_cast<unsigned char>(key[1]);
+        if (c0 >= 'a' && c0 <= 'z' && c1 >= 'a' && c1 <= 'z') {
+            const std::size_t bucket =
+                static_cast<std::size_t>(c0 - 'a') * 26u +
+                static_cast<std::size_t>(c1 - 'a');
+            lo = code2_offsets_[bucket];
+            hi = code2_offsets_[bucket + 1];
+        }
+    }
     while (lo < hi) {
         const std::size_t mid = lo + (hi - lo) / 2;
         const DictEntry& e = entries_[mid];
@@ -179,38 +297,58 @@ std::size_t Dictionary::lower_bound_bytes(const char* key,
     return lo;
 }
 
-std::size_t Dictionary::lower_bound(const std::string& key) const {
+std::size_t Dictionary::lower_bound(std::string_view key) const {
     return lower_bound_bytes(key.data(), key.size());
 }
 
 bool Dictionary::entry_has_code(const DictEntry& e,
-                                const std::string& code) const {
+                                std::string_view code) const {
     return valid_code(e, strings_size_) && e.code_len == code.size() &&
            std::memcmp(strings_ + e.code_off, code.data(), code.size()) == 0;
 }
 
-std::size_t Dictionary::first_exact_index(const std::string& code) const {
-    const auto found = exact_index_cache_.find(code);
-    if (found != exact_index_cache_.end()) return found->second;
+std::size_t Dictionary::first_exact_index(std::string_view code,
+                                          bool* found) const {
+    const std::size_t len = code.size();
+    if (len == 0 || len > kExactCacheCodeBytes ||
+        exact_index_cache_.empty()) {
+        const std::size_t index = lower_bound(code);
+        if (found) {
+            *found = index < count_ &&
+                     entry_has_code(entries_[index], code);
+        }
+        return index;
+    }
+    const std::uint64_t hash = hash_code_bytes(code.data(), len);
+    ExactCacheSlot& slot =
+        exact_index_cache_[static_cast<std::size_t>(hash) &
+                           (kExactCacheSlots - 1)];
+    const std::uint32_t meta = slot.meta;
+    if (exact_cache_len(meta) == len &&
+        cache_words_equal(reinterpret_cast<const char*>(&slot.code0),
+                          code.data(), len)) {
+        if (found) *found = (meta & kMetaFound) != 0;
+        return meta & kMetaIndexMask;
+    }
     const std::size_t index = lower_bound(code);
-    // Keep the hot lookup memo bounded. Clearing wholesale is cheap, rare,
-    // and cannot affect results: a miss simply re-runs the binary search.
-    constexpr std::size_t kMaxExactCacheEntries = 4096;
-    if (exact_index_cache_.size() >= kMaxExactCacheEntries) {
-        exact_index_cache_.clear();
-    }
-    if (index <= UINT32_MAX) {
-        exact_index_cache_.emplace(code, static_cast<std::uint32_t>(index));
-    }
+    const bool ok = index < count_ && entry_has_code(entries_[index], code);
+    slot.meta = exact_cache_meta(index, len, ok);
+    std::uint64_t words[3] = {0, 0, 0};
+    store_cache_words(reinterpret_cast<char*>(words), code.data(), len);
+    slot.code0 = words[0];
+    slot.code1 = words[1];
+    slot.code2 = words[2];
+    if (found) *found = ok;
     return index;
 }
 
-std::vector<DictCandidate> Dictionary::exact(const std::string& code,
+std::vector<DictCandidate> Dictionary::exact(std::string_view code,
                                              std::size_t limit) const {
     std::vector<DictCandidate> result;
     if (!is_open() || code.empty() || limit == 0) return result;
-    std::size_t i = first_exact_index(code);
-    if (i >= count_ || !entry_has_code(entries_[i], code)) return result;
+    bool found = false;
+    std::size_t i = first_exact_index(code, &found);
+    if (!found || i >= count_) return result;
     // Entries with the same code are stored by frequency descending, so the
     // first `limit` rows already are the best candidates. Only reserve once a
     // match exists: sentence composition issues thousands of lookups for
@@ -219,21 +357,86 @@ std::vector<DictCandidate> Dictionary::exact(const std::string& code,
     result.reserve(std::min<std::size_t>(limit, 32));
     for (; i < count_ && result.size() < limit; ++i) {
         const DictEntry& e = entries_[i];
-        if (!entry_has_code(e, code)) break;
+        if (result.size() != 0 && !entry_has_code(e, code)) break;
         std::string text = text_at(e);
         if (text.empty() && e.text_len != 0) break;
-        result.push_back(DictCandidate{std::move(text), code, e.freq});
+        result.push_back(DictCandidate{std::move(text), std::string(code),
+                                       e.freq});
     }
     return result;
 }
 
-bool Dictionary::has_code(const std::string& code) const {
-    if (!is_open() || code.empty()) return false;
-    const std::size_t i = first_exact_index(code);
-    return i < count_ && entry_has_code(entries_[i], code);
+std::size_t Dictionary::exact_views_slow(std::string_view code,
+                                         std::size_t max_count,
+                                         DictCandidateView* out) const {
+    const std::size_t len = code.size();
+    const bool cacheable =
+        len <= kExactCacheCodeBytes && !exact_index_cache_.empty();
+    ExactCacheSlot* slot = nullptr;
+    bool found = false;
+    std::size_t i = 0;
+    if (cacheable) {
+        // Inline first_exact_index() so the cache slot, hash and key store
+        // are reused below to publish the first row; calling the helper and
+        // re-hashing here doubled the cache work on every miss.
+        const std::uint64_t hash = hash_code_bytes(code.data(), len);
+        slot = &exact_index_cache_[static_cast<std::size_t>(hash) &
+                                   (kExactCacheSlots - 1)];
+        const std::uint32_t meta = slot->meta;
+        if (exact_cache_len(meta) == len &&
+            cache_words_equal(reinterpret_cast<const char*>(&slot->code0),
+                              code.data(), len)) {
+            found = (meta & kMetaFound) != 0;
+            i = meta & kMetaIndexMask;
+        } else {
+            i = lower_bound(code);
+            found = i < count_ && entry_has_code(entries_[i], code);
+            slot->meta = exact_cache_meta(i, len, found);
+            std::uint64_t words[3] = {0, 0, 0};
+            store_cache_words(reinterpret_cast<char*>(words), code.data(),
+                              len);
+            slot->code0 = words[0];
+            slot->code1 = words[1];
+            slot->code2 = words[2];
+        }
+    } else {
+        i = lower_bound(code);
+        found = i < count_ && entry_has_code(entries_[i], code);
+    }
+    if (!found || i >= count_) return 0;
+    std::size_t written = 0;
+    for (std::size_t row = i; row < count_ && written < max_count; ++row) {
+        const DictEntry& e = entries_[row];
+        if (written != 0 && !entry_has_code(e, code)) break;
+        std::string_view text;
+        if (!entry_text_view(e, &text)) {
+            if (e.text_len != 0) break;
+            text = {};
+        }
+        out[written++] = DictCandidateView{text, e.freq};
+    }
+    if (slot != nullptr && written != 0 &&
+        out[0].text.size() <= 0xffffu) {
+        const bool has_more =
+            i + 1 < count_ && entry_has_code(entries_[i + 1], code);
+        slot->text_off = static_cast<std::uint32_t>(
+            out[0].text.data() - strings_);
+        slot->freq = out[0].freq;
+        slot->text_len = static_cast<std::uint16_t>(out[0].text.size());
+        slot->meta |= kMetaRowCached | kMetaFirstValid;
+        if (has_more) slot->meta |= kMetaHasMore;
+    }
+    return written;
 }
 
-bool Dictionary::has_prefix(const std::string& prefix) const {
+bool Dictionary::has_code(std::string_view code) const {
+    if (!is_open() || code.empty()) return false;
+    bool found = false;
+    first_exact_index(code, &found);
+    return found;
+}
+
+bool Dictionary::has_prefix(std::string_view prefix) const {
     if (!is_open() || prefix.empty()) return false;
     const std::size_t i = lower_bound(prefix);
     if (i >= count_) return false;
@@ -245,45 +448,31 @@ bool Dictionary::has_prefix(const std::string& prefix) const {
 
 const PrefixNode* Dictionary::find_prefix_node(
     std::string_view prefix) const {
-    if (!prefix_nodes_ || prefix_count_ == 0) return nullptr;
-    std::size_t lo = 0, hi = prefix_count_;
-    while (lo < hi) {
-        const std::size_t mid = lo + (hi - lo) / 2;
-        const PrefixNode& node = prefix_nodes_[mid];
-        if (node.key_off > prefix_keys_size_ ||
-            node.key_len > prefix_keys_size_ - node.key_off) {
-            return nullptr;
-        }
-        const char* key = prefix_keys_ + node.key_off;
-        const std::size_t n = std::min<std::size_t>(prefix.size(), node.key_len);
-        int cmp = n == 0 ? 0 : std::memcmp(key, prefix.data(), n);
-        if (cmp == 0) {
-            if (node.key_len < prefix.size()) {
-                cmp = -1;
-            } else if (node.key_len > prefix.size()) {
-                cmp = 1;
-            }
-        }
-        if (cmp < 0) {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    if (lo >= prefix_count_) return nullptr;
-    const PrefixNode& node = prefix_nodes_[lo];
-    if (node.key_off > prefix_keys_size_ ||
-        node.key_len > prefix_keys_size_ - node.key_off ||
-        node.key_len != prefix.size() ||
-        (prefix.size() != 0 &&
-         std::memcmp(prefix_keys_ + node.key_off, prefix.data(),
-                     prefix.size()) != 0)) {
+    if (!prefix_nodes_ || prefix_count_ == 0 || prefix_lookup_.empty()) {
         return nullptr;
     }
-    return &node;
+    const std::size_t mask = prefix_lookup_.size() - 1;
+    std::size_t slot =
+        static_cast<std::size_t>(
+            hash_code_bytes(prefix.data(), prefix.size())) &
+        mask;
+    for (;;) {
+        const std::uint32_t stored = prefix_lookup_[slot];
+        if (stored == 0) return nullptr;
+        const PrefixNode& node = prefix_nodes_[stored - 1];
+        if (node.key_off <= prefix_keys_size_ &&
+            node.key_len <= prefix_keys_size_ - node.key_off &&
+            node.key_len == prefix.size() &&
+            (prefix.empty() ||
+             std::memcmp(prefix_keys_ + node.key_off, prefix.data(),
+                         prefix.size()) == 0)) {
+            return &node;
+        }
+        slot = (slot + 1) & mask;
+    }
 }
 
-std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
+std::vector<DictCandidate> Dictionary::prefix(std::string_view prefix,
                                               std::size_t limit) const {
     std::vector<DictCandidate> result;
     if (!is_open() || prefix.empty() || limit == 0) return result;
@@ -364,7 +553,113 @@ std::vector<DictCandidate> Dictionary::prefix(const std::string& prefix,
     return result;
 }
 
-bool Dictionary::longest_prefix_word(const std::string& input, std::size_t* consumed,
+std::size_t Dictionary::prefix_rows(std::string_view prefix,
+                                     std::size_t limit, DictRowView* out,
+                                     std::size_t capacity) const {
+    if (!is_open() || prefix.empty() || limit == 0 || !out || capacity == 0) {
+        return 0;
+    }
+    const auto row_comparator = [](const DictRowView& a, const DictRowView& b) {
+        if (a.freq != b.freq) return a.freq > b.freq;
+        if (a.text != b.text) return a.text < b.text;
+        return a.code < b.code;
+    };
+    const auto fill_row = [this](const DictEntry& e, std::string_view code,
+                                 DictRowView* row) -> bool {
+        std::string_view text;
+        if (!entry_text_view(e, &text)) {
+            if (e.text_len != 0) return false;
+            text = {};
+        }
+        row->text = text;
+        row->code = code;
+        row->freq = e.freq;
+        return true;
+    };
+    const std::size_t out_limit = std::min(limit, capacity);
+    if (limit <= kPrefixTopK) {
+        const PrefixNode* node = find_prefix_node(prefix);
+        if (node) {
+            const std::size_t node_index =
+                static_cast<std::size_t>(node - prefix_nodes_);
+            const std::uint32_t* top =
+                prefix_top_ + node_index * kPrefixTopK;
+            // Top entries are scattered across the multi-megabyte index by
+            // frequency, so issue their cache-line fetches together before
+            // materialising rows; otherwise each row stalls in sequence.
+            for (std::size_t k = 0; k < out_limit; ++k) {
+                const std::uint32_t index = top[k];
+                if (index < count_) {
+                    __builtin_prefetch(entries_ + index, 0, 1);
+                }
+            }
+            std::size_t count = 0;
+            for (std::size_t k = 0; k < out_limit; ++k) {
+                const std::uint32_t index = top[k];
+                if (index >= count_) continue;
+                const DictEntry& e = entries_[index];
+                const bool valid = valid_code(e, strings_size_);
+                const std::string_view code =
+                    valid ? std::string_view(strings_ + e.code_off, e.code_len)
+                          : std::string_view{};
+                DictRowView row;
+                if (!fill_row(e, code, &row)) continue;
+                out[count++] = row;
+            }
+            std::sort(out, out + count, row_comparator);
+            return count;
+        }
+    }
+
+    const std::size_t start = lower_bound(prefix);
+    const std::size_t prefix_len = prefix.size();
+    auto better = [this](const DictEntry* a, const DictEntry* b) {
+        return entry_better(*a, *b);
+    };
+    // Bounded top-N heap on the stack for the usual small limits; the engine
+    // asks for at most kPrefixCandidates rows, avoiding even the old small
+    // vector allocation inside the heap container.
+    constexpr std::size_t kStackHeap = 64;
+    const DictEntry* stack_heap[kStackHeap];
+    std::vector<const DictEntry*> heap_storage;
+    const DictEntry** heap = stack_heap;
+    if (out_limit > kStackHeap) {
+        heap_storage.resize(out_limit);
+        heap = heap_storage.data();
+    }
+    std::size_t heap_size = 0;
+    for (std::size_t i = start; i < count_; ++i) {
+        const DictEntry& e = entries_[i];
+        if (!valid_code(e, strings_size_) || e.code_len < prefix_len ||
+            std::memcmp(strings_ + e.code_off, prefix.data(), prefix_len) != 0) {
+            break;
+        }
+        if (!entry_text_view(e, nullptr)) continue;
+        if (heap_size < out_limit) {
+            heap[heap_size++] = &e;
+            std::push_heap(heap, heap + heap_size, better);
+        } else if (better(&e, heap[0])) {
+            std::pop_heap(heap, heap + heap_size, better);
+            heap[heap_size - 1] = &e;
+            std::push_heap(heap, heap + heap_size, better);
+        }
+    }
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < heap_size; ++i) {
+        const DictEntry& e = *heap[i];
+        const bool valid = valid_code(e, strings_size_);
+        const std::string_view code =
+            valid ? std::string_view(strings_ + e.code_off, e.code_len)
+                  : std::string_view{};
+        DictRowView row;
+        if (!fill_row(e, code, &row)) continue;
+        out[count++] = row;
+    }
+    std::sort(out, out + count, row_comparator);
+    return count;
+}
+
+bool Dictionary::longest_prefix_word(std::string_view input, std::size_t* consumed,
                                      DictCandidate* out) const {
     if (!is_open() || input.empty()) return false;
     // Probe every prefix length from longest to shortest with an allocation-
@@ -385,8 +680,8 @@ bool Dictionary::longest_prefix_word(const std::string& input, std::size_t* cons
         if (text.empty() && e.text_len != 0) continue;
         if (consumed) *consumed = len;
         if (out) {
-            const std::string code(base, len);
-            *out = DictCandidate{std::move(text), code, e.freq};
+            *out = DictCandidate{std::move(text), std::string(base, len),
+                                 e.freq};
         }
         return true;
     }

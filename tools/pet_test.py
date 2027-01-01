@@ -218,6 +218,83 @@ def check_socket_unlink_race(pet):
         check(not path.exists(), "stop removes the socket it created")
 
 
+def check_pointer_bridge(pet):
+    """GNOME Wayland bridge: pointer query, window offset, failure backoff."""
+    class Result:
+        def unpack(self):
+            return (321, 654)
+
+    class Bus:
+        def __init__(self):
+            self.calls = []
+
+        def call_sync(self, *args):
+            self.calls.append(args)
+            return Result()
+
+    bus = Bus()
+    check(pet.pointer_bridge_position(bus) == (321.0, 654.0),
+          "pointer bridge parses the global pointer coordinates")
+    check(len(bus.calls) == 1 and
+          bus.calls[0][0] == pet.POINTER_BUS_NAME and
+          bus.calls[0][1] == pet.POINTER_OBJECT_PATH and
+          bus.calls[0][2] == pet.POINTER_INTERFACE and
+          bus.calls[0][3] == "GetPointer",
+          "pointer bridge calls the extension's GetPointer method")
+
+    class Window:
+        def get_position(self):
+            return (100, 50)
+
+    app = object.__new__(pet.PetApp)
+    app.window = Window()
+    app._pointer_bus = bus
+    app._pointer_bridge_failed_at = 0.0
+    app._pointer_bridge_warned = False
+    check(app.pointer() == (221.0, 604.0),
+          "the pet converts the bridge's global pointer to window coordinates")
+
+    class BrokenBus:
+        def __init__(self):
+            self.count = 0
+
+        def call_sync(self, *args):
+            self.count += 1
+            raise RuntimeError("no bridge")
+
+    broken = object.__new__(pet.PetApp)
+    broken.window = Window()
+    broken._pointer_bus = BrokenBus()
+    broken._pointer_bridge_failed_at = 0.0
+    broken._pointer_bridge_warned = False
+    check(broken.pointer_bridge(now=10.0) is None,
+          "a missing bridge falls back instead of raising")
+    check(broken._pointer_bridge_failed_at == 10.0 + pet.POINTER_BRIDGE_RETRY,
+          "bridge failure sets a retry deadline")
+    check(broken.pointer_bridge(now=10.5) is None and
+          broken._pointer_bus.count == 1,
+          "bridge probing backs off between retries")
+
+
+def check_extension_bundle(pet):
+    root = (Path(pet.__file__).resolve().parent.parent / "data" /
+            "gnome-shell-extension" / pet.POINTER_EXTENSION_UUID)
+    check((root / "metadata.json").is_file(),
+          "the GNOME pointer extension metadata is bundled")
+    if (root / "metadata.json").is_file():
+        metadata = json.loads(
+            (root / "metadata.json").read_text(encoding="utf-8"))
+        check(metadata.get("uuid") == pet.POINTER_EXTENSION_UUID,
+              "extension metadata matches the pet's bridge UUID")
+    for name in ("extension-legacy.js", "extension-modern.js"):
+        path = root / name
+        check(path.is_file(), "the GNOME pointer extension ships %s" % name)
+        if path.is_file():
+            source = path.read_text(encoding="utf-8")
+            check("org.qingwu.Pointer" in source and "GetPointer" in source,
+                  "%s exports the pointer bridge interface" % name)
+
+
 def check_socket_path(pet):
     saved = {key: os.environ.get(key) for key in
              ("QINGWU_PET_SOCKET", "XDG_RUNTIME_DIR")}
@@ -262,6 +339,8 @@ def main():
     check_frame_interval(pet)
     check_pointer_scaling(pet)
     check_pointer_shapes(pet)
+    check_pointer_bridge(pet)
+    check_extension_bundle(pet)
     check_socket_quit(pet)
     check_key_payload(pet)
     check_socket_unlink_race(pet)

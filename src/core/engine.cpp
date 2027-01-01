@@ -6,6 +6,7 @@
 #include "toolbox.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -13,11 +14,46 @@
 #include <ctime>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 #include <sys/stat.h>
 #include <unordered_set>
 
 namespace qingwu {
 namespace {
+
+void append_view(std::string& target, std::string_view value) {
+    if (!value.empty()) target.append(value.data(), value.size());
+}
+
+// Small allocation-free set of non-empty borrowed strings. Candidate and
+// sentence lists are capped at 120 entries, so a fixed 256-slot open table on
+// the stack replaces per-refresh std::unordered_set node/bucket allocations.
+// Slots store 1-based indices into the owning vector instead of 16-byte
+// string_views: clearing the table touches 256 bytes instead of 4 KiB.
+struct FlatTextViewSet {
+    static constexpr std::size_t kSlots = 256;
+    std::array<std::uint8_t, kSlots> slots{};
+    const std::vector<Candidate>* values = nullptr;
+
+    explicit FlatTextViewSet(const std::vector<Candidate>& list)
+        : values(&list) {}
+
+    bool insert(std::string_view value, std::size_t index) {
+        if (value.empty() || index >= 254) return false;
+        std::size_t slot =
+            static_cast<std::size_t>(BigramModel::hash_word(value)) &
+            (kSlots - 1);
+        for (;;) {
+            const std::uint8_t stored = slots[slot];
+            if (stored == 0) {
+                slots[slot] = static_cast<std::uint8_t>(index + 1);
+                return true;
+            }
+            if ((*values)[stored - 1].text == value) return false;
+            slot = (slot + 1) & (kSlots - 1);
+        }
+    }
+};
 
 std::string join_path(const std::string& dir, const std::string& name) {
     if (dir.empty()) return name;
@@ -274,7 +310,7 @@ bool is_cjk_codepoint(std::uint32_t cp) {
 // Validate a UTF-8 string and count its Chinese characters. Sentence
 // composition only uses pure-Han dictionary entries, so Latin supplements and
 // malformed mappings cannot leak into a composed sentence.
-bool count_han_codepoints(const std::string& text, std::size_t* count) {
+bool count_han_codepoints_slow(std::string_view text, std::size_t* count) {
     std::size_t pos = 0;
     std::size_t total = 0;
     while (pos < text.size()) {
@@ -314,7 +350,44 @@ bool count_han_codepoints(const std::string& text, std::size_t* count) {
     return total > 0;
 }
 
-bool is_multi_han_word(const std::string& text) {
+__attribute__((always_inline)) inline bool count_han_codepoints(
+    std::string_view text, std::size_t* count) {
+    // Almost every dictionary word is a run of BMP Han characters (3 bytes
+    // each). Validate that shape in a tight block loop and fall back to the
+    // fully general UTF-8 decoder only for anything else.
+    const std::size_t size = text.size();
+    if (size != 0 && size % 3 == 0) {
+        const unsigned char* bytes =
+            reinterpret_cast<const unsigned char*>(text.data());
+        const std::size_t characters = size / 3;
+        bool all_han = true;
+        for (std::size_t i = 0; i < characters; ++i) {
+            const unsigned char b0 = bytes[i * 3];
+            const unsigned char b1 = bytes[i * 3 + 1];
+            const unsigned char b2 = bytes[i * 3 + 2];
+            if ((b0 & 0xf0) != 0xe0 || (b1 & 0xc0) != 0x80 ||
+                (b2 & 0xc0) != 0x80) {
+                all_han = false;
+                break;
+            }
+            const std::uint32_t cp =
+                (static_cast<std::uint32_t>(b0 & 0x0f) << 12) |
+                (static_cast<std::uint32_t>(b1 & 0x3f) << 6) |
+                static_cast<std::uint32_t>(b2 & 0x3f);
+            if (!is_cjk_codepoint(cp)) {
+                all_han = false;
+                break;
+            }
+        }
+        if (all_han) {
+            if (count) *count = characters;
+            return characters > 0;
+        }
+    }
+    return count_han_codepoints_slow(text, count);
+}
+
+bool is_multi_han_word(std::string_view text) {
     std::size_t count = 0;
     return count_han_codepoints(text, &count) && count > 1;
 }
@@ -351,6 +424,64 @@ std::vector<DictCandidate> limit_zero_frequency_variants(
     return source;
 }
 
+std::size_t limit_zero_frequency_rows(DictRowView* rows, std::size_t count,
+                                        std::size_t max_zero_multi) {
+    bool has_positive = false;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (rows[i].freq > 0) {
+            has_positive = true;
+            break;
+        }
+    }
+    if (!has_positive) return count;
+    std::size_t write = 0;
+    std::size_t zero_multi = 0;
+    for (std::size_t read = 0; read < count; ++read) {
+        const DictRowView& row = rows[read];
+        if (row.freq <= 0 && is_multi_han_word(row.text)) {
+            if (zero_multi >= max_zero_multi) continue;
+            ++zero_multi;
+        }
+        rows[write++] = row;
+    }
+    return write;
+}
+
+// std::log10(1 + freq) is evaluated for every candidate edge. Dictionary
+// frequencies are overwhelmingly small integers, so keep exact libm results
+// in a compact table instead of calling libm on every edge (the values are
+// computed once with the same std::log10 call, preserving bit-for-bit scores).
+double log_freq_score(std::int32_t freq) {
+    constexpr std::int32_t kMaxTableFreq = 1024;
+    static const std::array<double, kMaxTableFreq + 1> table = [] {
+        std::array<double, kMaxTableFreq + 1> values{};
+        for (std::int32_t i = 0; i <= kMaxTableFreq; ++i) {
+            values[static_cast<std::size_t>(i)] =
+                std::log10(1.0 + static_cast<double>(i));
+        }
+        return values;
+    }();
+    if (freq <= 0) return table[0];
+    if (freq <= kMaxTableFreq) {
+        return table[static_cast<std::size_t>(freq)];
+    }
+    // Common multi-character words have frequencies well above the table;
+    // a tiny per-thread direct-mapped cache keeps their exact libm values.
+    struct LogCache {
+        std::array<std::uint32_t, 512> keys{};
+        std::array<double, 512> values{};
+    };
+    thread_local LogCache cache;
+    const std::uint32_t key = static_cast<std::uint32_t>(freq);
+    const std::size_t slot =
+        (key * 2654435761u) >> 23;
+    if (cache.keys[slot] == key) return cache.values[slot];
+    const double value = std::log10(1.0 + static_cast<double>(freq));
+    cache.keys[slot] = key;
+    cache.values[slot] = value;
+    return value;
+}
+
 constexpr double kSentenceLengthBonus = 9.5;
 // A positive-frequency dictionary entry matching the complete input is an
 // exact phrase candidate: give it a small tie-break over a segmentation that
@@ -382,14 +513,136 @@ constexpr std::size_t kSentenceWordOptions = 4;
 constexpr std::size_t kSentenceExactScan = 64;
 constexpr std::size_t kSentenceHypotheses = 8;
 
+// Compact immutable-after-write sentence text buffer. It matches the 32-byte
+// footprint of std::string but keeps up to 24 bytes inline (most sentence
+// hypotheses are 2-8 Han characters) and lets composition concatenate two
+// pieces with plain inlined memcpy instead of std::string's out-of-line
+// replace/append helpers. Longer texts fall back to a reusable heap buffer.
+class SentenceText {
+public:
+    static constexpr std::size_t kInlineCapacity = 24;
+    static constexpr std::size_t kStorageSize = 32;
+    static_assert(sizeof(std::string) <= kStorageSize,
+                  "SentenceText must not grow SentenceHypothesis");
+
+    SentenceText() noexcept : size_(0), cap_(0) {}
+    ~SentenceText() {
+        if (cap_ != 0) delete[] heap_data();
+    }
+    SentenceText(const SentenceText& other) : size_(0), cap_(0) {
+        assign(other.view());
+    }
+    SentenceText(SentenceText&& other) noexcept : size_(0), cap_(0) {
+        move_from(other);
+    }
+    SentenceText& operator=(const SentenceText& other) {
+        if (this != &other) assign(other.view());
+        return *this;
+    }
+    SentenceText& operator=(SentenceText&& other) noexcept {
+        if (this != &other) {
+            if (cap_ != 0) delete[] heap_data();
+            size_ = 0;
+            cap_ = 0;
+            move_from(other);
+        }
+        return *this;
+    }
+
+    bool empty() const noexcept { return size_ == 0; }
+    std::size_t size() const noexcept { return size_; }
+    const char* data() const noexcept {
+        return cap_ != 0 ? const_heap_data() : inline_;
+    }
+    std::string_view view() const noexcept {
+        return std::string_view(data(), size_);
+    }
+
+    void clear() noexcept { size_ = 0; }
+
+    void assign(std::string_view value) {
+        const std::size_t len = value.size();
+        char* dst = prepare(len);
+        if (len != 0) std::memcpy(dst, value.data(), len);
+        size_ = static_cast<std::uint32_t>(len);
+    }
+
+    void assign_concat(const SentenceText& base, std::string_view suffix) {
+        const std::size_t base_len = base.size_;
+        const std::size_t suffix_len = suffix.size();
+        const std::size_t total = base_len + suffix_len;
+        char* dst = prepare(total);
+        if (base_len != 0) std::memcpy(dst, base.data(), base_len);
+        if (suffix_len != 0) {
+            std::memcpy(dst + base_len, suffix.data(), suffix_len);
+        }
+        size_ = static_cast<std::uint32_t>(total);
+    }
+
+private:
+    char* prepare(std::size_t total) {
+        if (total <= kInlineCapacity && cap_ == 0) return inline_;
+        if (cap_ == 0 || cap_ < total) {
+            std::size_t grown = cap_ == 0
+                                    ? std::max<std::size_t>(total, 32)
+                                    : cap_ + cap_ / 2;
+            if (grown < total) grown = total;
+            char* fresh = new char[grown];
+            if (cap_ != 0) delete[] heap_data();
+            store_heap(fresh);
+            cap_ = static_cast<std::uint32_t>(grown);
+        }
+        return cap_ != 0 ? heap_data() : inline_;
+    }
+    void move_from(SentenceText& other) noexcept {
+        size_ = other.size_;
+        if (other.cap_ != 0) {
+            store_heap(other.heap_data());
+            cap_ = other.cap_;
+        } else if (size_ != 0) {
+            std::memcpy(inline_, other.inline_, size_);
+        }
+        other.size_ = 0;
+        other.cap_ = 0;
+    }
+    char* heap_data() noexcept {
+        char* value;
+        std::memcpy(&value, inline_, sizeof(value));
+        return value;
+    }
+    const char* const_heap_data() const noexcept {
+        char* value;
+        std::memcpy(&value, inline_, sizeof(value));
+        return value;
+    }
+    void store_heap(char* value) noexcept {
+        std::memcpy(inline_, &value, sizeof(value));
+    }
+
+    // When cap_ == 0 the bytes live in inline_; otherwise the pointer to the
+    // heap buffer is stored in the first bytes of inline_ (POD, no aliasing).
+    char inline_[kInlineCapacity];
+    std::uint32_t size_ = 0;
+    std::uint32_t cap_ = 0;
+};
+static_assert(sizeof(SentenceText) == SentenceText::kStorageSize,
+              "SentenceText layout changed");
+
 struct SentenceHypothesis {
     double score = 0.0;
-    std::string text;
-    std::string last_word;
+    // Poly hash of `text` (append-composable) used only as a fast rejection
+    // filter in the beam duplicate scan; exact text comparison still follows.
+    std::uint64_t text_sig = 0;
+    SentenceText text;
+    // Borrowed from the mmap'ed dictionary string blob (or empty), which
+    // outlives the sentence composition scratch state.
+    std::string_view last_word;
+    std::uint64_t last_word_hash = 0;
     // For hypotheses whose final word is a short numeral+measure phrase,
     // remember the last content word before it so a bigram pair can bridge
     // e.g. 喝 + 一杯 + 咖啡.
-    std::string context_word;
+    std::string_view context_word;
+    std::uint64_t context_word_hash = 0;
     bool has_multi_char_word = false;
     // True once a tokenization used at least one complete multi-letter
     // syllable (not just single-letter initials); mixed lookup uses this to
@@ -397,46 +650,116 @@ struct SentenceHypothesis {
     bool has_full_syllable = false;
 };
 
+constexpr std::uint64_t kTextSigBase = 1099511628211ULL;
+std::uint64_t text_sig_bytes(std::string_view text) {
+    std::uint64_t hash = 0;
+    const unsigned char* data =
+        reinterpret_cast<const unsigned char*>(text.data());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        hash = hash * kTextSigBase + data[i];
+    }
+    return hash;
+}
+const std::array<std::uint64_t, 256>& text_sig_powers() {
+    static const std::array<std::uint64_t, 256> powers = [] {
+        std::array<std::uint64_t, 256> values{};
+        values[0] = 1;
+        for (std::size_t i = 1; i < values.size(); ++i) {
+            values[i] = values[i - 1] * kTextSigBase;
+        }
+        return values;
+    }();
+    return powers;
+}
+
 // Short numeral + measure phrases are grammatical scaffolding rather than
 // content words. Keep the list to complete multi-character tokens so a
 // split like "这/个/是" cannot bridge "这 是" across 个, and a bare "年" cannot
 // bridge "没 有" across it. The bridge lets a content-word bigram such as
 // 喝 -> 咖啡 still fire across 一杯 in "喝一杯咖啡", whether the DP keeps
 // 一杯 as its own token or attaches it to the preceding word (喝一杯).
-const char* const kBigramBridgeWords[] = {
-    "一杯", "一碗", "一瓶", "一盘", "一份", "一个", "一些", "一下",
-    "一点", "一种", "一件", "一位", "一只", "一本", "一张", "一条",
-    "一台", "一辆", "一座", "一间", "一句", "一声", "一次", "一遍",
-    "一趟", "一场", "一段", "一篇", "一页", "一半", "两个", "三个",
-    "几个", "半个", "两杯", "几分钟", "几个小时",
+// Sorted by UTF-8 bytes so is_bigram_bridge_word() can binary-search it.
+constexpr std::string_view kBigramBridgeWords[] = {
+    "一下", "一个", "一些", "一件", "一份", "一位",
+    "一半", "一句", "一只", "一台", "一场", "一声",
+    "一座", "一张", "一本", "一条", "一杯", "一次",
+    "一段", "一点", "一瓶", "一盘", "一碗", "一种",
+    "一篇", "一趟", "一辆", "一遍", "一间", "一页",
+    "三个", "两个", "两杯", "几个", "几个小时", "几分钟",
+    "半个",
 };
 
-bool is_bigram_bridge_word(const std::string& text) {
-    for (const char* word : kBigramBridgeWords) {
-        if (text == word) return true;
+struct BridgeMatch {
+    bool word = false;
+    std::string_view head;
+};
+
+// Bridge tokens are 2-4 Han characters. The last character of every bridge
+// word belongs to a small set (mostly measure words), so a 256-bit hash mask
+// lets the common non-bridge multi-character word skip the suffix checks and
+// the binary search after decoding only its final UTF-8 character.
+inline bool might_have_bridge_tail(std::string_view text) {
+    const std::size_t n = text.size();
+    if (n < 6) return false;
+    const unsigned char b0 = static_cast<unsigned char>(text[n - 3]);
+    const unsigned char b1 = static_cast<unsigned char>(text[n - 2]);
+    const unsigned char b2 = static_cast<unsigned char>(text[n - 1]);
+    if ((b0 & 0xf0) != 0xe0 || (b1 & 0xc0) != 0x80 ||
+        (b2 & 0xc0) != 0x80) {
+        return false;
     }
-    return false;
+    const std::uint32_t cp =
+        (static_cast<std::uint32_t>(b0 & 0x0f) << 12) |
+        (static_cast<std::uint32_t>(b1 & 0x3f) << 6) |
+        static_cast<std::uint32_t>(b2 & 0x3f);
+    if (cp < 0x4e00 || cp > 0x9fff) return false;
+    const std::uint32_t offset = cp - 0x4e00;
+    const std::uint32_t bit =
+        ((offset * 2654435761u) & 0xffffffffu) >> 24;
+    static constexpr std::uint64_t kTailMask[4] = {
+        0x0000824000000238ULL, 0x4040920031000020ULL,
+        0x2010200030000000ULL, 0x20085000025800ULL,
+    };
+    return (kTailMask[bit >> 6] >> (bit & 63)) & 1ULL;
 }
 
-// "喝一杯" is one dictionary token, but the following noun can still use
-// the 喝 -> 咖啡 pair: strip a trailing measure phrase to expose its head.
-std::string bigram_bridge_head(const std::string& text) {
-    for (const char* measure : kBigramBridgeWords) {
-        const std::size_t len = std::strlen(measure);
-        if (text.size() > len &&
-            text.compare(text.size() - len, len, measure) == 0) {
-            return text.substr(0, text.size() - len);
+// Classify a dictionary token for the bigram bridge rules in one pass:
+// `word` is the measure-phrase token itself, `head` strips a trailing measure
+// phrase from a longer token so its head can still bridge a following pair.
+BridgeMatch classify_bigram_bridge_slow(std::string_view text) {
+    BridgeMatch match;
+    const std::size_t n = text.size();
+    if (n <= 12 && n % 3 == 0) {
+        match.word = std::binary_search(std::begin(kBigramBridgeWords),
+                                        std::end(kBigramBridgeWords), text);
+    }
+    if (n > 6) {
+        for (std::string_view measure : kBigramBridgeWords) {
+            if (n > measure.size() &&
+                text.compare(n - measure.size(), measure.size(), measure) ==
+                    0) {
+                match.head = text.substr(0, n - measure.size());
+                break;
+            }
         }
     }
-    return {};
+    return match;
 }
 
-bool is_sentence_final_particle(const std::string& text) {
-    static const char* const kParticles[] = {
+__attribute__((always_inline)) inline BridgeMatch classify_bigram_bridge(
+    std::string_view text) {
+    BridgeMatch match;
+    if (!might_have_bridge_tail(text)) return match;
+    return classify_bigram_bridge_slow(text);
+}
+
+bool is_sentence_final_particle(std::string_view text) {
+    if (text.size() != 3) return false;
+    static constexpr std::string_view kParticles[] = {
         "吧", "吗", "呢", "啊", "呀", "啦", "嘛", "哦",
         "哈", "嗯", "哪", "呐", "哇", "咯", "喽", "呗",
     };
-    for (const char* particle : kParticles) {
+    for (std::string_view particle : kParticles) {
         if (text == particle) return true;
     }
     return false;
@@ -493,58 +816,222 @@ std::vector<int> syllable_counts_with_separators(
     return dist;
 }
 
-std::vector<SentenceHypothesis> compose_sentences(
-    const PinyinTable& pinyin, const Dictionary& dict, const std::string& input,
-    std::size_t limit, const std::vector<int>* explicit_dist = nullptr,
+template <std::size_t Width>
+struct SentenceBeam {
+    // Storage slots stay put; `order` holds the sorted slot indices and the
+    // `rank_*` arrays mirror each hypothesis' key in sorted order. Duplicate,
+    // cutoff and insertion-position scans therefore walk compact contiguous
+    // arrays instead of dereferencing 100-byte hypothesis slots, while the
+    // arrays themselves stay in sync with every insert/upgrade.
+    std::array<SentenceHypothesis, Width> items;
+    std::array<std::uint8_t, Width> order{};
+    std::array<double, Width> rank_score{};
+    std::array<std::uint64_t, Width> rank_sig{};
+    std::size_t count = 0;
+};
+
+// Insert into a fixed-capacity beam sorted by descending score (ties keep
+// insertion order), replacing a lower-scoring duplicate hypothesis. Fixed
+// arrays avoid the per-position vector reallocations that dominated fuzzy
+// sentence composition on ARM.
+template <std::size_t Width>
+void beam_insert(SentenceBeam<Width>& beam, SentenceHypothesis&& candidate) {
+    for (std::size_t i = 0; i < beam.count; ++i) {
+        if (beam.rank_sig[i] != candidate.text_sig) {
+            continue;
+        }
+        const std::uint8_t slot = beam.order[i];
+        SentenceHypothesis& existing = beam.items[slot];
+        if (existing.text.view() == candidate.text.view() &&
+            existing.last_word == candidate.last_word &&
+            existing.context_word == candidate.context_word) {
+            if (candidate.score <= existing.score) return;
+            existing = std::move(candidate);
+            const double score = existing.score;
+            std::size_t pos = 0;
+            while (pos < i && beam.rank_score[pos] >= score) {
+                ++pos;
+            }
+            for (std::size_t k = i; k > pos; --k) {
+                beam.order[k] = beam.order[k - 1];
+                beam.rank_score[k] = beam.rank_score[k - 1];
+                beam.rank_sig[k] = beam.rank_sig[k - 1];
+            }
+            beam.order[pos] = slot;
+            beam.rank_score[pos] = score;
+            beam.rank_sig[pos] = existing.text_sig;
+            return;
+        }
+    }
+    std::size_t pos = 0;
+    while (pos < beam.count && beam.rank_score[pos] >= candidate.score) {
+        ++pos;
+    }
+    if (pos >= Width) return;
+    const std::size_t slot =
+        beam.count < Width ? beam.count : beam.order[Width - 1];
+    if (beam.count < Width) ++beam.count;
+    for (std::size_t k = beam.count - 1; k > pos; --k) {
+        beam.order[k] = beam.order[k - 1];
+        beam.rank_score[k] = beam.rank_score[k - 1];
+        beam.rank_sig[k] = beam.rank_sig[k - 1];
+    }
+    beam.order[pos] = static_cast<std::uint8_t>(slot);
+    beam.rank_score[pos] = candidate.score;
+    beam.rank_sig[pos] = candidate.text_sig;
+    beam.items[slot] = std::move(candidate);
+}
+
+std::size_t compose_sentences(
+    const PinyinTable& pinyin, const Dictionary& dict, std::string_view input,
+    std::size_t limit, std::vector<SentenceHypothesis>& result,
+    const int* explicit_dist = nullptr, std::size_t explicit_dist_size = 0,
     const BigramModel* bigram = nullptr,
     bool rescue_lower_homophones = true) {
-    std::vector<SentenceHypothesis> result;
-    if (input.empty() || limit == 0) return result;
-    std::vector<int> fallback_dist;
-    if (!explicit_dist) fallback_dist = pinyin.min_syllable_counts(input);
-    const std::vector<int>& dist = explicit_dist ? *explicit_dist : fallback_dist;
+    if (input.empty() || limit == 0) return 0;
     const std::size_t n = input.size();
-    if (dist.size() != n + 1 || dist[n] < 3) return result;
+    constexpr std::size_t kStackDist = 128;
+    int stack_dist[kStackDist + 1];
+    std::vector<int> heap_dist;
+    const int* dist_data = nullptr;
+    std::size_t dist_size = 0;
+    if (explicit_dist) {
+        dist_data = explicit_dist;
+        dist_size = explicit_dist_size;
+    } else if (n <= kStackDist) {
+        if (!pinyin.min_syllable_counts_into(input, stack_dist, n + 1)) {
+            return 0;
+        }
+        dist_data = stack_dist;
+        dist_size = n + 1;
+    } else {
+        heap_dist = pinyin.min_syllable_counts(input);
+        dist_data = heap_dist.data();
+        dist_size = heap_dist.size();
+    }
+    if (dist_size != n + 1 || dist_data[n] < 3) return 0;
 
-    std::vector<std::vector<SentenceHypothesis>> states(n + 1);
-    states[0].push_back(SentenceHypothesis{});
+    constexpr std::size_t kScratchStates = 65;
+    thread_local std::array<SentenceBeam<kSentenceBeamWidth>, kScratchStates>
+        scratch_states;
+    std::vector<SentenceBeam<kSentenceBeamWidth>> heap_states;
+    SentenceBeam<kSentenceBeamWidth>* states = scratch_states.data();
+    if (n + 1 > kScratchStates) {
+        heap_states.resize(n + 1);
+        states = heap_states.data();
+    } else {
+        for (std::size_t i = 0; i <= n; ++i) states[i].count = 0;
+    }
+    states[0].items[0] = SentenceHypothesis{};
+    states[0].order[0] = 0;
+    states[0].rank_score[0] = 0.0;
+    states[0].rank_sig[0] = 0;
+    states[0].count = 1;
+    std::array<DictCandidateView, kSentenceExactScan> hit_buffer;
+    const std::array<std::uint64_t, 256>& sig_powers = text_sig_powers();
     for (std::size_t i = 0; i < n; ++i) {
-        if (dist[i] < 0 || states[i].empty()) continue;
+        if (dist_data[i] < 0 || states[i].count == 0) continue;
         // Previous words active at this boundary. Built lazily, once per
         // position, and only if a single-character span has more than the
         // plain unigram options: the bigram model can then rescue a
         // lower-frequency homophone (皆 after 所愿) that fell outside them.
         bool context_words_ready = false;
         bool context_has_single_char = false;
-        std::vector<std::string> context_words;
+        std::array<std::string_view, kSentenceBeamWidth * 2> context_words;
+        std::size_t context_words_count = 0;
+        // Snapshot the fixed state-i beam once per position: every span and
+        // hit below iterates the same bases, so avoiding the order[] indirect
+        // load and repeated Bloom prechecks saves work in the hot loop.
+        struct BaseRef {
+            const SentenceHypothesis* item;
+            std::string_view last_word;
+            std::string_view context_word;
+            std::uint64_t last_word_hash;
+            std::uint64_t context_word_hash;
+            double score;
+            bool sends_last;
+            bool sends_context;
+        };
+        std::array<BaseRef, kSentenceBeamWidth> base_refs;
+        const std::size_t base_count = states[i].count;
+        // 0 = no base may emit a bigram, otherwise one past the last sender's
+        // beam index. Bases are ordered by descending score, so when a hit
+        // falls below a full target beam's cutoff, all later non-sending bases
+        // are guaranteed to fail too and the inner loop can stop early.
+        std::size_t last_sender_index = 0;
+        for (std::size_t b = 0; b < base_count; ++b) {
+            const SentenceHypothesis& item =
+                states[i].items[states[i].order[b]];
+            BaseRef& ref = base_refs[b];
+            ref.item = &item;
+            ref.score = item.score;
+            ref.last_word = item.last_word;
+            ref.last_word_hash = item.last_word_hash;
+            ref.context_word = item.context_word;
+            ref.context_word_hash = item.context_word_hash;
+            // Per-base Bloom precheck: most words in the beam are not bigram
+            // table sources, so this skips per-hit transition scoring.
+            ref.sends_last =
+                bigram && !item.last_word.empty() &&
+                bigram->may_transition_from(item.last_word_hash);
+            ref.sends_context =
+                bigram && !item.last_word.empty() &&
+                !item.context_word.empty() &&
+                bigram->may_transition_from(item.context_word_hash);
+            if (ref.sends_last || ref.sends_context) {
+                last_sender_index = b + 1;
+            }
+        }
         auto ensure_context_words = [&]() {
             if (context_words_ready) return;
             context_words_ready = true;
-            context_words.reserve(states[i].size() * 2);
-            for (const auto& base : states[i]) {
-                const std::string* words[2] = {&base.last_word,
-                                               &base.context_word};
-                for (const std::string* word : words) {
-                    if (word->empty()) continue;
-                    if (std::find(context_words.begin(), context_words.end(),
-                                  *word) == context_words.end()) {
-                        context_words.push_back(*word);
+            for (std::size_t b = 0; b < base_count; ++b) {
+                const BaseRef& base = base_refs[b];
+                const std::string_view words[2] = {base.last_word,
+                                                   base.context_word};
+                for (const std::string_view view : words) {
+                    if (view.empty()) continue;
+                    bool seen = false;
+                    for (std::size_t w = 0; w < context_words_count; ++w) {
+                        if (context_words[w] == view) {
+                            seen = true;
+                            break;
+                        }
+                    }
+                    if (!seen &&
+                        context_words_count < context_words.size()) {
+                        context_words[context_words_count++] = view;
                     }
                 }
             }
             context_has_single_char =
-                bigram->has_single_char_transition(context_words);
+                bigram->has_single_char_transition_views(
+                    context_words.data(), context_words_count);
         };
         for (std::size_t j = i + 1; j <= n; ++j) {
-            if (dist[j] < 0) continue;
-            const int syllables = dist[j] - dist[i];
+            if (dist_data[j] < 0) continue;
+            const int syllables = dist_data[j] - dist_data[i];
             if (syllables <= 0) continue;
-            const std::string code = input.substr(i, j - i);
-            const auto hits = dict.exact(code, kSentenceExactScan);
+            const std::string_view code = input.substr(i, j - i);
+            // Most spans use at most kSentenceWordOptions rows, while a
+            // single-syllable spelling can have dozens of homophones (and
+            // some spans return 60+ rows). Load a small first page and only
+            // rescan the full page when the loop actually needs more, so the
+            // common path does not copy rows it will never inspect.
+            constexpr std::size_t kInitialExactPage = 5;
+            std::size_t hit_count = dict.exact_views(
+                code, kInitialExactPage, hit_buffer.data(),
+                hit_buffer.size());
             const bool whole_code = i == 0 && j == n;
             std::size_t taken = 0;
             std::size_t zero_taken = 0;
-            for (const auto& hit : hits) {
+            std::size_t h = 0;
+            bool exact_page_complete =
+                kInitialExactPage >= kSentenceExactScan ||
+                hit_count < kInitialExactPage;
+            while (true) {
+            for (; h < hit_count; ++h) {
+                const DictCandidateView& hit = hit_buffer[h];
                 if (hit.freq <= 0) {
                     // Zero-frequency supplements still supply exact whole-code
                     // words (做女人难), but must not become free multi-syllable
@@ -556,11 +1043,20 @@ std::vector<SentenceHypothesis> compose_sentences(
                         break;
                     }
                 }
+                if (hit.text.size() <
+                        static_cast<std::size_t>(syllables) * 3 ||
+                    hit.text.size() >
+                        static_cast<std::size_t>(syllables) * 4) {
+                    continue;
+                }
                 std::size_t characters = 0;
                 if (!count_han_codepoints(hit.text, &characters) ||
                     characters != static_cast<std::size_t>(syllables)) {
                     continue;
                 }
+                std::uint64_t hit_hash = 0;
+                bool hit_hash_ready = !bigram;
+                bool hit_may_receive = false;
                 // Keep the plain unigram options untouched; beyond them only
                 // admit a positive-frequency homophone when a stored bigram
                 // pair confirms it from a word already active in the beam.
@@ -574,14 +1070,20 @@ std::vector<SentenceHypothesis> compose_sentences(
                     }
                     ensure_context_words();
                     if (!context_has_single_char) break;
-                    if (!bigram->has_transition_from_any(context_words,
-                                                         hit.text)) {
+                    if (!hit_hash_ready) {
+                        hit_hash = BigramModel::hash_word(hit.text);
+                        hit_hash_ready = true;
+                        hit_may_receive =
+                            bigram->may_transition_to(hit_hash);
+                    }
+                    if (!bigram->has_transition_from_any_views(
+                            context_words.data(), context_words_count,
+                            hit.text, hit_hash)) {
                         continue;
                     }
                 }
                 double edge =
-                    std::log10(1.0 + static_cast<double>(
-                                         std::max(0, hit.freq))) +
+                    log_freq_score(hit.freq) +
                     kSentenceLengthBonus *
                         static_cast<double>(syllables - 1);
                 if (whole_code) edge += kSentenceWholeCodeBonus;
@@ -589,88 +1091,251 @@ std::vector<SentenceHypothesis> compose_sentences(
                     is_sentence_final_particle(hit.text)) {
                     edge += kSentenceFinalParticleBonus;
                 }
-                const bool bridge = is_bigram_bridge_word(hit.text);
-                const std::string bridge_head = bigram_bridge_head(hit.text);
-                for (const auto& base : states[i]) {
+                SentenceBeam<kSentenceBeamWidth>& list = states[j];
+                // Hits within one code arrive by descending frequency, so
+                // their edge only falls (a zero-frequency tail is equal) apart
+                // from the sentence-final particle bonus, which can add at
+                // most kSentenceFinalParticleBonus to a later homophone.
+                const double later_edge_bound =
+                    edge + ((j == n && i > 0 && syllables == 1)
+                                ? kSentenceFinalParticleBonus
+                                : 0.0);
+                if (last_sender_index == 0 &&
+                    list.count >= kSentenceBeamWidth &&
+                    base_refs[0].score + later_edge_bound <=
+                        list.rank_score[kSentenceBeamWidth - 1]) {
+                    break;
+                }
+                std::uint64_t hit_sig = 0;
+                std::uint64_t hit_sig_power = 0;
+                BridgeMatch bridge_match;
+                bool hit_meta_ready = false;
+                for (std::size_t b = 0; b < base_count; ++b) {
+                    const BaseRef& base_ref = base_refs[b];
+                    const SentenceHypothesis& base = *base_ref.item;
                     double transition = 0.0;
-                    if (bigram && !base.last_word.empty()) {
-                        double weight =
-                            bigram->score(base.last_word, hit.text);
-                        // Only bridge states store a previous content word;
-                        // use the stronger of the adjacent and bridged pairs.
-                        if (!base.context_word.empty()) {
-                            const double bridged =
-                                bigram->score(base.context_word, hit.text);
-                            if (bridged > weight) weight = bridged;
+                    if (base_ref.sends_last || base_ref.sends_context) {
+                        if (!hit_hash_ready) {
+                            hit_hash = BigramModel::hash_word(hit.text);
+                            hit_hash_ready = true;
+                            hit_may_receive =
+                                bigram->may_transition_to(hit_hash);
                         }
-                        if (weight > 0.0) transition = kBigramWeight * weight;
+                        if (hit_may_receive) {
+                            // Both source and target one-bit Bloom tests have
+                            // already passed for these hashes.
+                            double weight = 0.0;
+                            if (base_ref.sends_last) {
+                                weight =
+                                    bigram->score_hashed_prechecked(
+                                        base_ref.last_word,
+                                        base_ref.last_word_hash, hit.text,
+                                        hit_hash);
+                            }
+                            // Only bridge states store a previous content word;
+                            // use the stronger of the adjacent and bridged pairs.
+                            if (base_ref.sends_context) {
+                                const double bridged =
+                                    bigram->score_hashed_prechecked(
+                                        base_ref.context_word,
+                                        base_ref.context_word_hash, hit.text,
+                                        hit_hash);
+                                if (bridged > weight) weight = bridged;
+                            }
+                            if (weight > 0.0) {
+                                transition = kBigramWeight * weight;
+                            }
+                        }
                     }
-                    const double score = base.score + edge + transition;
-                    auto& list = states[j];
+                    const double score =
+                        base_ref.score + edge + transition;
                     // Keep the beam sorted by descending score, with ties in
                     // insertion order. A hypothesis that cannot enter it does
                     // not need its text concatenated at all.
-                    if (list.size() >= kSentenceBeamWidth &&
-                        score <= list.back().score) {
+                    if (list.count >= kSentenceBeamWidth &&
+                        score <= list.rank_score[kSentenceBeamWidth - 1]) {
+                        if ((hit_hash_ready && !hit_may_receive) ||
+                            last_sender_index == 0 ||
+                            b + 1 >= last_sender_index) {
+                            break;
+                        }
                         continue;
                     }
-                    SentenceHypothesis candidate;
-                    candidate.score = score;
-                    candidate.text = base.text + hit.text;
-                    candidate.last_word = hit.text;
-                    if (bridge && !base.last_word.empty()) {
-                        candidate.context_word = base.context_word.empty()
-                                                     ? base.last_word
-                                                     : base.context_word;
-                    } else if (!bridge_head.empty()) {
-                        candidate.context_word = bridge_head;
+                    if (!hit_meta_ready) {
+                        hit_meta_ready = true;
+                        hit_sig = text_sig_bytes(hit.text);
+                        hit_sig_power = sig_powers[hit.text.size()];
+                        bridge_match = classify_bigram_bridge(hit.text);
                     }
-                    candidate.has_multi_char_word =
+                    const bool bridge = bridge_match.word;
+                    const std::string_view bridge_head = bridge_match.head;
+                    std::string_view new_context;
+                    std::uint64_t new_context_hash = 0;
+                    if (bridge && !base_ref.last_word.empty()) {
+                        if (base_ref.context_word.empty()) {
+                            new_context = base_ref.last_word;
+                            new_context_hash = base_ref.last_word_hash;
+                        } else {
+                            new_context = base_ref.context_word;
+                            new_context_hash = base_ref.context_word_hash;
+                        }
+                    } else if (!bridge_head.empty()) {
+                        new_context = bridge_head;
+                        new_context_hash =
+                            bigram ? BigramModel::hash_word(bridge_head) : 0;
+                    }
+                    const bool new_multi_char =
                         base.has_multi_char_word || characters > 1;
-                    bool duplicate = false;
-                    for (auto it = list.begin(); it != list.end(); ++it) {
-                        if (it->text == candidate.text &&
-                            it->last_word == candidate.last_word &&
-                            it->context_word == candidate.context_word) {
-                            if (candidate.score > it->score) {
-                                list.erase(it);
-                            } else {
-                                duplicate = true;
-                            }
+                    const std::size_t concatenated_size =
+                        base.text.size() + hit.text.size();
+                    const std::uint64_t new_sig =
+                        base.text_sig * hit_sig_power + hit_sig;
+                    // Find the insertion position as the number of leading
+                    // entries with score >= the candidate (the beam is sorted
+                    // descending and ties keep insertion order), and gather
+                    // matching signatures without branching inside the loop.
+                    // Only the rare signature match needs to touch hypothesis
+                    // text and the order[] slots.
+                    std::size_t insert_pos = 0;
+                    std::uint32_t sig_matches = 0;
+                    for (std::size_t k = 0; k < list.count; ++k) {
+                        insert_pos +=
+                            (list.rank_score[k] >= score) ? 1u : 0u;
+                        sig_matches |=
+                            (list.rank_sig[k] == new_sig)
+                                ? (static_cast<std::uint32_t>(1) << k)
+                                : 0u;
+                    }
+                    std::size_t duplicate_index = list.count;
+                    while (sig_matches != 0) {
+                        const std::size_t k =
+                            static_cast<std::size_t>(
+                                __builtin_ctz(sig_matches));
+                        sig_matches &= sig_matches - 1;
+                        const SentenceHypothesis& existing =
+                            list.items[list.order[k]];
+                        if (existing.text.size() == concatenated_size &&
+                            existing.last_word == hit.text &&
+                            existing.context_word == new_context &&
+                            (base.text.empty() ||
+                             std::memcmp(existing.text.data(),
+                                         base.text.data(),
+                                         base.text.size()) == 0) &&
+                            (hit.text.empty() ||
+                             std::memcmp(existing.text.data() +
+                                             base.text.size(),
+                                         hit.text.data(),
+                                         hit.text.size()) == 0)) {
+                            duplicate_index = k;
                             break;
                         }
                     }
-                    if (duplicate) continue;
-                    auto pos = list.begin();
-                    while (pos != list.end() && pos->score >= candidate.score) {
-                        ++pos;
+                    if (duplicate_index < list.count) {
+                        const std::uint8_t slot = list.order[duplicate_index];
+                        SentenceHypothesis& existing = list.items[slot];
+                        if (score <= existing.score) continue;
+                        // Same text/key with a better score: raise it in
+                        // place and bubble its slot index earlier.
+                        existing.score = score;
+                        existing.has_multi_char_word = new_multi_char;
+                        existing.has_full_syllable = false;
+                        std::size_t pos = 0;
+                        while (pos < duplicate_index &&
+                               list.rank_score[pos] >= score) {
+                            ++pos;
+                        }
+                        for (std::size_t k = duplicate_index; k > pos; --k) {
+                            list.order[k] = list.order[k - 1];
+                            list.rank_score[k] = list.rank_score[k - 1];
+                            list.rank_sig[k] = list.rank_sig[k - 1];
+                        }
+                        list.order[pos] = slot;
+                        list.rank_score[pos] = score;
+                        list.rank_sig[pos] = new_sig;
+                        continue;
                     }
-                    list.insert(pos, std::move(candidate));
-                    if (list.size() > kSentenceBeamWidth) {
-                        list.resize(kSentenceBeamWidth);
+                    const std::size_t pos = insert_pos;
+                    if (pos >= kSentenceBeamWidth) continue;
+                    const std::size_t new_count =
+                        std::min(list.count + 1, kSentenceBeamWidth);
+                    // The new hypothesis takes the unused slot (or the slot
+                    // of the dropped last entry) and its string buffer, while
+                    // the sorted order shifts a few index bytes only.
+                    const std::uint8_t slot =
+                        list.count == kSentenceBeamWidth
+                            ? list.order[kSentenceBeamWidth - 1]
+                            : static_cast<std::uint8_t>(list.count);
+                    for (std::size_t k = new_count - 1; k > pos; --k) {
+                        list.order[k] = list.order[k - 1];
+                        list.rank_score[k] = list.rank_score[k - 1];
+                        list.rank_sig[k] = list.rank_sig[k - 1];
                     }
+                    list.order[pos] = slot;
+                    list.rank_score[pos] = score;
+                    list.rank_sig[pos] = new_sig;
+                    list.count = new_count;
+                    SentenceHypothesis& target = list.items[slot];
+                    target.score = score;
+                    target.text.assign_concat(base.text, hit.text);
+                    target.text_sig = new_sig;
+                    target.last_word = hit.text;
+                    if (!hit_hash_ready) {
+                        hit_hash = BigramModel::hash_word(hit.text);
+                        hit_hash_ready = true;
+                        hit_may_receive =
+                            bigram->may_transition_to(hit_hash);
+                    }
+                    target.last_word_hash = hit_hash;
+                    target.context_word = new_context;
+                    target.context_word_hash = new_context_hash;
+                    target.has_multi_char_word = new_multi_char;
+                    target.has_full_syllable = false;
                 }
                 ++taken;
                 if (hit.freq <= 0) ++zero_taken;
             }
+            if (h < hit_count) break;
+            if (exact_page_complete) break;
+            exact_page_complete = true;
+            const std::size_t full_count = dict.exact_views(
+                code, kSentenceExactScan, hit_buffer.data(),
+                hit_buffer.size());
+            if (full_count <= hit_count) break;
+            hit_count = full_count;
+            }
         }
     }
-    for (const auto& item : states[n]) {
-        if (result.size() >= limit) break;
+    std::size_t written = 0;
+    for (std::size_t i = 0; i < states[n].count; ++i) {
+        const SentenceHypothesis& item = states[n].items[states[n].order[i]];
+        if (written >= limit) break;
         // A one-character-per-syllable chain is already emitted by the
         // compose_syllables() fallback below, and is rarely a sentence the
         // user meant; keep the sentence tier for hypotheses that contain at
         // least one multi-character word.
         if (item.text.empty() || !item.has_multi_char_word) continue;
-        result.push_back(item);
+        // Copy into caller-owned slots instead of moving out of the
+        // thread-local beam: the beam strings keep their capacity for the
+        // next composition, and the output slots reuse their own buffers.
+        if (written >= result.size()) result.emplace_back();
+        SentenceHypothesis& dst = result[written++];
+        dst.score = item.score;
+        dst.text_sig = item.text_sig;
+        dst.text.assign(item.text.view());
+        dst.last_word = item.last_word;
+        dst.last_word_hash = item.last_word_hash;
+        dst.context_word = item.context_word;
+        dst.context_word_hash = item.context_word_hash;
+        dst.has_multi_char_word = item.has_multi_char_word;
+        dst.has_full_syllable = item.has_full_syllable;
     }
-    return result;
+    return written;
 }
 
 double sentence_edge_score(std::int32_t freq, std::size_t syllables,
                            bool whole_code, bool final_particle) {
     double edge =
-        std::log10(1.0 + static_cast<double>(std::max(0, freq))) +
+        log_freq_score(freq) +
         kSentenceLengthBonus * static_cast<double>(syllables - 1);
     if (whole_code) edge += kSentenceWholeCodeBonus;
     if (final_particle) edge += kSentenceFinalParticleBonus;
@@ -681,63 +1346,152 @@ double sentence_edge_score(std::int32_t freq, std::size_t syllables,
 // bigram, bridge, final-particle and duplicate rules as compose_sentences().
 // Abbreviation composition uses a wider beam because a single long initials
 // span can offer many same-frequency homophones at one state.
+template <std::size_t Width>
 void relax_sentence_edge(
-    std::vector<std::vector<SentenceHypothesis>>& states, std::size_t from,
-    std::size_t to, const std::string& text, bool multi_char, double edge,
-    bool uses_full_syllable, const BigramModel* bigram,
-    std::size_t beam_width) {
-    if (from >= states.size() || to >= states.size() || beam_width == 0 ||
-        states[from].empty()) {
+    std::vector<SentenceBeam<Width>>& states, std::size_t from,
+    std::size_t to, std::string_view text, bool multi_char, double edge,
+    bool uses_full_syllable, const BigramModel* bigram) {
+    if (from >= states.size() || to >= states.size() || Width == 0 ||
+        states[from].count == 0) {
         return;
     }
-    const bool bridge = is_bigram_bridge_word(text);
-    const std::string head = bigram_bridge_head(text);
-    for (const auto& base : states[from]) {
+    const BridgeMatch bridge_match = classify_bigram_bridge(text);
+    const bool bridge = bridge_match.word;
+    const std::string_view head = bridge_match.head;
+    const std::uint64_t text_hash =
+        bigram ? BigramModel::hash_word(text) : 0;
+    const bool text_may_receive = bigram && bigram->may_transition_to(text_hash);
+    const std::uint64_t head_hash =
+        bigram && !head.empty() ? BigramModel::hash_word(head) : 0;
+    const std::uint64_t text_sig = text_sig_bytes(text);
+    const std::uint64_t hit_sig_power =
+        text_sig_powers()[text.size()];
+    for (std::size_t b = 0; b < states[from].count; ++b) {
+        const SentenceHypothesis& base =
+            states[from].items[states[from].order[b]];
         double transition = 0.0;
-        if (bigram && !base.last_word.empty()) {
-            double weight = bigram->score(base.last_word, text);
-            if (!base.context_word.empty()) {
-                const double bridged = bigram->score(base.context_word, text);
+        if (text_may_receive && !base.last_word.empty()) {
+            const bool sends_last =
+                bigram->may_transition_from(base.last_word_hash);
+            const bool sends_context =
+                !base.context_word.empty() &&
+                bigram->may_transition_from(base.context_word_hash);
+            double weight = 0.0;
+            if (sends_last) {
+                weight = bigram->score_hashed_prechecked(
+                    base.last_word, base.last_word_hash, text, text_hash);
+            }
+            if (sends_context) {
+                const double bridged = bigram->score_hashed_prechecked(
+                    base.context_word, base.context_word_hash, text,
+                    text_hash);
                 if (bridged > weight) weight = bridged;
             }
             if (weight > 0.0) transition = kBigramWeight * weight;
         }
         const double score = base.score + edge + transition;
-        auto& list = states[to];
-        if (list.size() >= beam_width && score <= list.back().score) {
+        SentenceBeam<Width>& list = states[to];
+        if (list.count >= Width && score <= list.rank_score[Width - 1]) {
             continue;
         }
-        SentenceHypothesis candidate;
-        candidate.score = score;
-        candidate.text = base.text + text;
-        candidate.last_word = text;
+        std::string_view new_context;
+        std::uint64_t new_context_hash = 0;
         if (bridge && !base.last_word.empty()) {
-            candidate.context_word =
-                base.context_word.empty() ? base.last_word : base.context_word;
+            if (base.context_word.empty()) {
+                new_context = base.last_word;
+                new_context_hash = base.last_word_hash;
+            } else {
+                new_context = base.context_word;
+                new_context_hash = base.context_word_hash;
+            }
         } else if (!head.empty()) {
-            candidate.context_word = head;
+            new_context = head;
+            new_context_hash = head_hash;
         }
-        candidate.has_multi_char_word = base.has_multi_char_word || multi_char;
-        candidate.has_full_syllable =
+        const bool new_multi_char = base.has_multi_char_word || multi_char;
+        const bool new_full_syllable =
             base.has_full_syllable || uses_full_syllable;
-        bool duplicate = false;
-        for (auto it = list.begin(); it != list.end(); ++it) {
-            if (it->text == candidate.text &&
-                it->last_word == candidate.last_word &&
-                it->context_word == candidate.context_word) {
-                if (candidate.score > it->score) {
-                    list.erase(it);
-                } else {
-                    duplicate = true;
-                }
+        const std::size_t concatenated_size =
+            base.text.size() + text.size();
+        const std::uint64_t new_sig =
+            base.text_sig * hit_sig_power + text_sig;
+        std::size_t insert_pos = 0;
+        std::uint32_t sig_matches = 0;
+        for (std::size_t k = 0; k < list.count; ++k) {
+            insert_pos += (list.rank_score[k] >= score) ? 1u : 0u;
+            sig_matches |=
+                (list.rank_sig[k] == new_sig)
+                    ? (static_cast<std::uint32_t>(1) << k)
+                    : 0u;
+        }
+        std::size_t duplicate_index = list.count;
+        while (sig_matches != 0) {
+            const std::size_t k = static_cast<std::size_t>(
+                __builtin_ctz(sig_matches));
+            sig_matches &= sig_matches - 1;
+            const SentenceHypothesis& existing = list.items[list.order[k]];
+            if (existing.text.size() == concatenated_size &&
+                existing.last_word == text &&
+                existing.context_word == new_context &&
+                (base.text.empty() ||
+                 std::memcmp(existing.text.data(), base.text.data(),
+                             base.text.size()) == 0) &&
+                (text.empty() ||
+                 std::memcmp(existing.text.data() + base.text.size(),
+                             text.data(), text.size()) == 0)) {
+                duplicate_index = k;
                 break;
             }
         }
-        if (duplicate) continue;
-        auto pos = list.begin();
-        while (pos != list.end() && pos->score >= candidate.score) ++pos;
-        list.insert(pos, std::move(candidate));
-        if (list.size() > beam_width) list.resize(beam_width);
+        if (duplicate_index < list.count) {
+            const std::uint8_t slot = list.order[duplicate_index];
+            SentenceHypothesis& existing = list.items[slot];
+            if (score <= existing.score) continue;
+            existing.score = score;
+            existing.has_multi_char_word = new_multi_char;
+            existing.has_full_syllable = new_full_syllable;
+            std::size_t pos = 0;
+            while (pos < duplicate_index &&
+                   list.rank_score[pos] >= score) {
+                ++pos;
+            }
+            for (std::size_t k = duplicate_index; k > pos; --k) {
+                list.order[k] = list.order[k - 1];
+                list.rank_score[k] = list.rank_score[k - 1];
+                list.rank_sig[k] = list.rank_sig[k - 1];
+            }
+            list.order[pos] = slot;
+            list.rank_score[pos] = score;
+            list.rank_sig[pos] = new_sig;
+            continue;
+        }
+        const std::size_t pos = insert_pos;
+        if (pos >= Width) continue;
+        const std::size_t new_count =
+            std::min(list.count + 1, Width);
+        const std::uint8_t slot =
+            list.count == Width
+                ? list.order[Width - 1]
+                : static_cast<std::uint8_t>(list.count);
+        for (std::size_t k = new_count - 1; k > pos; --k) {
+            list.order[k] = list.order[k - 1];
+            list.rank_score[k] = list.rank_score[k - 1];
+            list.rank_sig[k] = list.rank_sig[k - 1];
+        }
+        list.order[pos] = slot;
+        list.rank_score[pos] = score;
+        list.rank_sig[pos] = new_sig;
+        list.count = new_count;
+        SentenceHypothesis& target = list.items[slot];
+        target.score = score;
+        target.text.assign_concat(base.text, text);
+        target.text_sig = new_sig;
+        target.last_word = text;
+        target.last_word_hash = text_hash;
+        target.context_word = new_context;
+        target.context_word_hash = new_context_hash;
+        target.has_multi_char_word = new_multi_char;
+        target.has_full_syllable = new_full_syllable;
     }
 }
 
@@ -749,22 +1503,38 @@ bool has_full_syllable_parse(const PinyinTable& pinyin,
                              const std::string& input) {
     const std::size_t n = input.size();
     if (n == 0 || pinyin.empty()) return false;
-    std::vector<std::array<unsigned char, 2>> reachable(n + 1);
-    reachable[0][0] = 1;
+    constexpr std::size_t kStackMax = 64;
+    unsigned char stack_reachable[(kStackMax + 1) * 2] = {};
+    std::vector<unsigned char> heap_reachable;
+    unsigned char* reachable = stack_reachable;
+    if (n > kStackMax) {
+        heap_reachable.assign((n + 1) * 2, 0);
+        reachable = heap_reachable.data();
+    }
+    reachable[0] = 1;
     const std::size_t max_len = pinyin.max_syllable_length();
     for (std::size_t i = 0; i < n; ++i) {
-        if (!reachable[i][0] && !reachable[i][1]) continue;
+        const unsigned char without_full = reachable[i * 2];
+        const unsigned char with_full = reachable[i * 2 + 1];
+        if (!without_full && !with_full) continue;
         // A single letter is always allowed as an initial.
-        reachable[i + 1][0] |= reachable[i][0];
-        reachable[i + 1][1] |= reachable[i][1];
-        const std::size_t bound = std::min(max_len, n - i);
-        for (std::size_t len = 2; len <= bound; ++len) {
-            if (!pinyin.is_syllable(input.substr(i, len))) continue;
-            reachable[i + len][1] |= reachable[i][0];
-            reachable[i + len][1] |= reachable[i][1];
+        reachable[(i + 1) * 2] |= without_full;
+        reachable[(i + 1) * 2 + 1] |= with_full;
+        const std::uint16_t lengths =
+            pinyin.syllable_length_mask(input.data() + i, n - i);
+        // Bit 1 is the one-letter syllable; initials are handled above and
+        // only complete multi-letter syllables count as the full-syllable arm.
+        const unsigned char add = static_cast<unsigned char>(
+            without_full | with_full);
+        for (std::uint16_t bits =
+                 static_cast<std::uint16_t>(lengths & ~2u);
+             bits != 0; bits &= static_cast<std::uint16_t>(bits - 1)) {
+            const std::size_t len = static_cast<std::size_t>(
+                __builtin_ctz(static_cast<unsigned>(bits)));
+            reachable[(i + len) * 2 + 1] |= add;
         }
     }
-    return reachable[n][1] != 0;
+    return reachable[n * 2 + 1] != 0;
 }
 
 // Sentence composition for abbreviation-shaped input: pure initials
@@ -795,6 +1565,7 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
     constexpr std::size_t kAbbrevWordOptions = 12;
     constexpr std::size_t kAbbrevSingleOptions = 12;
     constexpr std::size_t kAbbrevScan = kSentenceExactScan;
+    constexpr std::size_t kAbbrevFirstPage = 16;
     constexpr std::size_t kMaxAbbrevWordChars = 32;
     constexpr std::size_t kMaxInitialSpan = 32;
     // Mixed spellings can read the same letters as fewer full-syllable
@@ -810,45 +1581,71 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
     constexpr std::size_t kMaxMixedNodes = 8192;
     constexpr std::size_t kMaxMixedStartNodes = 512;
 
-    std::vector<std::vector<SentenceHypothesis>> states(n + 1);
-    states[0].push_back(SentenceHypothesis{});
+    std::vector<SentenceBeam<kAbbrevBeamWidth>> states(n + 1);
+    states[0].items[0] = SentenceHypothesis{};
+    states[0].order[0] = 0;
+    states[0].rank_score[0] = 0.0;
+    states[0].rank_sig[0] = 0;
+    states[0].count = 1;
+    std::array<DictCandidateView, kAbbrevScan> hit_buffer;
     std::size_t mixed_nodes = 0;
     const std::size_t max_syllable_len = pinyin.max_syllable_length();
 
     for (std::size_t i = 0; i < n; ++i) {
-        if (states[i].empty()) continue;
+        if (states[i].count == 0) continue;
 
         // Initials-index spans, valid both as a whole abbreviation word and
         // as one word inside a mixed spelling.
         const std::size_t initial_bound = std::min(kMaxInitialSpan, n - i);
         for (std::size_t len = 1; len <= initial_bound; ++len) {
-            const auto hits =
-                initials.exact(input.substr(i, len), kAbbrevScan);
-            if (hits.empty()) continue;
+            const std::string_view span =
+                std::string_view(input).substr(i, len);
+            std::size_t hit_count = initials.exact_views(
+                span, kAbbrevFirstPage, hit_buffer.data(),
+                hit_buffer.size());
+            if (hit_count == 0) continue;
             const std::size_t option_limit =
                 len == 1 ? kAbbrevSingleOptions : kAbbrevWordOptions;
             std::size_t used = 0;
-            for (const auto& hit : hits) {
-                if (hit.freq <= 0) break;
-                std::size_t characters = 0;
-                if (!count_han_codepoints(hit.text, &characters) ||
-                    characters != len) {
-                    continue;
+            std::size_t h = 0;
+            bool page_complete = hit_count < kAbbrevFirstPage;
+            while (true) {
+                for (; h < hit_count; ++h) {
+                    const DictCandidateView& hit = hit_buffer[h];
+                    if (hit.freq <= 0) break;
+                    if (hit.text.size() < len * 3 ||
+                        hit.text.size() > len * 4) {
+                        continue;
+                    }
+                    std::size_t characters = 0;
+                    if (!count_han_codepoints(hit.text, &characters) ||
+                        characters != len) {
+                        continue;
+                    }
+                    const std::size_t end = i + len;
+                    const bool whole = i == 0 && end == n;
+                    const bool final_particle =
+                        end == n && i > 0 && characters == 1 &&
+                        is_sentence_final_particle(hit.text);
+                    const double edge =
+                        sentence_edge_score(hit.freq, characters, whole,
+                                            final_particle) -
+                        kAbbrevCharacterPenalty *
+                            static_cast<double>(characters);
+                    relax_sentence_edge(states, i, end, hit.text,
+                                        characters > 1, edge, false, bigram);
+                    if (++used >= option_limit) break;
                 }
-                const std::size_t end = i + len;
-                const bool whole = i == 0 && end == n;
-                const bool final_particle =
-                    end == n && i > 0 && characters == 1 &&
-                    is_sentence_final_particle(hit.text);
-                const double edge =
-                    sentence_edge_score(hit.freq, characters, whole,
-                                        final_particle) -
-                    kAbbrevCharacterPenalty *
-                        static_cast<double>(characters);
-                relax_sentence_edge(states, i, end, hit.text,
-                                    characters > 1, edge, false, bigram,
-                                    kAbbrevBeamWidth);
-                if (++used >= option_limit) break;
+                if (h < hit_count || page_complete ||
+                    used >= option_limit) {
+                    break;
+                }
+                page_complete = true;
+                const std::size_t full_count = initials.exact_views(
+                    span, kAbbrevScan, hit_buffer.data(),
+                    hit_buffer.size());
+                if (full_count <= hit_count) break;
+                hit_count = full_count;
             }
         }
 
@@ -857,7 +1654,7 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
         // only generated for mixed composition, so disabling mixed pinyin
         // leaves pure initials behavior untouched.
         if (allow_mixed && !pinyin.empty() && dict.is_open()) {
-            std::vector<std::uint64_t> seen(n + 1, 0);
+            std::array<std::uint64_t, 65> seen{};
             std::size_t start_nodes = 0;
             std::string code;
             auto dfs = [&](auto&& self, std::size_t pos,
@@ -868,6 +1665,8 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
                 }
                 const std::size_t bound =
                     std::min(max_syllable_len, n - pos);
+                const std::uint16_t lengths =
+                    pinyin.syllable_length_mask(input.data() + pos, n - pos);
                 const std::size_t original = code.size();
                 for (std::size_t len = bound; len >= 2; --len) {
                     if (start_nodes >= kMaxMixedStartNodes ||
@@ -875,11 +1674,12 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
                         code.resize(original);
                         return;
                     }
-                    const std::string piece = input.substr(pos, len);
-                    if (!pinyin.is_syllable(piece)) continue;
+                    if ((lengths & (1u << len)) == 0) {
+                        continue;
+                    }
                     const std::size_t next_tokens = tokens + 1;
                     if (next_tokens > kMaxAbbrevWordChars) continue;
-                    code.append(piece);
+                    code.append(input, pos, len);
                     if (!dict.has_prefix(code)) {
                         code.resize(original);
                         continue;
@@ -897,28 +1697,51 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
                         code.resize(original);
                         return;
                     }
-                    const auto hits = dict.exact(code, kAbbrevScan);
+                    std::size_t dict_hits = dict.exact_views(
+                        code, kAbbrevFirstPage, hit_buffer.data(),
+                        hit_buffer.size());
                     const bool whole = i == 0 && end == n;
                     std::size_t used = 0;
-                    for (const auto& hit : hits) {
-                        if (hit.freq <= 0) break;
-                        std::size_t characters = 0;
-                        if (!count_han_codepoints(hit.text, &characters) ||
-                            characters != next_tokens) {
-                            continue;
+                    std::size_t h = 0;
+                    bool page_complete =
+                        dict_hits < kAbbrevFirstPage;
+                    while (true) {
+                        for (; h < dict_hits; ++h) {
+                            const DictCandidateView& hit = hit_buffer[h];
+                            if (hit.freq <= 0) break;
+                            if (hit.text.size() < next_tokens * 3 ||
+                                hit.text.size() > next_tokens * 4) {
+                                continue;
+                            }
+                            std::size_t characters = 0;
+                            if (!count_han_codepoints(hit.text,
+                                                      &characters) ||
+                                characters != next_tokens) {
+                                continue;
+                            }
+                            const bool final_particle =
+                                end == n && i > 0 && characters == 1 &&
+                                is_sentence_final_particle(hit.text);
+                            const double edge =
+                                sentence_edge_score(hit.freq, characters,
+                                                    whole, final_particle) -
+                                kAbbrevCharacterPenalty *
+                                    static_cast<double>(characters);
+                            relax_sentence_edge(states, i, end, hit.text,
+                                                characters > 1, edge, true,
+                                                bigram);
+                            if (++used >= kAbbrevWordOptions) break;
                         }
-                        const bool final_particle =
-                            end == n && i > 0 && characters == 1 &&
-                            is_sentence_final_particle(hit.text);
-                        const double edge =
-                            sentence_edge_score(hit.freq, characters, whole,
-                                                final_particle) -
-                            kAbbrevCharacterPenalty *
-                                static_cast<double>(characters);
-                        relax_sentence_edge(states, i, end, hit.text,
-                                            characters > 1, edge, true,
-                                            bigram, kAbbrevBeamWidth);
-                        if (++used >= kAbbrevWordOptions) break;
+                        if (h < dict_hits || page_complete ||
+                            used >= kAbbrevWordOptions) {
+                            break;
+                        }
+                        page_complete = true;
+                        const std::size_t full_count = dict.exact_views(
+                            code, kAbbrevScan, hit_buffer.data(),
+                            hit_buffer.size());
+                        if (full_count <= dict_hits) break;
+                        dict_hits = full_count;
                     }
                     self(self, end, next_tokens);
                     code.resize(original);
@@ -928,8 +1751,11 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
         }
     }
 
-    std::unordered_set<std::string> seen_text;
-    for (const auto& item : states[n]) {
+    result.reserve(std::min(limit, states[n].count));
+    std::array<std::string_view, kAbbrevBeamWidth> seen_text{};
+    std::size_t seen_count = 0;
+    for (std::size_t s = 0; s < states[n].count; ++s) {
+        SentenceHypothesis& item = states[n].items[states[n].order[s]];
         if (result.size() >= limit) break;
         if (item.text.empty() || !item.has_multi_char_word) continue;
         if (item.has_full_syllable) {
@@ -937,8 +1763,16 @@ std::vector<SentenceHypothesis> compose_abbreviation_sentences(
         } else if (!allow_initials) {
             continue;
         }
-        if (!seen_text.insert(item.text).second) continue;
-        result.push_back(item);
+        bool duplicate = false;
+        for (std::size_t i = 0; i < seen_count; ++i) {
+            if (seen_text[i] == item.text.view()) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) continue;
+        result.push_back(std::move(item));
+        seen_text[seen_count++] = result.back().text.view();
     }
     return result;
 }
@@ -1493,20 +2327,35 @@ void Engine::set_page(int page) {
     page_ = page;
 }
 
-void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
-                            std::size_t consumed, std::size_t raw_consumed,
-                            std::size_t limit) {
-    for (const auto& item : source) {
-        if (item.text.empty()) continue;
-        if (candidates_.size() >= limit) break;
-        Candidate c;
-        c.text = item.text;
-        c.comment = item.code;
-        c.consumed = consumed;
-        c.raw_consumed = raw_consumed;
-        c.kind = kind;
-        std::int64_t boost = 0;
-        const auto learned = user_freq_.find(item.text);
+Candidate Engine::acquire_candidate() {
+    Candidate recycled;
+    if (!recycled_candidates_.empty()) {
+        recycled = std::move(recycled_candidates_.back());
+        recycled_candidates_.pop_back();
+        recycled.text.clear();
+        recycled.comment.clear();
+        recycled.consumed = 0;
+        recycled.raw_consumed = 0;
+        recycled.kind = 0;
+        recycled.score = 0;
+    }
+    return recycled;
+}
+
+void Engine::add_candidate_values(std::string_view text,
+                                  std::string_view code, std::int32_t freq,
+                                  int kind, std::size_t consumed,
+                                  std::size_t raw_consumed,
+                                  std::size_t limit) {
+    if (text.empty() || candidates_.size() >= limit) return;
+    Candidate c = acquire_candidate();
+    c.consumed = consumed;
+    c.raw_consumed = raw_consumed;
+    c.kind = kind;
+    std::int64_t boost = 0;
+    if (!user_freq_.empty()) {
+        const std::string key(text);
+        const auto learned = user_freq_.find(key);
         if (learned != user_freq_.end() && learned->second > 0) {
             // One selection should normally move the chosen word to the top
             // of its own candidate tier.  Cap the boost below one tier gap
@@ -1516,43 +2365,92 @@ void Engine::add_candidates(const std::vector<DictCandidate>& source, int kind,
                 std::min<std::int64_t>(learned->second, 9);
             boost = uses * 100000000LL;
         }
-        // Prefix completions and initialism matches are both suggestions for
-        // an incomplete or ambiguous spelling.  Put them on the same tier so
-        // word frequency arbitrates (nh -> 你好 beats a rare zero-frequency
-        // full-prefix phrase such as 嗯哼哼).  The 1e9 gap below exact words
-        // still keeps learned boosts inside their own tier.
-        const int tier = kind == 3 ? 2 : kind;
-        // Positive-frequency exact words and prefix completions are stronger
-        // evidence than a synthesized sentence (beijingdaxu -> 北京大学 beats
-        // 北京大许 + 北京大学 is a real prefix word). Zero-frequency
-        // supplement entries stay below sentences so they cannot outrank a
-        // natural segmentation (我是水 must not beat 我是谁) while remaining
-        // above the single-character fallback tier.
-        std::int64_t base =
-            static_cast<std::int64_t>(10 - tier) * 1000000000LL;
-        if (item.freq <= 0 && (kind == 1 || kind == 2)) {
-            base = 7300000000LL;
-        }
-        c.score = base + item.freq + boost;
-        candidates_.push_back(std::move(c));
+    }
+    // Prefix completions and initialism matches are both suggestions for
+    // an incomplete or ambiguous spelling.  Put them on the same tier so
+    // word frequency arbitrates (nh -> 你好 beats a rare zero-frequency
+    // full-prefix phrase such as 嗯哼哼).  The 1e9 gap below exact words
+    // still keeps learned boosts inside their own tier.
+    const int tier = kind == 3 ? 2 : kind;
+    // Positive-frequency exact words and prefix completions are stronger
+    // evidence than a synthesized sentence (beijingdaxu -> 北京大学 beats
+    // 北京大许 + 北京大学 is a real prefix word). Zero-frequency
+    // supplement entries stay below sentences so they cannot outrank a
+    // natural segmentation (我是水 must not beat 我是谁) while remaining
+    // above the single-character fallback tier.
+    std::int64_t base =
+        static_cast<std::int64_t>(10 - tier) * 1000000000LL;
+    if (freq <= 0 && (kind == 1 || kind == 2)) {
+        base = 7300000000LL;
+    }
+    c.score = base + freq + boost;
+    c.text.assign(text.data(), text.size());
+    c.comment.assign(code.data(), code.size());
+    candidates_.push_back(std::move(c));
+}
+
+void Engine::add_candidate_rows(const DictRowView* rows, std::size_t count,
+                                int kind, std::size_t consumed,
+                                std::size_t raw_consumed,
+                                std::size_t limit) {
+    for (std::size_t i = 0; i < count; ++i) {
+        const DictRowView& row = rows[i];
+        if (row.text.empty()) continue;
+        if (candidates_.size() >= limit) break;
+        add_candidate_values(row.text, row.code, row.freq, kind, consumed,
+                             raw_consumed, limit);
     }
 }
 
-std::string Engine::compose_syllables(const std::string& input) const {
+void Engine::add_candidates(std::vector<DictCandidate> source, int kind,
+                            std::size_t consumed, std::size_t raw_consumed,
+                            std::size_t limit) {
+    for (const auto& item : source) {
+        if (item.text.empty()) continue;
+        if (candidates_.size() >= limit) break;
+        add_candidate_values(item.text, item.code, item.freq, kind, consumed,
+                             raw_consumed, limit);
+    }
+}
+
+std::string Engine::compose_syllables(std::string_view input) const {
     if (pinyin_.empty()) return {};
+    constexpr std::size_t kStackPieces = 64;
+    DictCandidateView hit;
+    if (input.size() <= kStackPieces) {
+        std::string_view pieces[kStackPieces];
+        const std::size_t count =
+            pinyin_.split_views(input, pieces, kStackPieces);
+        if (count < 2) return {};
+        // Resolve every syllable before building the result so a missing
+        // syllable does not allocate, then reserve the exact byte count once
+        // instead of growing the string as characters are appended.
+        std::size_t total = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (dict_.exact_views(pieces[i], 1, &hit, 1) == 0) return {};
+            pieces[i] = hit.text;
+            total += hit.text.size();
+        }
+        std::string out;
+        out.reserve(total);
+        for (std::size_t i = 0; i < count; ++i) {
+            append_view(out, pieces[i]);
+        }
+        return out;
+    }
     const auto parts = pinyin_.split(input);
     if (parts.size() < 2) return {};
     std::string out;
     for (const auto& syllable : parts) {
-        const auto hits = dict_.exact(syllable, 1);
-        if (hits.empty()) return {};
-        out += hits.front().text;
+        if (dict_.exact_views(syllable, 1, &hit, 1) == 0) return {};
+        append_view(out, hit.text);
     }
     return out;
 }
 
 std::vector<DictCandidate> Engine::mixed_pinyin_candidates(
-    const std::string& query, std::size_t limit) const {
+    const std::string& query, std::size_t limit,
+    bool prefix_already_checked) const {
     if (limit == 0 || query.empty() || !dict_.is_open() || pinyin_.empty()) {
         return {};
     }
@@ -1564,7 +2462,7 @@ std::vector<DictCandidate> Engine::mixed_pinyin_candidates(
     // prefixes such as "zhongg") is already handled by exact / prefix lookup;
     // mixed lookup only adds value when even a trailing partial syllable
     // cannot explain the spelling.
-    if (pinyin_.is_pinyin_prefix(query)) return {};
+    if (!prefix_already_checked && pinyin_.is_pinyin_prefix(query)) return {};
 
     constexpr std::size_t kMaxMixedPatterns = 64;
     constexpr std::size_t kMaxMixedNodes = 16384;
@@ -1584,7 +2482,7 @@ std::vector<DictCandidate> Engine::mixed_pinyin_candidates(
         const std::size_t bound = std::min(max_len, n - pos);
         for (std::size_t len = bound; len >= 2; --len) {
             if (can_finish[pos + len] &&
-                pinyin_.is_syllable(query.substr(pos, len))) {
+                pinyin_.is_syllable_bytes(query.data() + pos, len)) {
                 can_finish[pos] = 1;
                 break;
             }
@@ -1608,9 +2506,8 @@ std::vector<DictCandidate> Engine::mixed_pinyin_candidates(
         if (!can_finish[pos]) return;
         const std::size_t bound = std::min(max_len, n - pos);
         for (std::size_t len = bound; len >= 2; --len) {
-            std::string piece = query.substr(pos, len);
-            if (!pinyin_.is_syllable(piece)) continue;
-            tokens.push_back(std::move(piece));
+            if (!pinyin_.is_syllable_bytes(query.data() + pos, len)) continue;
+            tokens.emplace_back(query, pos, len);
             self(self, pos + len, true, has_initial);
             tokens.pop_back();
             if (patterns.size() >= kMaxMixedPatterns) return;
@@ -1752,7 +2649,7 @@ void Engine::refresh_quick_candidates() {
         }
         if (tool_mode) {
             if (!tool_text.empty()) {
-                Candidate c;
+                Candidate c = acquire_candidate();
                 c.text = std::move(tool_text);
                 c.comment = std::move(tool_comment);
                 c.consumed = raw_input_.size();
@@ -1855,7 +2752,7 @@ void Engine::refresh_quick_candidates() {
     }
 
     for (const auto& item : matches) {
-        Candidate c;
+        Candidate c = acquire_candidate();
         c.text = item.first;
         c.comment = "v" + item.second;
         c.consumed = raw_input_.size();
@@ -1867,6 +2764,11 @@ void Engine::refresh_quick_candidates() {
 }
 
 void Engine::refresh_candidates() {
+    recycled_candidates_.clear();
+    if (recycled_candidates_.capacity() < candidates_.size()) {
+        recycled_candidates_.reserve(candidates_.size());
+    }
+    for (auto& c : candidates_) recycled_candidates_.push_back(std::move(c));
     candidates_.clear();
     page_ = 0;
     if (input_.empty()) return;
@@ -1879,7 +2781,26 @@ void Engine::refresh_candidates() {
     // Cap prefix completions below one screen so single-character partial
     // candidates stay reachable on page one for the 9-item default window.
     constexpr std::size_t kPrefixCandidates = 8;
-    const auto variants = pinyin_.fuzzy_variants(input_, config_.fuzzy);
+    if (candidates_.capacity() < kMaxCandidates) {
+        candidates_.reserve(kMaxCandidates);
+    }
+    // Without fuzzy input the only variant is input_ itself; keep a borrowed
+    // view instead of copying the whole spelling. Fuzzy alternatives are
+    // generated into a reused buffer and also borrowed for this refresh.
+    std::array<std::string_view, FuzzyVariantBuffer::kMaxVariants>
+        variant_views;
+    std::size_t variant_count = 0;
+    if (config_.fuzzy == 0) {
+        variant_views[variant_count++] = input_;
+    } else {
+        pinyin_.fuzzy_variants_into(input_, config_.fuzzy,
+                                    fuzzy_variant_buffer_);
+        variant_count = std::min<std::size_t>(
+            fuzzy_variant_buffer_.count, variant_views.size());
+        for (std::size_t i = 0; i < variant_count; ++i) {
+            variant_views[i] = fuzzy_variant_buffer_.current[i];
+        }
+    }
 
     // 0. User phrases ("qingwu-config --add-phrase zg 中国") win over the
     //    dictionary: an explicit mapping is the user's own preference, exactly
@@ -1888,7 +2809,7 @@ void Engine::refresh_candidates() {
         const auto found = phrases_.find(input_);
         if (found != phrases_.end()) {
             for (const std::string& text : found->second) {
-                Candidate c;
+                Candidate c = acquire_candidate();
                 c.text = text;
                 c.comment = "自";
                 c.consumed = input_.size();
@@ -1909,7 +2830,7 @@ void Engine::refresh_candidates() {
         if (found != memory_.end()) {
             for (const MemoryEntry& entry : found->second) {
                 if (entry.text.empty()) continue;
-                Candidate c;
+                Candidate c = acquire_candidate();
                 c.text = entry.text;
                 c.comment = "记";
                 c.consumed = input_.size();
@@ -1921,6 +2842,26 @@ void Engine::refresh_candidates() {
             }
         }
     }
+
+    // Segmenting the current spelling is needed both by sentence composition
+    // and by the later is_pinyin_prefix() gate. Cache it per refresh so the
+    // common standard-pinyin path runs the syllable DP once instead of twice.
+    thread_local std::vector<int> input_pinyin_dist;
+    bool input_pinyin_dist_ready = false;
+    bool input_pinyin_dist_valid = false;
+    auto ensure_input_pinyin_dist = [&]() -> const int* {
+        if (!input_pinyin_dist_ready) {
+            input_pinyin_dist_ready = true;
+            input_pinyin_dist.resize(input_.size() + 1);
+            input_pinyin_dist_valid =
+                pinyin_.min_syllable_counts_into(
+                    input_, input_pinyin_dist.data(),
+                    input_pinyin_dist.size());
+        }
+        return input_pinyin_dist_valid
+                   ? input_pinyin_dist.data()
+                   : nullptr;
+    };
 
     // 0a. A full sentence built from the whole input is the most likely intent.
     //     Greedy dictionary-word segmentation outranks a plain one-character-
@@ -1936,16 +2877,17 @@ void Engine::refresh_candidates() {
                 ? kMaxCandidates - candidates_.size()
                 : 0;
         if (sentence_slots > 0) {
-            std::vector<Candidate> sentence;
-            std::unordered_set<std::string> seen_sentence;
-            auto add_sentence = [&](const std::string& text,
+            std::vector<Candidate>& sentence = sentence_scratch_;
+            sentence.clear();
+            sentence.reserve(sentence_slots);
+            FlatTextViewSet seen_sentence(sentence);
+            auto add_sentence = [&](std::string_view text,
                                     std::int64_t score) {
-                if (text.empty() || text.size() < 6 ||
-                    !seen_sentence.insert(text).second) {
-                    return;
-                }
-                Candidate c;
-                c.text = text;
+                if (sentence.size() >= sentence_slots) return;
+                if (text.empty() || text.size() < 6) return;
+                if (!seen_sentence.insert(text, sentence.size())) return;
+                Candidate c = acquire_candidate();
+                c.text.assign(text.data(), text.size());
                 c.comment = "句";
                 c.consumed = input_.size();
                 c.kind = 0;
@@ -1958,18 +2900,30 @@ void Engine::refresh_candidates() {
                 explicit_dist = syllable_counts_with_separators(
                     pinyin_, input_, raw_input_);
             }
-            for (const auto& variant : variants) {
+            for (std::size_t vi = 0; vi < variant_count; ++vi) {
+                const std::string_view variant = variant_views[vi];
                 if (sentence.size() >= sentence_slots) break;
-                const std::vector<int>* dist_override =
-                    (variant == input_ && !explicit_dist.empty())
-                        ? &explicit_dist
-                        : nullptr;
+                const bool plain_variant = variant == input_;
+                const int* dist_override = nullptr;
+                std::size_t dist_override_size = 0;
+                if (plain_variant && !explicit_dist.empty()) {
+                    dist_override = explicit_dist.data();
+                    dist_override_size = explicit_dist.size();
+                } else if (plain_variant) {
+                    dist_override = ensure_input_pinyin_dist();
+                    if (dist_override) {
+                        dist_override_size = input_pinyin_dist.size();
+                    }
+                }
                 const BigramModel* bigram =
                     (config_.enable_bigram && !bigram_.empty()) ? &bigram_
                                                                : nullptr;
-                const auto hypotheses = compose_sentences(
+                thread_local std::vector<SentenceHypothesis>
+                    hypotheses_scratch;
+                const std::size_t hypothesis_count = compose_sentences(
                     pinyin_, dict_, variant, kSentenceHypotheses,
-                    dist_override, bigram, variant == input_);
+                    hypotheses_scratch, dist_override, dist_override_size,
+                    bigram, plain_variant);
                 // When the spelling is itself a dictionary word (nihao,
                 // shurufa) only the top hypothesis belongs in the sentence
                 // tier; the exact tier already lists every homophone, and
@@ -1977,28 +2931,32 @@ void Engine::refresh_candidates() {
                 // one. For a composed sentence without a whole-code entry,
                 // keep a few ranked hypotheses so the second-best
                 // segmentation stays reachable.
+                DictCandidateView probe;
                 const bool whole_word =
-                    !dict_.exact(variant, 1).empty();
-                const std::size_t keep = whole_word ? 1 : hypotheses.size();
+                    dict_.exact_views(variant, 1, &probe, 1) > 0;
+                const std::size_t keep =
+                    whole_word ? 1 : hypothesis_count;
                 for (std::size_t i = 0;
-                     i < hypotheses.size() && i < keep; ++i) {
+                     i < hypothesis_count && i < keep; ++i) {
                     // A real positive-frequency word or prefix completion
                     // (tier 9e9 / 8e9) outranks a synthesized sentence, while
                     // sentences stay above zero-frequency supplements (7.3e9),
                     // the per-syllable fallback (7.4e9) and single characters.
-                    add_sentence(hypotheses[i].text,
+                    add_sentence(hypotheses_scratch[i].text.view(),
                                  7500000000LL -
                                      static_cast<std::int64_t>(i));
                 }
             }
-            for (const auto& variant : variants) {
+            for (std::size_t vi = 0; vi < variant_count; ++vi) {
                 if (sentence.size() >= sentence_slots) break;
-                add_sentence(compose_syllables(variant), 7400000000LL);
+                add_sentence(compose_syllables(variant_views[vi]),
+                             7400000000LL);
             }
             for (auto& c : sentence) {
                 if (candidates_.size() >= kMaxCandidates) break;
                 candidates_.push_back(std::move(c));
             }
+            sentence.clear();
         }
     }
 
@@ -2026,7 +2984,7 @@ void Engine::refresh_candidates() {
             }
         }
         if (!segmented.empty() && candidates_.size() < kMaxCandidates) {
-            Candidate c;
+            Candidate c = acquire_candidate();
             c.text = std::move(segmented);
             c.comment = "句";
             c.consumed = input_.size();
@@ -2040,17 +2998,33 @@ void Engine::refresh_candidates() {
 
     // 1. Exact whole-word matches, then shuangpin/initials abbreviations and
     //    prefix completions for an unfinished spelling.
-    for (const auto& variant : variants) {
+    // Exact/prefix/initial tiers share stack row buffers and borrowed views
+    // into the mmap'ed dictionaries; no DictCandidate vectors or code strings
+    // are materialised per keystroke.
+    std::array<DictCandidateView, 20> tier_hits;
+    std::array<DictRowView, 20> tier_rows;
+    for (std::size_t vi = 0; vi < variant_count; ++vi) {
+        const std::string_view variant = variant_views[vi];
         if (candidates_.size() < kMaxCandidates) {
-            add_candidates(
-                limit_zero_frequency_variants(dict_.exact(variant, 20), 2),
-                1, input_.size(), raw_input_.size(), kMaxCandidates);
+            const std::size_t hit_count = dict_.exact_views(
+                variant, 20, tier_hits.data(), tier_hits.size());
+            for (std::size_t i = 0; i < hit_count; ++i) {
+                tier_rows[i] = DictRowView{tier_hits[i].text, variant,
+                                           tier_hits[i].freq};
+            }
+            const std::size_t row_count = limit_zero_frequency_rows(
+                tier_rows.data(), hit_count, 2);
+            add_candidate_rows(tier_rows.data(), row_count, 1, input_.size(),
+                               raw_input_.size(), kMaxCandidates);
         }
         if (candidates_.size() < kMaxCandidates) {
-            add_candidates(
-                limit_zero_frequency_variants(
-                    dict_.prefix(variant, kPrefixCandidates), 0),
-                2, input_.size(), raw_input_.size(), kMaxCandidates);
+            std::size_t row_count = dict_.prefix_rows(
+                variant, kPrefixCandidates, tier_rows.data(),
+                tier_rows.size());
+            row_count = limit_zero_frequency_rows(tier_rows.data(),
+                                                  row_count, 0);
+            add_candidate_rows(tier_rows.data(), row_count, 2, input_.size(),
+                               raw_input_.size(), kMaxCandidates);
         }
         // Abbreviation matches share the prefix-completion tier and are
         // arbitrated by frequency: "sh" still leads with 是 while "nh" lets
@@ -2059,12 +3033,33 @@ void Engine::refresh_candidates() {
         // build_dictionary.py.
         if (config_.enable_initials && initials_.is_open() &&
             candidates_.size() < kMaxCandidates) {
-            add_candidates(
-                limit_zero_frequency_variants(
-                    initials_.exact(variant, 12), 0),
-                3, input_.size(), raw_input_.size(), kMaxCandidates);
+            const std::size_t hit_count = initials_.exact_views(
+                variant, 12, tier_hits.data(), 12);
+            for (std::size_t i = 0; i < hit_count; ++i) {
+                tier_rows[i] = DictRowView{tier_hits[i].text, variant,
+                                           tier_hits[i].freq};
+            }
+            const std::size_t row_count = limit_zero_frequency_rows(
+                tier_rows.data(), hit_count, 0);
+            add_candidate_rows(tier_rows.data(), row_count, 3, input_.size(),
+                               raw_input_.size(), kMaxCandidates);
         }
     }
+
+    // is_pinyin_prefix() runs a full segmentation DP; both the mixed lookup
+    // and the abbreviation composer ask the same question for the current
+    // spelling, so memoise the answer for this refresh.
+    bool pinyin_prefix_known = false;
+    bool input_is_pinyin_prefix = false;
+    auto is_pinyin_prefix_cached = [&]() {
+        if (!pinyin_prefix_known) {
+            pinyin_prefix_known = true;
+            const int* counts = ensure_input_pinyin_dist();
+            input_is_pinyin_prefix =
+                counts && pinyin_.is_pinyin_prefix_with_counts(input_, counts);
+        }
+        return input_is_pinyin_prefix;
+    };
 
     // 3b. Mixed pinyin mixes complete syllables with single-letter initials
     //     ("wsyige" -> 我是一个). Ordinary full pinyin and unfinished
@@ -2073,8 +3068,9 @@ void Engine::refresh_candidates() {
     //     full pinyin before lookup.
     if (config_.enable_mixed && !shuangpin_.valid() &&
         raw_input_.find('\'') == std::string::npos &&
-        candidates_.size() < kMaxCandidates) {
-        auto mixed = mixed_pinyin_candidates(input_, 16);
+        candidates_.size() < kMaxCandidates &&
+        !is_pinyin_prefix_cached()) {
+        auto mixed = mixed_pinyin_candidates(input_, 16, true);
         if (!mixed.empty()) {
             add_candidates(
                 limit_zero_frequency_variants(std::move(mixed), 0),
@@ -2090,7 +3086,7 @@ void Engine::refresh_candidates() {
     if (config_.enable_sentence && !shuangpin_.valid() &&
         raw_input_.find('\'') == std::string::npos &&
         input_.size() >= 2 && input_.size() <= kMaxInput &&
-        !pinyin_.is_pinyin_prefix(input_) &&
+        !is_pinyin_prefix_cached() &&
         candidates_.size() < kMaxCandidates) {
         const bool has_full = has_full_syllable_parse(pinyin_, input_);
         // Existing switch contract: a spelling that has a mixed/full-syllable
@@ -2102,14 +3098,14 @@ void Engine::refresh_candidates() {
             const BigramModel* bigram =
                 (config_.enable_bigram && !bigram_.empty()) ? &bigram_
                                                            : nullptr;
-            const auto hyps = compose_abbreviation_sentences(
+            auto hyps = compose_abbreviation_sentences(
                 pinyin_, dict_, initials_, input_, config_.enable_initials,
                 config_.enable_mixed, kSentenceHypotheses, bigram);
             for (std::size_t i = 0;
                  i < hyps.size() && candidates_.size() < kMaxCandidates; ++i) {
                 if (hyps[i].text.empty()) continue;
-                Candidate c;
-                c.text = hyps[i].text;
+                Candidate c = acquire_candidate();
+                c.text.assign(hyps[i].text.data(), hyps[i].text.size());
                 c.comment = "句";
                 c.consumed = input_.size();
                 c.raw_consumed = raw_input_.size();
@@ -2131,29 +3127,85 @@ void Engine::refresh_candidates() {
             if (raw_input_[i] != '\'') ++first_len;
         }
     } else if (!pinyin_.empty()) {
-        const auto parts = pinyin_.split(input_);
-        if (!parts.empty()) first_len = parts.front().size();
+        constexpr std::size_t kStackPieces = 64;
+        if (input_.size() <= kStackPieces) {
+            std::array<std::string_view, kStackPieces> pieces;
+            const std::size_t count =
+                pinyin_.split_views(input_, pieces.data(), pieces.size());
+            if (count != 0) first_len = pieces[0].size();
+        } else {
+            const auto parts = pinyin_.split(input_);
+            if (!parts.empty()) first_len = parts.front().size();
+        }
     }
     if (first_len > 0 && first_len < input_.size() &&
         candidates_.size() < kMaxCandidates) {
-        add_candidates(dict_.exact(input_.substr(0, first_len), 9), 4, first_len,
-                       raw_prefix_length(first_len), kMaxCandidates);
+        const std::string_view key =
+            std::string_view(input_).substr(0, first_len);
+        const std::size_t hit_count =
+            dict_.exact_views(key, 9, tier_hits.data(), tier_hits.size());
+        for (std::size_t i = 0; i < hit_count; ++i) {
+            tier_rows[i] = DictRowView{tier_hits[i].text, key,
+                                       tier_hits[i].freq};
+        }
+        add_candidate_rows(tier_rows.data(), hit_count, 4, first_len,
+                           raw_prefix_length(first_len), kMaxCandidates);
     }
 
     // Rank first, then keep the best-scoring candidate per distinct text. The
     // other order would keep whatever spelling happened to be inserted first.
-    std::stable_sort(candidates_.begin(), candidates_.end(),
-                     [](const Candidate& a, const Candidate& b) {
-                         return a.score > b.score;
-                     });
-    std::unordered_set<std::string> seen;
-    std::vector<Candidate> unique;
-    unique.reserve(candidates_.size());
-    for (auto& c : candidates_) {
-        if (!seen.insert(c.text).second) continue;
-        unique.push_back(std::move(c));
+    // Sorting small (score, original index) pairs instead of Candidate
+    // objects keeps the two std::string members out of the O(n log n) merge
+    // moves and avoids stable_sort's temporary heap buffer; the final
+    // in-place permutation moves each Candidate at most once per cycle.
+    const std::size_t candidate_count = candidates_.size();
+    if (candidate_count > 1 && candidate_count <= kMaxCandidates) {
+        struct RankedCandidate {
+            std::int64_t score;
+            std::uint32_t index;
+        };
+        std::array<RankedCandidate, kMaxCandidates> ranked;
+        for (std::size_t i = 0; i < candidate_count; ++i) {
+            ranked[i] = RankedCandidate{candidates_[i].score,
+                                        static_cast<std::uint32_t>(i)};
+        }
+        std::sort(ranked.begin(), ranked.begin() + candidate_count,
+                  [](const RankedCandidate& a, const RankedCandidate& b) {
+                      if (a.score != b.score) return a.score > b.score;
+                      return a.index < b.index;
+                  });
+        std::array<std::uint32_t, kMaxCandidates> destination;
+        for (std::size_t i = 0; i < candidate_count; ++i) {
+            destination[ranked[i].index] =
+                static_cast<std::uint32_t>(i);
+        }
+        for (std::size_t i = 0; i < candidate_count; ++i) {
+            while (destination[i] != i) {
+                const std::size_t target = destination[i];
+                std::swap(candidates_[i], candidates_[target]);
+                std::swap(destination[i], destination[target]);
+            }
+        }
+    } else if (candidate_count > 1) {
+        std::stable_sort(candidates_.begin(), candidates_.end(),
+                         [](const Candidate& a, const Candidate& b) {
+                             return a.score > b.score;
+                         });
     }
-    candidates_ = std::move(unique);
+    // Allocation-free dedup: remember the kept indices first, then compact
+    // in place. Views in `seen` refer to the sorted vector, so nothing moves
+    // until all membership checks are complete.
+    FlatTextViewSet seen(candidates_);
+    std::array<std::size_t, kMaxCandidates> keep;
+    std::size_t keep_count = 0;
+    for (std::size_t i = 0; i < candidates_.size(); ++i) {
+        if (seen.insert(candidates_[i].text, i)) keep[keep_count++] = i;
+    }
+    for (std::size_t k = 0; k < keep_count; ++k) {
+        const std::size_t index = keep[k];
+        if (k != index) candidates_[k] = std::move(candidates_[index]);
+    }
+    candidates_.resize(keep_count);
 }
 
 std::string Engine::select_visible(std::size_t index) {

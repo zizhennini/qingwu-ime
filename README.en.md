@@ -72,7 +72,7 @@
 - The black cat is drawn live by [KuroCat](https://github.com/chanke17/KuroCat)'s MIT Cairo renderer and CatPhysics (attribution in `third_party/kurocat/NOTICE.txt`); the window, dragging, menu and input plumbing are Qingwu's own
 - Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
 - The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
-- On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; X11 sessions are fully native
+- On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; pointer tracking uses the bundled GNOME Shell extension “Qingwu Pointer Bridge”, which `qingwu-pet` installs and enables on first run (log out and back in once to activate it; it can be disabled in Extensions), falling back to X11 queries when unavailable; X11 sessions are fully native
 
 > ℹ️ **Not ported** (Windows-only or dependent on closed components): the Laya context recommendation model, offline translation, voice input, taskbar menu, auto-update, backup/migration GUI and IMM compatibility layer. Qingwu ships its own optional local word-bigram reranker and sentence memory, unrelated to the Laya model.
 

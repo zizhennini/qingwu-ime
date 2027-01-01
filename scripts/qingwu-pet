@@ -19,8 +19,10 @@ import fcntl
 import json
 import logging
 import os
+import re
 import signal
 import socket
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -37,7 +39,7 @@ import gi  # noqa: E402
 
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 HOME = Path.home()
 CONFIG = HOME / ".config/qingwu/pet.json"
@@ -46,6 +48,15 @@ SCALES = (0.75, 1.0, 1.25)
 MARGIN_X = 28
 MARGIN_Y = 22
 TICK_MS = 33
+# On GNOME Wayland, XWayland's XQueryPointer freezes whenever the cursor is
+# over a native Wayland window. The bundled GNOME Shell extension exposes the
+# compositor's real global pointer over this session-bus interface; plain X11
+# and other desktops keep using Gdk/X11 directly.
+POINTER_BUS_NAME = "org.qingwu.Pointer"
+POINTER_OBJECT_PATH = "/org/qingwu/Pointer"
+POINTER_INTERFACE = "org.qingwu.Pointer"
+POINTER_EXTENSION_UUID = "qingwu-pointer@qingwu.ime"
+POINTER_BRIDGE_RETRY = 5.0
 # Rendering the whole cat + keyboard costs a few milliseconds per frame, so
 # only draw at full rate while something is happening. Breathing, blinking and
 # the idle pose stay smooth at 20 fps, and the long nap needs only 10 fps.
@@ -126,6 +137,116 @@ def pointer_position(device):
         _screen, x, y = position
         return x, y
     return None
+
+
+def pointer_bridge_position(bus):
+    """Return the real global pointer from the GNOME Shell extension bridge."""
+    result = bus.call_sync(
+        POINTER_BUS_NAME, POINTER_OBJECT_PATH, POINTER_INTERFACE,
+        "GetPointer", None, None, Gio.DBusCallFlags.NONE, 100, None)
+    values = result.unpack()
+    if len(values) < 2:
+        raise ValueError("pointer bridge returned an incomplete position")
+    return float(values[0]), float(values[1])
+
+
+def pointer_bridge_active():
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        pointer_bridge_position(bus)
+        return True
+    except Exception:
+        return False
+
+
+def gnome_wayland_session():
+    if os.environ.get("XDG_SESSION_TYPE", "").lower() != "wayland":
+        return False
+    desktop = (os.environ.get("XDG_CURRENT_DESKTOP", "") + ":" +
+               os.environ.get("XDG_SESSION_DESKTOP", "")).lower()
+    return "gnome" in desktop
+
+
+def pointer_extension_source():
+    roots = [
+        Path(__file__).resolve().parent.parent / "data",
+        Path("/usr/share/qingwu"),
+        Path("/usr/local/share/qingwu"),
+    ]
+    for root in roots:
+        candidate = (root / "gnome-shell-extension" /
+                     POINTER_EXTENSION_UUID)
+        if (candidate / "metadata.json").is_file():
+            return candidate
+    return None
+
+
+def gnome_shell_major():
+    try:
+        output = subprocess.run(
+            ["gnome-shell", "--version"], capture_output=True, text=True,
+            timeout=2, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 42
+    match = re.search(r"(\d+)", output)
+    return int(match.group(1)) if match else 42
+
+
+def install_pointer_extension():
+    """Copy the bundled Shell extension into the user extension directory.
+
+    Returns (destination or None, changed).
+    """
+    source = pointer_extension_source()
+    if source is None:
+        return None, False
+    data_home = os.environ.get("XDG_DATA_HOME")
+    base = Path(data_home) if data_home else Path.home() / ".local/share"
+    destination = base / "gnome-shell/extensions" / POINTER_EXTENSION_UUID
+    try:
+        destination.mkdir(parents=True, exist_ok=True)
+        script = ("extension-modern.js"
+                  if gnome_shell_major() >= 45 else "extension-legacy.js")
+        changed = False
+        for target_name, source_path in (
+                ("metadata.json", source / "metadata.json"),
+                ("extension.js", source / script)):
+            data = source_path.read_bytes()
+            target = destination / target_name
+            try:
+                if target.read_bytes() == data:
+                    continue
+            except OSError:
+                pass
+            temporary = target.with_name(target.name + ".tmp")
+            temporary.write_bytes(data)
+            os.replace(temporary, target)
+            changed = True
+        return destination, changed
+    except OSError as error:
+        LOG.debug("安装 GNOME 指针扩展失败：%s", error)
+        return None, False
+
+
+def enable_pointer_extension_setting():
+    """Enable the bridge extension unless the user explicitly disabled it.
+
+    Returns "added", "enabled", "disabled" or "failed".
+    """
+    try:
+        settings = Gio.Settings.new("org.gnome.shell")
+        if POINTER_EXTENSION_UUID in settings.get_strv("disabled-extensions"):
+            return "disabled"
+        enabled = list(settings.get_strv("enabled-extensions"))
+        if POINTER_EXTENSION_UUID in enabled:
+            return "enabled"
+        enabled.append(POINTER_EXTENSION_UUID)
+        settings.set_strv("enabled-extensions", enabled)
+        Gio.Settings.sync()
+        return "added"
+    except Exception as error:
+        LOG.debug("启用 GNOME 指针扩展失败：%s", error)
+        return "failed"
 
 
 def load_config(path=CONFIG):
@@ -525,8 +646,25 @@ class PetApp:
         self.last_active = self.last_tick
         self.last_paint = 0.0
         self.last_pointer = None
+        self._pointer_bus = None
+        self._pointer_bridge_failed_at = 0.0
+        self._pointer_bridge_warned = False
         self.socket = PetSocket(self.on_key, self.on_commit, self.quit)
         self.quitting = False
+
+    def ensure_pointer_tracking(self):
+        if not gnome_wayland_session():
+            return
+        destination, changed = install_pointer_extension()
+        state = enable_pointer_extension_setting()
+        if pointer_bridge_active():
+            return
+        if state == "disabled":
+            LOG.debug("GNOME 指针扩展已被用户禁用")
+            return
+        if destination is not None and (changed or state in ("added", "enabled")):
+            LOG.info("GNOME Wayland 鼠标跟随扩展已就绪；"
+                     "请注销并重新登录一次以启用")
 
     def wake(self):
         """Mark interaction so the next ticks render at the full frame rate."""
@@ -541,6 +679,7 @@ class PetApp:
         self.wake()
 
     def run(self):
+        self.ensure_pointer_tracking()
         if not self.socket.start():
             return 1
         self.window = PetWindow(self)
@@ -551,19 +690,43 @@ class PetApp:
         Gtk.main()
         return 0
 
+    def pointer_bridge(self, now=None):
+        if now is None:
+            now = time.monotonic()
+        if (self._pointer_bridge_failed_at > 0.0 and
+                now < self._pointer_bridge_failed_at):
+            return None
+        try:
+            if self._pointer_bus is None:
+                self._pointer_bus = Gio.bus_get_sync(
+                    Gio.BusType.SESSION, None)
+            position = pointer_bridge_position(self._pointer_bus)
+            self._pointer_bridge_failed_at = 0.0
+            return position
+        except Exception as error:
+            self._pointer_bridge_failed_at = now + POINTER_BRIDGE_RETRY
+            if not self._pointer_bridge_warned:
+                LOG.debug("GNOME 指针桥不可用，改用 X11 查询：%s", error)
+                self._pointer_bridge_warned = True
+            return None
+
     def pointer(self):
-        display = Gdk.Display.get_default()
-        if display is None:
+        if self.window is None:
             return None
-        seat = display.get_default_seat()
-        if seat is None:
-            return None
-        pointer = seat.get_pointer()
-        if pointer is None:
-            return None
-        position = pointer_position(pointer)
+        position = self.pointer_bridge()
         if position is None:
-            return None
+            display = Gdk.Display.get_default()
+            if display is None:
+                return None
+            seat = display.get_default_seat()
+            if seat is None:
+                return None
+            pointer = seat.get_pointer()
+            if pointer is None:
+                return None
+            position = pointer_position(pointer)
+            if position is None:
+                return None
         wx, wy = self.window.get_position()
         return position[0] - wx, position[1] - wy
 
@@ -628,10 +791,11 @@ def describe(lib_path=None):
         "梧小喵·黑猫", cat.path, cat.width, cat.height))
     print("socket=%s running=%s" % (path, running))
     print("config=%s" % json.dumps(config, ensure_ascii=False))
-    print("display=%s gtk=%s cairo=%s" % (
+    print("display=%s gtk=%s cairo=%s pointer=%s" % (
         Gdk.Display.get_default() is not None,
         "%d.%d" % (Gtk.get_major_version(), Gtk.get_minor_version()),
-        cairo.version))
+        cairo.version,
+        "gnome-bridge" if pointer_bridge_active() else "x11-gdk"))
     return 0
 
 

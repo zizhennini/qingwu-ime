@@ -1,0 +1,7 @@
+{
+  "uuid": "qingwu-pointer@qingwu.ime",
+  "name": "青梧指针桥",
+  "description": "让青梧桌宠在 GNOME Wayland 下也能跟随全局鼠标指针。",
+  "shell-version": ["42", "43", "44", "45", "46", "47", "48", "49"],
+  "version": 1
+}

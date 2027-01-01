@@ -628,6 +628,11 @@ install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray"
 # socket.
 install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/qingwu-pet"
         DESTINATION "${CMAKE_INSTALL_BINDIR}")
+# Optional GNOME Shell pointer bridge: qingwu-pet copies the matching
+# legacy/ES-module extension into the user's extension directory on GNOME
+# Wayland, where XWayland's pointer query freezes over native Wayland windows.
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/data/gnome-shell-extension/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/gnome-shell-extension")
 install(FILES "${CMAKE_SOURCE_DIR}/third_party/kurocat/NOTICE.txt"
         DESTINATION "${CMAKE_INSTALL_DOCDIR}" RENAME KUROCAT-NOTICE.txt)
 install(FILES "${CMAKE_SOURCE_DIR}/third_party/kurocat/LICENSE"

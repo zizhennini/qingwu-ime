@@ -115,15 +115,26 @@ public:
 
 private:
     void refresh_candidates();
-    void add_candidates(const std::vector<DictCandidate>& source, int kind,
+    void add_candidates(std::vector<DictCandidate> source, int kind,
                         std::size_t consumed, std::size_t raw_consumed,
                         std::size_t limit);
-    std::string compose_syllables(const std::string& input) const;
+    // Shared candidate construction from borrowed text/code views, reusing
+    // string buffers from recycled_candidates_ across keystrokes.
+    void add_candidate_values(std::string_view text, std::string_view code,
+                              std::int32_t freq, int kind,
+                              std::size_t consumed, std::size_t raw_consumed,
+                              std::size_t limit);
+    void add_candidate_rows(const DictRowView* rows, std::size_t count,
+                            int kind, std::size_t consumed,
+                            std::size_t raw_consumed, std::size_t limit);
+    Candidate acquire_candidate();
+    std::string compose_syllables(std::string_view input) const;
     // Mixed pinyin: some syllables in full, others abbreviated to their first
     // letter (wsyige -> 我是一个). Legal mixed tokenizations are expanded into
     // complete pinyin codes and looked up in the main dictionary.
     std::vector<DictCandidate> mixed_pinyin_candidates(
-        const std::string& query, std::size_t limit) const;
+        const std::string& query, std::size_t limit,
+        bool prefix_already_checked = false) const;
     std::string english_punctuation(char ch);
     std::string commit_raw();
     std::string output_text(const std::string& text) const;
@@ -167,6 +178,8 @@ private:
     Dictionary dict_;
     Dictionary initials_;
     PinyinTable pinyin_;
+    // Reused across keystrokes so fuzzy variant generation does not allocate.
+    mutable FuzzyVariantBuffer fuzzy_variant_buffer_;
     ShuangpinTable shuangpin_;
     Config config_;
     TraditionalConverter traditional_;
@@ -176,6 +189,13 @@ private:
     std::string input_;         // normalized pinyin used for lookups
     std::size_t cursor_ = 0;    // caret offset in raw_input_ (0..size)
     std::vector<Candidate> candidates_;
+    // Previous refresh's Candidate objects; their string capacities are
+    // reused for the next candidate list so candidate construction does not
+    // allocate per keystroke.
+    std::vector<Candidate> recycled_candidates_;
+    // Scratch buffer for sentence candidates built during refresh_candidates(),
+    // so its vector storage is reused across keystrokes.
+    std::vector<Candidate> sentence_scratch_;
     // Cache for the "vuuid" candidate so a config reload or redraw does not
     // silently replace a UUID the user is about to commit.
     std::string quick_uuid_;
