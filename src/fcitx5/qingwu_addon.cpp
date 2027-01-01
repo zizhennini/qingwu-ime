@@ -50,6 +50,7 @@
 
 #include "core/engine.h"
 #include "core/pet_notify.h"
+#include "core/skin_fx_notify.h"
 
 #ifndef QINGWU_DATA_DIR
 #define QINGWU_DATA_DIR "/usr/share/qingwu/data"
@@ -173,6 +174,17 @@ qingwu::Key make_key(const Key& key, const qingwu::Engine& engine) {
     return result;
 }
 
+qingwu::SkinFxRect cursor_fx_rect(InputContext* inputContext) {
+    qingwu::SkinFxRect rect;
+    if (!inputContext) return rect;
+    const Rect& cursor = inputContext->cursorRect();
+    rect.x = cursor.left();
+    rect.y = cursor.top();
+    rect.w = cursor.width();
+    rect.h = cursor.height();
+    return rect;
+}
+
 KeyList selection_keys() {
     // Same choose keys as the Fcitx 4 addon: FcitxCandidateWordSetChoose(list,
     // "1234567890"). These are display labels only; the digit keys are
@@ -240,6 +252,7 @@ private:
     // Optional desktop pet (qingwu-pet): one datagram per key/commit, ignored
     // when the pet is not running.
     qingwu::PetNotifier pet_;
+    qingwu::SkinFxNotifier fx_;
     int inotify_fd_ = -1;
     int config_watch_ = -1;
     std::unique_ptr<EventSourceIO> monitor_source_;
@@ -354,6 +367,7 @@ void QingwuAddon::selectCandidate(InputContext* inputContext,
     if (text.empty()) return;
     inputContext->commitString(text);
     pet_.commit();
+    fx_.commit(cursor_fx_rect(inputContext));
     // A partial selection leaves the rest of the spelling in the engine, so
     // the panel must be rebuilt instead of just cleared.
     updateUI(inputContext);
@@ -446,7 +460,13 @@ void QingwuAddon::keyEvent(const InputMethodEntry& entry, KeyEvent& event) {
     // The desktop pet reacts to keys Qingwu actually consumes, so it stays
     // quiet for other input methods and for unhandled shortcuts.
     if (result.consumed || !result.commit.empty()) {
+        const qingwu::SkinFxRect rect = cursor_fx_rect(inputContext);
         pet_.key(event.key().sym());
+        if (result.commit.empty()) {
+            fx_.key(event.key().sym(), rect);
+        } else {
+            fx_.commit(rect);
+        }
     }
     if (!result.commit.empty()) {
         pet_.commit();

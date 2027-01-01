@@ -23,7 +23,7 @@ Text colours are derived, not hand-tuned: the selected candidate gets whichever
 of {panel text, panel surface, white, black} reads best on the pill, the
 preedit uses the theme accent pushed toward black/white only when its contrast
 on the panel is below 4.5, and the menu inherits the same pair. That keeps all
-twelve themes legible without a lookup table.
+the shipped themes legible without a lookup table.
 
 Copyright: GPL-3.0-only, part of the Qingwu IME Linux port.
 """
@@ -54,6 +54,7 @@ EN_NAMES = {
     "qingwu-starport": "Qingwu Starport",
     "qingwu-moss": "Qingwu Moss",
     "qingwu-sakura": "Qingwu Sakura",
+    "qingwu-2027": "Qingwu New Year 2027",
 }
 
 

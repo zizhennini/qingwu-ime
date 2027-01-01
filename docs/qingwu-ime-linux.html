@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>青梧输入法 Linux 版 v0.2.1 — 功能动效演示</title>
+<title>青梧输入法 Linux 版 v0.3.0 青梧新岁 — 功能动效演示</title>
 <link rel="icon" type="image/png" href="images/qingwu-icon.png" />
 <style>
   :root {
@@ -490,20 +490,26 @@
   .feat-text-title { font-size: 24px; font-weight: 800; color: #f8fafc; margin-bottom: 4px; }
   .feat-text-desc { font-size: 19px; color: #94a3b8; }
 
-  /* ================= SCENE 4: 12 THEMES + HORIZ/VERT ================= */
+  /* ================= SCENE 4: 13 THEMES + HORIZ/VERT ================= */
   .s4-header {
     text-align: center;
     margin-bottom: 40px;
   }
   .themes-grid {
-    display: grid;
-    grid-template-columns: repeat(6, 260px);
-    gap: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: center;
+    gap: 14px 16px;
+    width: 100%;
+    max-width: 1700px;
     margin-bottom: 28px;
   }
   .theme-card {
+    flex: 0 0 224px;
+    width: 224px;
     border-radius: 18px;
-    padding: 14px 16px 15px;
+    padding: 13px 14px 14px;
     border: 1px solid;
     box-shadow:
       0 18px 40px rgba(0, 0, 0, 0.38),
@@ -786,7 +792,7 @@
       <div class="hud-brand">
         <img class="hud-logo" src="images/qingwu-icon.png" alt="青梧图标" />
         <div class="hud-title">青梧输入法 · Linux 版</div>
-        <div class="hud-tag">v0.2.1 · GPL-3.0</div>
+        <div class="hud-tag">v0.3.0 青梧新岁 · GPL-3.0</div>
       </div>
       <div class="hud-step" id="stepDots">
         <div class="step-dot"><div class="step-dot-fill" id="sd0"></div></div>
@@ -818,7 +824,7 @@
     <section class="scene" id="scene2">
       <div class="hero-emblem" id="s2Logo"><img src="images/qingwu-icon.png" alt="青梧凤羽图标" /></div>
       <div class="hero-title" id="s2Title">
-        青梧输入法 · Linux 版 <span class="hero-ver">v0.2.1</span>
+        青梧输入法 · Linux 版 <span class="hero-ver">v0.3.0 青梧新岁</span>
       </div>
       <div class="hero-sub" id="s2Sub">原生 C++ 核心引擎 · 开源免费 · 装完即用</div>
       <div class="stat-row">
@@ -856,7 +862,7 @@
               <span id="committedText"></span><span id="inlinePreedit" class="preedit-inline"></span><span class="caret" id="caret"></span>
             </div>
 
-            <!-- 青梧墨玉候选窗（当前 12 套皮肤的圆角玻璃 + 实色首候选胶囊） -->
+            <!-- 青梧墨玉候选窗（当前 13 套皮肤的圆角玻璃 + 实色首候选胶囊） -->
             <div class="ime-popup" id="imePopup">
               <div class="ime-preedit">
                 <span id="popupPinyin">qing'wu'shu'ru'fa</span>
@@ -897,11 +903,11 @@
       </div>
     </section>
 
-    <!-- SCENE 4: 12 THEMES & HORIZONTAL/VERTICAL (15.5 - 21.0s) -->
+    <!-- SCENE 4: 13 THEMES & HORIZONTAL/VERTICAL (15.5 - 21.0s) -->
     <section class="scene" id="scene4">
       <div class="s4-header">
-        <div class="section-eyebrow">12 THEMES · DUAL FRAMEWORK</div>
-        <h2 class="section-h2" style="margin-bottom:10px;">12 套高颜值主题 · 横竖排随心切</h2>
+        <div class="section-eyebrow">13 THEMES · DUAL FRAMEWORK</div>
+        <h2 class="section-h2" style="margin-bottom:10px;">13 套高颜值主题 · 横竖排随心切</h2>
       </div>
 
       <div class="themes-grid" id="themesGrid">
@@ -1025,6 +1031,16 @@
             <div class="theme-row">3. 输入法</div>
           </div>
         </div>
+        <!-- 13. 青梧新岁（2027 限定） -->
+        <div class="theme-card" id="tc12" style="background:linear-gradient(160deg, #9c1e22, #501016); color:#fff4e8; border-color:#d4a458;">
+          <div class="theme-name-row"><span class="theme-title">青梧新岁</span><span class="theme-dot" style="background:#ffd274"></span></div>
+          <div class="theme-py">qing'wu</div>
+          <div class="theme-list">
+            <div class="theme-row" style="background:#fac660; color:#68161c">1. 青梧输入法</div>
+            <div class="theme-row">2. 青梧</div>
+            <div class="theme-row">3. 输入法</div>
+          </div>
+        </div>
       </div>
 
       <div class="layout-demo-bar" id="s4LayoutBar">
@@ -1054,18 +1070,18 @@
           </div>
           <div class="tray-menu">
             <div class="tray-item"><span>中 / 英切换</span><span class="tray-arrow">Shift</span></div>
-            <div class="tray-item"><span>输入法：青梧输入法…</span></div>
-            <div class="tray-item"><span>候选词个数：9…</span></div>
-            <div class="tray-item" id="tmLayout"><span>候选窗布局：竖排…</span></div>
-            <div class="tray-item" id="tmShuangpin"><span>双拼：全拼…</span></div>
-            <div class="tray-item"><span>模糊音：未开启…</span></div>
-            <div class="tray-item"><span>输入选项…</span></div>
+            <div class="tray-item"><span>输入法</span><span class="tray-arrow">▸ 青梧输入法</span></div>
+            <div class="tray-item"><span>候选词个数</span><span class="tray-arrow">▸ 9 个</span></div>
+            <div class="tray-item" id="tmLayout"><span>候选窗布局</span><span class="tray-arrow">▸ 横排</span></div>
+            <div class="tray-item" id="tmShuangpin"><span>双拼</span><span class="tray-arrow">▸ 全拼</span></div>
+            <div class="tray-item"><span>模糊音</span><span class="tray-arrow">▸ 未开启</span></div>
+            <div class="tray-item"><span>输入选项</span><span class="tray-arrow">▸ 中文标点 / 标点成对…</span></div>
             <div class="tray-item"><span>编辑自定义短语…</span></div>
             <div class="tray-item"><span>清理用户词库…</span></div>
-            <div class="tray-item"><span>导出配置与词库…</span></div>
-            <div class="tray-item"><span>导入配置与词库…</span></div>
+            <div class="tray-item"><span>备份与恢复</span><span class="tray-arrow">▸ 导出 / 导入</span></div>
             <div class="tray-item"><span>桌宠</span><span class="tray-check">✓</span></div>
-            <div class="tray-item" id="tmSkin"><span>皮肤：青梧墨玉…</span><span class="tray-arrow">默认 + 12 套</span></div>
+            <div class="tray-item" id="tmSkin"><span>皮肤</span><span class="tray-arrow">▸ 青梧键猫</span></div>
+            <div class="tray-item"><span>2027 新岁特效</span><span class="tray-arrow">▸ 音符 + 烟花</span></div>
             <div class="tray-item"><span>诊断信息…</span></div>
             <div class="tray-item"><span>重新启动 Fcitx5</span></div>
             <div class="tray-item"><span>退出托盘</span></div>
@@ -1076,7 +1092,7 @@
           <div class="section-eyebrow">QINGWU-TRAY &amp; QINGWU-CONFIG</div>
           <h2 class="section-h2">图形托盘 + 命令行<br />改完立即热加载</h2>
           <p style="font-size:25px; color:#cbd5e1; line-height:1.6;">
-            登录自启动 <code style="color:#63e2ad; font-family:var(--font-mono);">qingwu-tray</code>，仅在青梧激活时显示唯一一枚凤羽图标（Fcitx 5 下自动接管自带托盘并隐藏 XEmbed 回退窗）；全平铺菜单点开即用，单选 / 复选对话框改动立即生效，小屏自动滚动、按钮不裁切；皮肤含「默认 + 12 套」共 13 项并支持深浅色跟随。
+            登录自启动 <code style="color:#63e2ad; font-family:var(--font-mono);">qingwu-tray</code>，仅在青梧激活时显示唯一一枚凤羽图标（Fcitx 5 下自动接管自带托盘并隐藏 XEmbed 回退窗）；菜单默认用紧凑的嵌套子菜单在旁直接切换（避免 GNOME Shell 菜单过高导致子菜单消失），RK3588 或小工作区自动改用全平铺菜单；皮肤含「默认 + 13 套」共 14 项、深浅色跟随与「2027 新岁特效」。
           </p>
           <div class="hotreload-card">
             <div class="hotreload-title">⚡ 极客命令行即时生效</div>
@@ -1103,7 +1119,7 @@
             <div class="win-dot" style="background:#f59e0b"></div>
             <div class="win-dot" style="background:#22c55e"></div>
           </div>
-          <div class="win-title">bash — 安装青梧输入法 v0.2.1</div>
+          <div class="win-title">bash — 安装青梧输入法 v0.3.0</div>
           <div style="width:54px"></div>
         </div>
         <div class="term-body">
@@ -1136,7 +1152,7 @@
 
       <div class="sanlian-row" id="s7Sanlian">
         <div class="sanlian-pill">191 万词条</div>
-        <div class="sanlian-pill">12 套主题</div>
+        <div class="sanlian-pill">13 套主题</div>
         <div class="sanlian-pill">Fcitx 4 &amp; 5</div>
       </div>
     </section>
@@ -1212,10 +1228,10 @@
 
   const subtitles = [
     { s: 0.0, e: 4.5, html: '在 Ubuntu 上写代码写文档，<span class="hl">终于不用再折腾输入法了</span>' },
-    { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.2.1</span>：191万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
+    { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.3.0 青梧新岁</span>：191万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
     { s: 9.5, e: 15.5, html: '原生 C++ 引擎 + mmap 索引：<span class="hl">全拼、简拼、混拼及简拼 / 混拼整句组句、双拼、模糊音、按词频动态规划组句、整句记忆与离线 bigram 跨量词桥接 / 单字同音救援重排、v 快捷符号 / 日期与本地工具箱</span>一应俱全，附 <span class="hl">417 条可复现评测基线</span>' },
-    { s: 15.5, e: 21.0, html: '内置 <span class="hl">12 套高颜值主题</span>（7 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
-    { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span>（单图标自动接管、全平铺菜单与即时对话框、深浅色跟随）与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
+    { s: 15.5, e: 21.0, html: '内置 <span class="hl">13 套高颜值主题</span>（8 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
+    { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span>（单图标自动接管、嵌套子菜单快捷切换 / RK3588 自动全平铺菜单、深浅色跟随）与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
     { s: 25.5, e: 29.5, html: 'GitHub 自动打包 <span class="hl">Ubuntu 20.04 ~ 26.04</span>，amd64 与 arm64 双架构 .deb，两行命令装完即用' },
     { s: 29.5, e: 34.0, html: '完全开源免费 · GitHub Releases 下载 .deb，<span class="hl">欢迎 Issue / PR / Star 支持青梧输入法</span>' },
   ];
@@ -1349,11 +1365,11 @@
       });
     }
 
-    // ===== Scene 4: 12 Themes Spotlight =====
+    // ===== Scene 4: 13 Themes Spotlight =====
     if (t >= 15.4 && t <= 21.2) {
       const lt = t - 15.5; // 0 .. 5.5s
-      const activeIdx = Math.min(11, Math.floor(lt / 0.43));
-      for (let i = 0; i < 12; i++) {
+      const activeIdx = Math.min(12, Math.floor(lt / 0.37));
+      for (let i = 0; i < 13; i++) {
         const card = el(`tc${i}`);
         const enter = easeOutBack(prog(lt, i * 0.16, 0.65 + i * 0.16));
         const isSpot = i === activeIdx;
@@ -1385,7 +1401,7 @@
     // ===== Scene 6: One-Line Install =====
     if (t >= 25.4 && t <= 29.7) {
       const lt = t - 25.5; // 0 .. 4.0s
-      const c1 = 'sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb';
+      const c1 = 'sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.3.0_amd64.deb';
       const c2 = 'fcitx5 -r';
       const cm = '# Ubuntu 20.04 使用 fcitx -r';
       el('cmdLine1').textContent = c1.slice(0, Math.floor(prog(lt, 0.15, 1.5) * c1.length));

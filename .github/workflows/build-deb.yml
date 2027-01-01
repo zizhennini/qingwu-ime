@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '已有 Release 标签（如 v0.2.1）：按该标签源码构建并刷新该 Release 的全部安装包与发布说明；留空则仅构建'
+        description: '已有 Release 标签（如 v0.3.0）：按该标签源码构建并刷新该 Release 的全部安装包与发布说明；留空则仅构建'
         required: false
         default: ''
         type: string
@@ -97,7 +97,8 @@ jobs:
             build-essential cmake dpkg-dev pkg-config python3 \
             extra-cmake-modules \
             libcairo2-dev libpango1.0-dev libx11-dev libxi-dev \
-            python3-cairo python3-gi python3-gi-cairo gir1.2-gtk-3.0
+            python3-cairo python3-gi python3-gi-cairo gir1.2-gtk-3.0 \
+            gir1.2-appindicator3-0.1
 
           # Ubuntu 20.04 provides Fcitx 4 only. Newer releases provide Fcitx 5,
           # whose packages conflict with fcitx-bin from fcitx-libs-dev.
@@ -199,6 +200,20 @@ jobs:
             /^## / { if (inside) exit; if (index($0, "[" ver "]")) { inside=1; next } }
             inside { print }
           ' "$changelog")"
+          # A heading like "## [0.3.0] - 2027-01-01 · 青梧新岁" can carry a
+          # release codename; append it to the GitHub Release title.
+          codename="$(awk -v ver="$VERSION" '
+            /^## / {
+              if (found) exit
+              if (index($0, "[" ver "]")) { line=$0; found=1 }
+            }
+            END { if (found) print line }
+          ' "$changelog" | sed -n 's/.*·[[:space:]]*//p')"
+          release_title="青梧输入法 Linux v${VERSION}"
+          if [ -n "$codename" ]; then
+            release_title="${release_title} ${codename}"
+          fi
+          printf '%s\n' "$release_title" > release-title.txt
           prev_tag="$(git describe --tags --abbrev=0 "${RELEASE_TAG}^" 2>/dev/null || true)"
           if [ -n "$prev_tag" ]; then
             range="${prev_tag}..${RELEASE_TAG}"
@@ -237,12 +252,17 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
+          release_title="青梧输入法 Linux v${VERSION}"
+          if [ -s release-title.txt ]; then
+            IFS= read -r release_title < release-title.txt
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             # Existing release (tag re-push or backfill): replace every built
             # package so amd64 and arm64 assets always come from the same
-            # source revision, then refresh the notes and asset list.
+            # source revision, then refresh the title, notes and asset list.
             gh release upload "$RELEASE_TAG" release-assets/*.deb --clobber
-            gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+            gh release edit "$RELEASE_TAG" --title "$release_title" \
+              --notes-file release-notes.md
             exit 0
           fi
 
@@ -251,6 +271,6 @@ jobs:
             *-beta*|*-rc*) extra+=(--prerelease) ;;
           esac
           gh release create "$RELEASE_TAG" release-assets/*.deb \
-            --title "青梧输入法 Linux v${VERSION}" \
+            --title "$release_title" \
             --notes-file release-notes.md \
             --verify-tag "${extra[@]}"

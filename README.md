@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
-**面向 Linux 桌面的中文拼音输入法** —— 191 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 12 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
+**面向 Linux 桌面的中文拼音输入法** —— 191 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 13 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-双框架)
 [![release](https://img.shields.io/github/v/release/zizhennini/qingwu-ime?include_prereleases&style=flat-square&logo=github&color=2dd4ee)](https://github.com/zizhennini/qingwu-ime/releases)
@@ -10,12 +10,12 @@
 [![demo](https://img.shields.io/badge/demo-GitHub%20Pages-1677ff?style=flat-square&logo=githubpages&logoColor=white)](https://zizhennini.github.io/qingwu-ime/)
 [![stars](https://img.shields.io/github/stars/zizhennini/qingwu-ime?style=flat-square&color=fbbf24)](https://github.com/zizhennini/qingwu-ime/stargazers)
 
-> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.2.1**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.2.1) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04–26.04 amd64；22.04 及以上另有 arm64） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
+> 🎯 **项目名称**：青梧输入法（Qingwu IME，仓库 [`zizhennini/qingwu-ime`](https://github.com/zizhennini/qingwu-ime)） · 🏷️ **最新版本**：👉 [**v0.3.0**](https://github.com/zizhennini/qingwu-ime/releases/tag/v0.3.0) · 📦 **安装包**：GitHub Releases（Ubuntu 20.04–26.04 amd64；22.04 及以上另有 arm64） · 🖥️ **在线演示**：[zizhennini.github.io/qingwu-ime](https://zizhennini.github.io/qingwu-ime/)
 
 - 🧩 **原生双框架**：同一套引擎，Fcitx 4 与 Fcitx 5 各一层薄适配，按键流、候选、配置与用户词库完全一致
 - ⌨️ **大词库 + 真组句**：191 万条拼音词条，全拼 / 简拼 / 混拼 / 10 组模糊音 / 5 种双拼 / 按词频动态规划组句 / 部分选择 / 自定义短语 / `v` 快捷符号与日期 / 本地工具箱
 - ✍️ **标点成对与快捷输入**：括号引号自动补全并停在中部，再按右半键直接跳过；全拼下 `v1`–`v9` 取符号 / 希腊字母 / 制表符 / Emoji，`vrq` / `vsj` / `vzt` 取日期时间，`vjs` 算数、`vrmb` 人民币大写、`vuni` 查 Unicode、`vuuid` 生成 UUID；`[` / `]` 可从候选词中取首字 / 末字
-- 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、12 套主题（含 7 套青梧专属），鼠标点选与翻页
+- 🎨 **候选窗自由定制**：横排或竖排、每页 1–10 个、13 套主题（含 8 套青梧专属），鼠标点选与翻页
 - 🧠 **离线排序 v3**：整句提交按完整编码记入本地记忆，下次同编码以「记」候选置顶；517 条轻量通用 word bigram 搭配表辅助动态规划组句重排，并支持跨短数量短语桥接（`喝一杯咖啡` 也能命中 `喝 → 咖啡`）与低频单字同音救援（`愿你所愿皆成真`）；全拼、纯简拼与混拼整句共用组句评分，两者均可独立开关
 - 🔤 **简繁输出可切换**：开启 `traditional` 后候选预览与上屏统一按 OpenCC 规则转为繁体，词频学习仍按简体记录；映射数据随包附带，可离线使用
 - ⚡ **改配置不用重启**：`qingwu-config`、托盘菜单、inotify 与 DBus 热加载，切皮肤也是即时生效
@@ -55,14 +55,14 @@
 - **横排 / 竖排**：`qingwu-config --set layout horizontal`，或托盘菜单一键切换
 - **每页 1–10 个候选**：数字键、空格、鼠标点击都能选词；数字键只选择当前页实际显示的候选，越界数字会被忽略并保留正在输入的拼音；`-` / `=`、`PageUp` / `PageDown` 翻页
 - **回车原样上屏**：回车提交当前原始编码，适合输入生僻拼音或英文
-- **高亮与配色**：首候选、用户词、编码各自有独立颜色；12 套主题覆盖明暗场景
+- **高亮与配色**：首候选、用户词、编码各自有独立颜色；13 套主题覆盖明暗场景
 
 ### 🖥️ 托盘与配置
 
 - 登录后自动运行 `qingwu-tray`，**仅在青梧激活时**显示青羽图标（激活时青翠、失焦时青灰）
-- 全平铺菜单（无嵌套子菜单）：中英切换、输入法、候选词个数、横竖排、双拼、模糊音、输入选项（中文标点 / 全角 / 简拼 / 混拼 / 组句 / 自定义短语 / 整句记忆 / 上下文重排 / 默认英文 / 标点成对 / 繁体中文）、皮肤、桌宠，以及自定义短语、清理用户词库、导出 / 导入配置与词库、诊断信息等维护入口；多选项打开**即时生效**的单选 / 复选对话框（只有「关闭」按钮）
+- 快速托盘菜单：默认使用还原自旧版的嵌套子菜单，直接切换输入法、候选词个数、横竖排、双拼、模糊音、输入选项、备份与恢复、皮肤与 2027 特效；主菜单保持紧凑，避免超出 GNOME Shell 的菜单高度上限导致子菜单显示不全。在 RK3588 开发板或工作区高度不足 720px 时自动切换为全平铺菜单（功能开关直接勾选、候选窗布局单击切换，仅候选数 / 双拼 / 模糊音 / 皮肤 / 2027 特效 / 词库与备份使用即时生效的单选 / 复选 / 操作对话框；短语与备份操作收进「词库与备份…」，整份菜单在 1920×1080 工作区内完整可见）；`QINGWU_TRAY_MENU=flat|nested` 可手动覆盖
 - Fcitx 5 下自动禁用自带 `notificationitem` 并隐藏 classic-ui 的 XEmbed 回退托盘窗，系统托盘只保留一个青梧「凤羽」图标，不会与 Fcitx 自带托盘重复
-- 皮肤对话框提供「默认」+ 12 套青梧皮肤（共 13 项）与「深浅色跟随系统」，可为浅色 / 深色分别指定皮肤；手动点选皮肤会取消跟随
+- 皮肤子菜单 / 对话框提供「默认」+ 13 套青梧皮肤（共 14 项）与「深浅色跟随系统」，可为浅色 / 深色分别指定皮肤；顶层另有「2027 新岁特效」子菜单（全平铺回退模式下在「皮肤…」对话框）；手动点选皮肤会取消跟随
 - 对话框自动限制在鼠标所在显示器的工作区内，小屏下正文滚动、底部按钮始终可见
 - 自动识别当前框架（Fcitx 4 / Fcitx 5），写配置后立即热加载，不需要 `fcitx -r`
 
@@ -93,11 +93,11 @@
 
 ---
 
-## 🎨 主题一览（12 套）
+## 🎨 主题一览（13 套）
 
-12 套皮肤同时提供 Fcitx 4 与 Fcitx 5 两种格式。5 套沿用青简配色（调色板与字号来自青简默认主题，图片与布局由青梧脚本重绘），7 套为青梧专属设计。全部主题统一为干净的圆角玻璃面板：烘焙投影、1px 主题色描边、顶部微高光，首候选是实色胶囊高亮。背景不再放任何会被 9-patch 拉伸的装饰纹样，四套概念主题只保留配色差异（键猫额外保留一枚 22px 原创猫头 logo）。
+13 套皮肤同时提供 Fcitx 4 与 Fcitx 5 两种格式。5 套沿用青简配色（调色板与字号来自青简默认主题，图片与布局由青梧脚本重绘），8 套为青梧专属设计（含 2027 新岁限定）。全部主题统一为干净的圆角玻璃面板：烘焙投影、1px 主题色描边、顶部微高光，首候选是实色胶囊高亮。背景不再放任何会被 9-patch 拉伸的装饰纹样，四套概念主题与 2027 新岁限定只靠配色、描边与高亮区分（键猫额外保留一枚 22px 原创猫头 logo）。
 
-[![12 套候选窗主题与横竖排](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
+[![13 套候选窗主题与横竖排](docs/images/themes.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 | 主题 id | 外观 | 来源 |
 | --- | --- | --- |
@@ -108,21 +108,23 @@
 | `qingwu-starport` | **青梧星港**：深蓝夜空、霓虹高亮 | 青梧专属 |
 | `qingwu-moss` | **青梧苔原**：苔绿暗色、琥珀高亮 | 青梧专属 |
 | `qingwu-sakura` | **青梧樱雾**：浅粉晨雾、玫红高亮 | 青梧专属 |
+| `qingwu-2027` | **青梧新岁**：2027 新岁限定，朱漆正红渐变、金边与鎏金高亮，配按键音符 / 上屏烟花特效 | 青梧专属 |
 | `qingwu-qingjian` | 青梧青简绿：淡绿底、深绿字 | 青简配色 · 青梧绘制 |
 | `qingwu-qingjian-light` | 青梧简白：白底黑字 | 青简配色 · 青梧绘制 |
 | `qingwu-qingjian-dark` | 青梧深黑：黑底白字 | 青简配色 · 青梧绘制 |
 | `qingwu-qingjian-orange` | 青梧青简橙：暖橙底、深棕字 | 青简配色 · 青梧绘制 |
 | `qingwu-qingjian-blue` | 青梧青简蓝：晴蓝底、深蓝字 | 青简配色 · 青梧绘制 |
 
-- **Fcitx 5**：托盘「皮肤：…」打开「皮肤与主题」对话框直接切换（含「默认」与 12 套青梧皮肤共 13 项，系统里安装的其它 Fcitx 主题也会列出；选用后写 `Theme=` 并补发 `ReloadAddonConfig("classicui")` 即时换肤），或写 `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu` 后重启 fcitx5
+- **Fcitx 5**：托盘「皮肤：…」打开「皮肤与主题」对话框直接切换（含「默认」与 13 套青梧皮肤共 14 项，系统里安装的其它 Fcitx 主题也会列出；选用后写 `Theme=` 并补发 `ReloadAddonConfig("classicui")` 即时换肤），或写 `~/.config/fcitx5/conf/classicui.conf` 的 `Theme=qingwu` 后重启 fcitx5
 - **Fcitx 4**：`fcitx-config-gtk3` 的「外观 → 皮肤」里选择，或写 `~/.config/fcitx/config` 的 `[Appearance] SkinName=qingwu`，改完 `fcitx -r` 生效；也可在托盘的「皮肤与主题」对话框切换
 - **深浅色跟随系统**：托盘「皮肤与主题」对话框勾选「深浅色跟随系统」后，分别指定「浅色时使用 / 深色时使用」的皮肤（默认 `qingwu-zhuying` / `qingwu`）。托盘每 5 秒按 XDG portal 的 `org.freedesktop.appearance/color-scheme` → GNOME `color-scheme` → GTK / XFCE 当前主题名与 `prefer-dark` → GNOME `gtk-theme` 的顺序判断桌面偏好（GNOME 的 `default` 不当成浅色），切换系统深浅色时即时换肤；偏好无法判断时保持当前皮肤。手动点选其它皮肤会退出跟随。跟随只在 `qingwu-tray` 运行时生效，对应配置键为 `theme_follow_system`、`theme_light`、`theme_dark`。
+- **`qingwu-2027` 按键特效**：仅当生效皮肤为 `qingwu-2027` 且 `qingwu-tray` 运行时，按键在光标附近弹起鎏金 / 朱红 / 云青 / 琥珀音符，上屏触发小烟花；特效由托盘按需启动的独立 XWayland 子进程绘制成透明、点击穿透、不抢焦点且可精确定位的弹出层（不会与 Wayland 托盘窗口抢后端，X11 下宽度为 0 的插入光标矩形也按真实光标定位），空闲自动隐藏并停止重绘。可在托盘顶层「2027 新岁特效」子菜单（全平铺回退模式下在「皮肤…」对话框）选择「关闭 / 音符 / 烟花 / 音符 + 烟花」，或执行 `qingwu-config --set theme_effect notes|fireworks|both|off`（默认 `both`）。
 
-Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`：背景图复用皮肤的 `input.png` 做 9-patch，9-patch 固定角与 `ContentMargin` 由 `[SkinInfo]` 的 `ShadowPad` / `PanelRadius` 推导；首候选胶囊复用新增的 `highlight.png`，`HighlightColor` 取主题强调色，`HighlightCandidateColor` 按胶囊对比度自动选择可读字色，`HighlightBackgroundColor` 置为全透明以免拼音音节出现色块；翻页箭头不设 `ClickMargin`，保留完整点击区。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。五套青简配色皮肤沿用青简的调色板与 fcitx_skin.conf 模板，全部图片由脚本重绘；只想重建青梧专属的七套皮肤时可执行：
+Fcitx 5 主题由 `scripts/generate_fcitx5_themes.py` 从 Fcitx 4 皮肤转换生成后提交在 `data/fcitx5-themes/`：背景图复用皮肤的 `input.png` 做 9-patch，9-patch 固定角与 `ContentMargin` 由 `[SkinInfo]` 的 `ShadowPad` / `PanelRadius` 推导；首候选胶囊复用新增的 `highlight.png`，`HighlightColor` 取主题强调色，`HighlightCandidateColor` 按胶囊对比度自动选择可读字色，`HighlightBackgroundColor` 置为全透明以免拼音音节出现色块；翻页箭头不设 `ClickMargin`，保留完整点击区。皮肤 id 统一带 `qingwu` 前缀，与系统里其它输入法的主题并存，互不覆盖。五套青简配色皮肤沿用青简的调色板与 fcitx_skin.conf 模板，全部图片由脚本重绘；只想重建青梧专属的八套皮肤时可执行：
 
 ```bash
 python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
-    qingwu-keycat qingwu-starport qingwu-moss qingwu-sakura
+    qingwu-keycat qingwu-starport qingwu-moss qingwu-sakura qingwu-2027
 ```
 
 ---
@@ -135,8 +137,8 @@ python3 scripts/generate_skin.py qingwu qingwu-liuguang qingwu-zhuying \
 
 ```bash
 # 文件名带发行版与架构前缀，按实际下载的包替换
-sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.2.1_amd64.deb        # amd64，自动补齐依赖
-sudo apt install ./deb-ubuntu-22.04-arm64_qingwu-ime_0.2.1_arm64.deb  # arm64（如 RK3588 开发板）
+sudo apt install ./deb-ubuntu-24.04_qingwu-ime_0.3.0_amd64.deb        # amd64，自动补齐依赖
+sudo apt install ./deb-ubuntu-22.04-arm64_qingwu-ime_0.3.0_arm64.deb  # arm64（如 RK3588 开发板）
 fcitx5 -r                                                             # Fcitx 4 机器改用 fcitx -r
 ```
 
@@ -158,8 +160,8 @@ fcitx5 -r                                                             # Fcitx 4 
 | `/usr/share/fcitx/inputmethod/qingwu.conf` | Fcitx 4 输入法注册 |
 | `/usr/share/fcitx5/addon/qingwu.conf` | Fcitx 5 插件描述（OnDemand） |
 | `/usr/share/fcitx5/inputmethod/qingwu.conf` | Fcitx 5 输入法注册（Label=青） |
-| `/usr/share/fcitx5/themes/qingwu*` | Fcitx 5 classic-ui 主题 ×12 |
-| `/usr/share/fcitx/skin/qingwu*/` | Fcitx 4 经典皮肤 ×12 |
+| `/usr/share/fcitx5/themes/qingwu*` | Fcitx 5 classic-ui 主题 ×13 |
+| `/usr/share/fcitx/skin/qingwu*/` | Fcitx 4 经典皮肤 ×13 |
 | `/usr/share/qingwu/data/` | 词典、音节表、双拼方案、出厂配置 |
 | `/usr/bin/qingwu-config` / `qingwu-tray` | 配置与托盘工具 |
 
@@ -225,6 +227,7 @@ qingwu-config --set layout horizontal   # 候选横排显示（默认 vertical �
 qingwu-config --set theme_follow_system 1
 qingwu-config --set theme_light qingwu-zhuying
 qingwu-config --set theme_dark qingwu
+qingwu-config --set theme_effect both        # qingwu-2027 特效：off / notes / fireworks / both
 qingwu-config --set chinese_punctuation 1
 qingwu-config --set paired_punctuation 1  # 标点成对自动补全（默认 1）
 qingwu-config --set enable_memory 1     # 整句记忆（默认 1）
@@ -256,6 +259,7 @@ qingwu-config --list-phrases
 | `theme_follow_system` | 0 / 1 | `0` | 深浅色跟随系统（托盘执行） |
 | `theme_light` | 皮肤 id | `qingwu-zhuying` | 系统浅色时使用的皮肤 |
 | `theme_dark` | 皮肤 id | `qingwu` | 系统深色时使用的皮肤 |
+| `theme_effect` | `off` / `notes` / `fireworks` / `both` | `both` | `qingwu-2027` 按键特效：关闭 / 按键音符 / 按键烟花 / 按键音符 + 上屏烟花 |
 
 配置文件只由 `qingwu-config` 或手工编辑修改，引擎不会回写（框架退出时只保存用户词频 `user.tsv` 与本地整句记忆 `memory.tsv`）。`qingwu-config` 写完会自动探测运行中的框架并通知热加载：Fcitx 5 走 `Controller1.ReloadAddonConfig("qingwu")`（插件另有 inotify 监视 `~/.config/qingwu/` 兜底），Fcitx 4 走 `ReloadConfig`；均立即生效，无需重启框架。
 
@@ -314,30 +318,30 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 
 ## 🧰 托盘设置
 
-`qingwu-tray` 是一个 AppIndicator 托盘小程序（登录后经 `/etc/xdg/autostart/qingwu-tray.desktop` 自启动），启动时通过 DBus 服务名自动识别正在运行的框架（`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`）。**当输入法切换到青梧时**，系统托盘出现唯一一枚青羽图标（激活时青翠、失焦时青灰）。菜单为全平铺结构（GNOME 顶栏的 AppIndicator 扩展不支持嵌套子菜单），当前值直接显示在标签里：
+`qingwu-tray` 是一个 AppIndicator 托盘小程序（登录后经 `/etc/xdg/autostart/qingwu-tray.desktop` 自启动），启动时通过 DBus 服务名自动识别正在运行的框架（`org.fcitx.Fcitx5` / `org.fcitx.Fcitx`）。**当输入法切换到青梧时**，系统托盘出现唯一一枚青羽图标（激活时青翠，失焦时青灰）。菜单默认使用原来的**嵌套子菜单**快速切换（子菜单就在主菜单旁边展开，不弹对话框窗口）；只有检测到 RK3588 开发板或工作区高度不足 720px 时，才自动改用**全平铺菜单**——功能开关仍直接勾选、候选窗布局单击切换，仅候选数 / 双拼 / 模糊音 / 皮肤 / 2027 特效使用即时对话框，短语编辑 / 清理 / 导出 / 导入收进「词库与备份…」即时操作对话框，保证 1080p 工作区内重启 / 退出等底部入口不被裁掉（`qingwu-tray --check` 的 `tray_menu=` 报告当前模式；`QINGWU_TRAY_MENU=flat|nested` 可手动覆盖）。默认嵌套菜单如下：
 
 ```text
 中 / 英切换
-输入法：青梧输入法…            打开输入法单选对话框（仅列出已启用输入法）
-候选词个数：9…                 1..10 单选
-候选窗布局：竖排…              竖排 / 横排 单选
-双拼：全拼…                    全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
-模糊音：未开启…                10 组复选
-输入选项…                      中文标点 / 全角 / 简拼 / 混拼 / 组句 / 自定义短语 /
-                               整句记忆 / 上下文重排 / 默认英文 / 标点成对 / 繁体中文
+输入法                          ▸ 已启用输入法（当前项带 ●）
+候选词个数                      ▸ 1..10 单选
+候选窗布局                      ▸ 竖排 / 横排 单选
+双拼                            ▸ 全拼 / 小鹤 / 自然码 / 微软 / 搜狗 / ABC 单选
+模糊音                          ▸ 10 组复选
+输入选项                        ▸ 中文标点 / 全角 / 简拼 / 混拼 / 组句 / 自定义短语 /
+                                  整句记忆 / 上下文重排 / 默认英文 / 标点成对 / 繁体中文
 编辑自定义短语…
 清理用户词库…
-导出配置与词库…
-导入配置与词库…
+备份与恢复                      ▸ 导出 / 导入配置与词库
 桌宠                           显示 / 隐藏桌宠
-皮肤：青梧墨玉…                默认 + 12 套青梧皮肤（共 13 项）单选，
-                               含「深浅色跟随系统」与浅色 / 深色映射下拉
+皮肤                            ▸ 默认 + 13 套青梧皮肤（共 14 项）、深浅色跟随、
+                                  浅色 / 深色映射
+2027 新岁特效                    ▸ 关闭 / 音符 / 烟花 / 音符 + 烟花
 诊断信息…
 重新启动 Fcitx5 / Fcitx4
 退出托盘
 ```
 
-多选 / 单选对话框（输入法、候选词个数、候选窗布局、双拼、模糊音、输入选项、皮肤）都**即时生效**：点选后立即写配置并触发热加载，没有确定按钮，只有「关闭」。提示 / 错误 / 确认框与诊断信息框采用可滚动正文 + 固定按钮；对话框按鼠标所在显示器（否则主屏）的工作区限高限宽并夹取居中，小屏（例如 1024×600）上正文自动滚动，滚动条可见，底部按钮始终在屏幕内。
+嵌套子菜单与勾选项点选后立即写配置并触发热加载。主菜单只保留常用入口，把 11 个功能开关收进「输入选项」子菜单，既维持旧版在菜单旁直接展开的体验，也避免 GNOME Shell 42 的 AppIndicator 因菜单过高而让子菜单消失；RK3588 / 小工作区下的全平铺回退模式保留全部功能开关直接勾选与布局单击切换，只对候选个数、双拼、模糊音、皮肤与 2027 特效使用**即时生效**的单选 / 复选对话框，并把编辑短语 / 清理 / 导出 / 导入收进「词库与备份…」即时操作对话框（没有确定按钮，只有「关闭」），使 26 行的旧平铺菜单不再超过 1080p 工作区高度、底部重启与退出入口始终可见。提示 / 错误 / 确认框与诊断信息框采用可滚动正文 + 固定按钮；对话框按鼠标所在显示器（否则主屏）的工作区限高限宽并夹取居中，小屏（例如 1024×600）上正文自动滚动，滚动条可见，底部按钮始终在屏幕内。
 
 点击菜单项即写 `~/.config/qingwu/config.json` 并触发热加载，**立即生效**；皮肤在 Fcitx 4 下写 `SkinType=`、Fcitx 5 下写 `Theme=` 并补发 `ReloadAddonConfig("classicui")` 即时换肤。勾选「深浅色跟随系统」时按浅色 / 深色映射自动选择皮肤；手动点选其它皮肤会退出跟随。
 
@@ -353,7 +357,7 @@ qingwu-tray --setup        # 手动禁用 Fcitx 4 自带托盘与搜狗 dbusmenu
 qingwu-tray --undo-setup   # 恢复 Fcitx 4 / Fcitx 5 自带托盘
 ```
 
-托盘菜单的「诊断信息…」与 `qingwu-tray --check` 复用同一份无界面报告（框架、当前 IM 与状态、Fcitx 5 托盘接管状态、配置 JSON、皮肤与深浅色跟随、图标路径和依赖可用性），在对话框里展示并可一键复制（「复制并关闭」），反馈问题时直接附上即可。
+托盘菜单的「诊断信息…」与 `qingwu-tray --check` 复用同一份无界面报告（框架、当前 IM 与状态、Fcitx 5 托盘接管状态、配置 JSON、皮肤与深浅色跟随、2027 特效、托盘菜单模式、图标路径和依赖可用性），在对话框里展示并可一键复制（「复制并关闭」），反馈问题时直接附上即可。
 
 `--setup` / `--undo-setup` 的接管方式：Fcitx 4 下禁用自带 `notificationitem` 与搜狗 dbusmenu 插件（用户级覆盖文件），托盘由 qingwu-tray 自己注册；Fcitx 5 下与自动接管相同，通过 D-Bus `Controller1.SetAddonsState` 写入 `DisabledAddons` 并重启 Fcitx5（`--undo-setup` 则恢复启用），同时清理旧版留下的无效 `~/.local/share/fcitx5/addon/notificationitem.conf` 覆盖文件。
 
@@ -385,7 +389,7 @@ bash scripts/install-local.sh --build-only  # 只构建，不安装
 bash scripts/install-local.sh --no-restart  # 安装后不重启输入法
 ```
 
-本地包版本形如 `0.2.1+local.20261224.1200.e9e4ff7`，高于最近的正式版，后续正式包仍能正常覆盖升级；工作区有未提交改动时会追加 `.dirty` 后缀。安装优先使用无密码 `sudo`，否则弹出桌面授权框；随后自动重启 fcitx 与 `qingwu-tray`，并打印当前状态摘要。
+本地包版本形如 `0.3.0+local.20261224.1200.e9e4ff7`，高于最近的正式版，后续正式包仍能正常覆盖升级；工作区有未提交改动时会追加 `.dirty` 后缀。安装优先使用无密码 `sudo`，否则弹出桌面授权框；随后自动重启 fcitx 与 `qingwu-tray`，并打印当前状态摘要。
 
 打包用 `cmake --install` 到 staging 目录再 `dpkg-deb -b -Zgzip -z1`：CPack 默认的 xz 压缩在约 127 MiB 的二进制词典上会耗时过久，快速 gzip 只需几秒。产物在 `dist/qingwu-ime_<版本>_<架构>.deb`。
 
@@ -427,12 +431,14 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | `quick_toolbox_calc` / `quick_toolbox_rmb` / `quick_toolbox_unicode` | 端到端验证 `vjs12+3*4=` → `24`、`vrmb1234.56` → 人民币大写、`vuni4e2d` → `中` |
 | `word_char_extract` | `nihao]` 从首选词「你好」取末字「好」上屏 |
 | `traditional_output` / `traditional_phrase` | 开启 `traditional` 后端到端验证候选预览与提交转为繁体（`中国→中國`），以及词组优先映射（`头发→頭髮`） |
-| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、标点成对、繁体中文、`enable_memory`、`enable_bigram`、`enable_mixed` 与 10 位模糊音掩码，拒绝非布尔值） |
+| `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、2027 特效样式、标点成对、繁体中文、`enable_memory`、`enable_bigram`、`enable_mixed` 与 10 位模糊音掩码，拒绝非法值） |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
 | `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、按帧采样与点击区节流、socket 与退出流程；缺 Gtk 时跳过 |
-| `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑，以及「诊断信息…」共用的 `--check` 报告与清理用户词库的成功 / 失败 / 缺少工具路径；缺 Gtk / AppIndicator 时跳过 |
-| `theme_audit` | 只读审计 12 套 Fcitx 4 皮肤与 Fcitx 5 主题：UTF-8 无 BOM、中英文名称与描述、`RespectDPI` / `ScaleWithDPI`、9-patch 边距与 `ShadowPad + PanelRadius` / 胶囊圆角 / `ContentMargin` 几何一致，以及 Fcitx 5 正文 / 拼音 / 首候选胶囊与 Fcitx 4 输入文字 / 提示对比度 ≥ 4.5；缺 Pillow 时跳过 |
+| `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑、嵌套 / 全平铺菜单结构（平铺菜单行数不超过 1080p 工作区且无嵌套子菜单），以及「诊断信息…」共用的 `--check` 报告与清理用户词库的成功 / 失败 / 缺少工具路径；缺 Gtk / AppIndicator 时跳过 |
+| `theme_audit` | 只读审计 13 套 Fcitx 4 皮肤与 Fcitx 5 主题：UTF-8 无 BOM、中英文名称与描述、`RespectDPI` / `ScaleWithDPI`、9-patch 边距与 `ShadowPad + PanelRadius` / 胶囊圆角 / `ContentMargin` 几何一致，以及 Fcitx 5 正文 / 拼音 / 首候选胶囊与 Fcitx 4 输入文字 / 提示对比度 ≥ 4.5；缺 Pillow 时跳过 |
+| `skin_fx_notify` | `qingwu-2027` 特效通道：按键 / 上屏数据报携带光标矩形，托盘未运行时静默忽略 |
+| `skin_fx` | 2027 特效：fx.sock 协议、X11 零宽插入光标与光标矩形回退 / 屏幕夹取、仅 `qingwu-2027` 皮肤启用、四种样式、粒子生命周期 / 上限 / 确定性 Cairo 渲染、透明点击穿透与 socket 清理；缺 Gtk / AppIndicator / Cairo 时跳过 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |
 | `fcitx5_end_to_end` | 真实 fcitx5 插件进程内端到端：激活、组句、数字 / 鼠标选词、翻页、退格、Esc、标点、快捷符号、本地工具箱（`-` / `=` 在计算器中作运算符且退出计算器后仍可翻页、人民币大写、Unicode、UUID）、以词定字、成对括号、Caps Lock、双拼与模糊音热切换、繁体输出热切换（候选列表与提交）、配置热加载（inotify 与 `reloadConfig` 两路径）、暂存用户词库热重载、快捷键（应用快捷键放行与组字撤销 / 重做 / 翻页 / 清空）、`Ctrl+Space` 去激活 / 再激活 |
 
@@ -458,19 +464,19 @@ xvfb-run -a bash scripts/test-fcitx5-session.sh   # 真实 fcitx5 守护进程 +
 | Ubuntu 24.04 | amd64 / arm64 | Fcitx 5 | 只构建 `libqingwu.so` |
 | Ubuntu 26.04 | amd64 / arm64 | Fcitx 5 | 只构建 `libqingwu.so` |
 
-推送到 `main`、Pull Request 或手动触发时执行 configure → build → ctest → dpkg-deb，共七个 `.deb`（4 个 amd64 + 3 个 arm64）分别作为 Actions artifact 上传；推送 `v*` 标签时自动创建 GitHub Release，把七个安装包都作为附件发布。已存在的 Release 可通过 `workflow_dispatch` 的 `release_tag` 填入标签（例如 `v0.2.1`）、推送临时标签 `v0.2.1-backfill`，或在修正标签后重新推送该标签来刷新：工作流按标签对应源码重新构建七个安装包，整体替换该 Release 的附件并刷新发布说明，使 amd64 与 arm64 始终来自同一份源码；临时标签用完后可删除。
+推送到 `main`、Pull Request 或手动触发时执行 configure → build → ctest → dpkg-deb，共七个 `.deb`（4 个 amd64 + 3 个 arm64）分别作为 Actions artifact 上传；推送 `v*` 标签时自动创建 GitHub Release，把七个安装包都作为附件发布。已存在的 Release 可通过 `workflow_dispatch` 的 `release_tag` 填入标签（例如 `v0.3.0`）、推送临时标签 `v0.3.0-backfill`，或在修正标签后重新推送该标签来刷新：工作流按标签对应源码重新构建七个安装包，整体替换该 Release 的附件并刷新发布说明，使 amd64 与 arm64 始终来自同一份源码；临时标签用完后可删除。
 
 发布新版本只需打标签（版本号取标签去掉前导 `v`；非标签构建取 `CMakeLists.txt` 中的 `project(qingwu-ime VERSION ...)`）：
 
 ```bash
 # 先在 CHANGELOG.md 补好对应版本的 ## [x.y.z] 章节
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 Release 页面的「更新内容」取自 `CHANGELOG.md` 中与标签版本对应的章节，是面向用户的版本摘要；若该章节缺失，工作流会退化为列出两个标签之间的提交记录。
 
-**处理器架构**：CI 与官方 `.deb` 同时覆盖 **amd64（x86_64）与 arm64（aarch64）**：Ubuntu 20.04 仅 amd64（Fcitx 4），Ubuntu 22.04 / 24.04 / 26.04 同时提供两种架构（Fcitx 5）。arm64 包由 GitHub Actions 的 `ubuntu-24.04-arm` 原生 runner 在 arm64 容器中构建，并跑完同一套 42 项 CTest；此外已在 Orange Pi 5 与飞凌 ELF 2（RK3588，Ubuntu 22.04 arm64）上完成原生构建、真实 Fcitx 5 + GTK3 会话验证与 `.deb` 安装验证。源码的 Fcitx 库路径使用 `CMAKE_LIBRARY_ARCHITECTURE`、打包架构取自宿主 `dpkg --print-architecture`，不写死架构。
+**处理器架构**：CI 与官方 `.deb` 同时覆盖 **amd64（x86_64）与 arm64（aarch64）**：Ubuntu 20.04 仅 amd64（Fcitx 4），Ubuntu 22.04 / 24.04 / 26.04 同时提供两种架构（Fcitx 5）。arm64 包由 GitHub Actions 的 `ubuntu-24.04-arm` 原生 runner 在 arm64 容器中构建，并跑完同一套 44 项 CTest；此外已在 Orange Pi 5 与飞凌 ELF 2（RK3588，Ubuntu 22.04 arm64）上完成原生构建、真实 Fcitx 5 + GTK3 会话验证（含 `qingwu-2027` 音符 / 烟花实机定位与全平铺菜单）与 `.deb` 安装验证。源码的 Fcitx 库路径使用 `CMAKE_LIBRARY_ARCHITECTURE`、打包架构取自宿主 `dpkg --print-architecture`，不写死架构。
 
 下载页面：<https://github.com/zizhennini/qingwu-ime/releases>
 
@@ -514,7 +520,7 @@ qingwu-ime/
 │   ├── qingwu-extra.tsv   # 青梧品牌词与 AI / 开发 / 科技专用词补充词库（1,504 条，构建期合并）
 │   ├── qingwu-full.tsv.gz # 上游全量未标注词组及 pypinyin 读音（构建期合并）
 │   ├── qingwu-bigrams.tsv # 离线 word bigram 通用搭配表（构建期复制到数据目录）
-│   ├── skins/             # 12 套 Fcitx 4 皮肤（已提交的生成产物）
+│   ├── skins/             # 13 套 Fcitx 4 皮肤（已提交的生成产物）
 │   └── fcitx5-themes/     # 对应的 Fcitx 5 主题（由脚本转换）
 ├── scripts/               # 构建、打包、词典 / 皮肤生成、截图、qingwu-config / qingwu-tray
 ├── tools/                 # qingwu-query、引擎回归与 fcitx5 端到端测试

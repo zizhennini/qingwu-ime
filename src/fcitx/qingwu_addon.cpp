@@ -19,6 +19,7 @@
 
 #include "core/engine.h"
 #include "core/pet_notify.h"
+#include "core/skin_fx_notify.h"
 #include "irv_contract.h"
 
 #ifndef QINGWU_DATA_DIR
@@ -31,6 +32,7 @@ struct QingwuAddon {
     FcitxInstance* instance = nullptr;
     qingwu::Engine engine;
     qingwu::PetNotifier pet;
+    qingwu::SkinFxNotifier fx;
     bool shift_down = false;
     bool shift_used = false;
     std::string sub_mode;
@@ -118,8 +120,21 @@ qingwu::Key make_key(FcitxKeySym sym, unsigned int state, bool english,
     return key;
 }
 
+qingwu::SkinFxRect current_cursor_rect(QingwuAddon* addon) {
+    qingwu::SkinFxRect rect;
+    if (!addon || !addon->instance) return rect;
+    FcitxInputContext* ic = FcitxInstanceGetCurrentIC(addon->instance);
+    if (!ic) return rect;
+    FcitxInstanceGetWindowRect(addon->instance, ic, &rect.x, &rect.y,
+                               &rect.w, &rect.h);
+    return rect;
+}
+
 INPUT_RETURN_VALUE write_commit(QingwuAddon* addon, const std::string& text) {
-    if (!text.empty()) addon->pet.commit();
+    if (!text.empty()) {
+        addon->pet.commit();
+        addon->fx.commit(current_cursor_rect(addon));
+    }
     FcitxInputState* input = FcitxInstanceGetInputState(addon->instance);
     char* output = FcitxInputStateGetOutputString(input);
     std::strncpy(output, text.c_str(), MAX_USER_INPUT - 1);
@@ -134,7 +149,10 @@ INPUT_RETURN_VALUE write_commit(QingwuAddon* addon, const std::string& text) {
 
 // English-mode ASCII: commit the character but do not touch the input window.
 INPUT_RETURN_VALUE write_plain_commit(QingwuAddon* addon, const std::string& text) {
-    if (!text.empty()) addon->pet.commit();
+    if (!text.empty()) {
+        addon->pet.commit();
+        addon->fx.commit(current_cursor_rect(addon));
+    }
     FcitxInputState* input = FcitxInstanceGetInputState(addon->instance);
     char* output = FcitxInputStateGetOutputString(input);
     std::strncpy(output, text.c_str(), MAX_USER_INPUT - 1);
@@ -150,12 +168,14 @@ INPUT_RETURN_VALUE write_commit_with_cursor(QingwuAddon* addon,
                                             const qingwu::EngineResult& result) {
     FcitxInputContext* ic = FcitxInstanceGetCurrentIC(addon->instance);
     if (!result.commit.empty()) {
-        addon->pet.commit();
-        if (ic) {
-            FcitxInstanceCommitString(addon->instance, ic, result.commit.c_str());
-        } else {
+        if (!ic) {
+            // Fall back to the standard output-string path; it emits the
+            // single pet/fx commit notification, so do not duplicate it here.
             return write_commit(addon, result.commit);
         }
+        addon->pet.commit();
+        addon->fx.commit(current_cursor_rect(addon));
+        FcitxInstanceCommitString(addon->instance, ic, result.commit.c_str());
     }
     if (ic) {
         for (std::size_t i = 0; i < result.cursor_left; ++i) {
@@ -231,6 +251,10 @@ static void* QingwuCreate(FcitxInstance* instance) {
         const auto result = addon->engine.process(key);
         if (result.consumed || !result.commit.empty()) {
             addon->pet.key(static_cast<unsigned int>(sym));
+            if (result.commit.empty()) {
+                addon->fx.key(static_cast<unsigned int>(sym),
+                              current_cursor_rect(addon));
+            }
         }
         if (!result.commit.empty()) {
             if (addon->engine.english()) {

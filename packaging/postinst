@@ -69,18 +69,25 @@ Fcitx5 下轻按 Shift（全局 AltTriggerKeys）或 Ctrl+Space 可切换中英�
 配置文件： ~/.config/qingwu/config.json （qingwu-config 会自动通知运行中的
 框架热加载，立即生效）
 
-皮肤（默认皮肤 + 12 套青梧皮肤：5 套移植自青简输入法 + 7 套青梧专属）：
+皮肤（默认皮肤 + 13 套青梧皮肤：5 套移植自青简输入法 + 8 套青梧专属）：
   fcitx5: /usr/share/fcitx5/themes/qingwu*
     写 ~/.config/fcitx5/conf/classicui.conf 的 Theme= 或 qingwu-tray 菜单选择
   fcitx4: /usr/share/fcitx/skin/qingwu*/
     fcitx-config-gtk3 外观 -> 皮肤 里选择，或写 ~/.config/fcitx/config 的
     [Appearance] SkinName=，改完执行 fcitx -r 生效
   推荐先试 qingwu（青梧墨玉，暗色）、qingwu-liuguang（流光）、
-  qingwu-zhuying（竹影）、qingwu-keycat（键猫）、qingwu-starport（星港）
+  qingwu-zhuying（竹影）、qingwu-keycat（键猫）、qingwu-starport（星港）、
+  qingwu-2027（2027 新岁限定：朱漆正红 + 金边鎏金高亮）
 
 托盘设置（推荐）：登录后自动运行 qingwu-tray，切到青梧输入法时托盘出现
 「凤羽」图标（激活青翠、失焦青灰），菜单可直接改候选数、横竖排、双拼、模糊音、标点成对、皮肤等，全部立即生效；
-菜单为全平铺结构，皮肤对话框含「默认」+ 12 套青梧皮肤以及深浅色跟随。
+菜单默认使用嵌套子菜单快速切换（11 个功能开关收进「输入选项」子菜单，主菜单
+保持紧凑以避免 GNOME Shell 菜单过高导致子菜单显示不全）；在 RK3588 或小工作区
+自动改用全平铺菜单（功能开关直接勾选、候选窗布局单击切换、其余用即时对话框；
+短语编辑 / 清理 / 导入导出收进「词库与备份…」，整份菜单在 1080p 屏幕内完整可见）。
+皮肤子菜单 / 对话框含「默认」+ 13 套青梧皮肤与深浅色跟随，顶层另有「2027 新岁特效」子菜单；
+使用 qingwu-2027 时按键弹起音符、上屏触发小烟花，也可用
+qingwu-config --set theme_effect off|notes|fireworks|both 调整。
 Fcitx5 下托盘首次启动会自动禁用 notificationitem 并隐藏 XEmbed 回退窗，
 系统托盘只保留一个青梧图标。自动适配 fcitx4 / fcitx5：
     qingwu-tray --check         # 无界面检查当前框架 / 状态 / 配置 / 皮肤 / 接管状态

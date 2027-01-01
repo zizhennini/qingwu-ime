@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(qingwu-ime VERSION 0.2.1 LANGUAGES CXX)
+project(qingwu-ime VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -167,6 +167,7 @@ add_library(qingwu-core STATIC
     src/core/toolbox.cpp
     src/core/engine.cpp
     src/core/pet_notify.cpp
+    src/core/skin_fx_notify.cpp
 )
 set_target_properties(qingwu-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(qingwu-core PUBLIC
@@ -200,6 +201,10 @@ add_dependencies(qingwu-engine-test qingwu-dictionaries qingwu-schemas)
 # Desktop-pet event channel: datagram delivery and graceful no-op behavior.
 add_executable(qingwu-pet-notify-test tools/pet_notify_test.cpp)
 target_link_libraries(qingwu-pet-notify-test PRIVATE qingwu-core)
+
+# 2027 theme effect channel: key/commit + cursor rect datagrams.
+add_executable(qingwu-skin-fx-notify-test tools/skin_fx_notify_test.cpp)
+target_link_libraries(qingwu-skin-fx-notify-test PRIVATE qingwu-core)
 
 # ---- Desktop pet renderer ----
 # KuroCat's MIT-licensed Cairo cat renderer and physics, wrapped in a tiny C
@@ -495,13 +500,21 @@ if(BUILD_TESTING)
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-config")
     # Desktop-pet event channel (datagram delivery, no-op without a pet).
     add_test(NAME pet_notify COMMAND qingwu-pet-notify-test)
+    # 2027 theme effect channel (keys/commits + cursor rect, no-op without tray).
+    add_test(NAME skin_fx_notify COMMAND qingwu-skin-fx-notify-test)
+    # qingwu-2027 effect logic: event parsing, skin gating, placement and
+    # headless Cairo frames. Skipped when Gtk/AppIndicator/cairo is unavailable.
+    add_test(NAME skin_fx
+        COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/skin_fx_test.py"
+                "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray")
+    set_tests_properties(skin_fx PROPERTIES SKIP_RETURN_CODE 77)
     # Tray light/dark following: pure selection logic, no display server.
     # Skipped (77) where Gtk/AppIndicator typelibs are unavailable.
     add_test(NAME theme_follow
         COMMAND ${QINGWU_GTK_PYTHON} "${CMAKE_SOURCE_DIR}/tools/theme_follow_test.py"
                 "${CMAKE_SOURCE_DIR}/scripts/qingwu-tray")
     set_tests_properties(theme_follow PROPERTIES SKIP_RETURN_CODE 77)
-    # Theme geometry / DPI scaling / contrast audit for all 12 skins/themes.
+    # Theme geometry / DPI scaling / contrast audit for all 13 skins/themes.
     # Read-only; skipped (77) when Pillow is unavailable.
     add_test(NAME theme_audit
         COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/theme_audit_test.py"

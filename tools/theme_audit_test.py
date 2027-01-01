@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit the twelve Qingwu Fcitx 4 skins and Fcitx 5 themes.
+"""Audit the thirteen Qingwu Fcitx 4 skins and Fcitx 5 themes.
 
 Checks that both collections stay in sync, scale with the desktop DPI, keep
 9-patch margins tied to the baked shadow/corner geometry, carry Chinese names,
@@ -18,7 +18,7 @@ EXPECTED_IDS = {
     "qingwu", "qingwu-keycat", "qingwu-liuguang", "qingwu-moss",
     "qingwu-qingjian", "qingwu-qingjian-blue", "qingwu-qingjian-dark",
     "qingwu-qingjian-light", "qingwu-qingjian-orange", "qingwu-sakura",
-    "qingwu-starport", "qingwu-zhuying",
+    "qingwu-starport", "qingwu-zhuying", "qingwu-2027",
 }
 CJK = re.compile(r"[\u4e00-\u9fff]")
 
@@ -234,7 +234,7 @@ def main():
     themes = {p.name for p in (root / "data" / "fcitx5-themes").iterdir()
               if (p / "theme.conf").is_file()}
     check(skins == EXPECTED_IDS,
-          "Fcitx4 skins match the 12 expected ids (got %s)" % sorted(skins))
+          "Fcitx4 skins match the 13 expected ids (got %s)" % sorted(skins))
     check(themes == skins,
           "Fcitx5 themes mirror the Fcitx4 skins")
     for skin_id in sorted(skins & themes):

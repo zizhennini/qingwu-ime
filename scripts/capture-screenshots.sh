@@ -61,6 +61,7 @@ PY
 }
 
 # 9.5–15.5s 实机打字：全拼弹窗；15.5–21s 主题墙；21–25.5s 托盘菜单。
+# 20.0s 时 13 张主题卡全部入场，聚光灯落在最后一张「青梧新岁」。
 capture input 11.4
-capture themes 18.5
+capture themes 20.0
 capture tray 22.6

@@ -73,6 +73,10 @@ def main():
            "set theme_light")
         ok(run(config, env, "--set", "theme_dark", "qingwu-qingjian-dark"),
            "set theme_dark")
+        ok(run(config, env, "--set", "theme_effect", "fireworks"),
+           "set theme_effect")
+        check(run(config, env, "--set", "theme_effect", "bogus").returncode != 0,
+              "invalid theme_effect rejected by --set")
         ok(run(config, env, "--set", "paired_punctuation", "0"),
            "set paired_punctuation")
         ok(run(config, env, "--set", "traditional", "1"),
@@ -114,6 +118,8 @@ def main():
               "exported theme_light")
         check(data["config"]["theme_dark"] == "qingwu-qingjian-dark",
               "exported theme_dark")
+        check(data["config"]["theme_effect"] == "fireworks",
+              "exported theme_effect")
         check(data["config"]["paired_punctuation"] is False,
               "exported paired_punctuation")
         check(data["config"]["traditional"] is True,
@@ -137,6 +143,8 @@ def main():
         ok(run(config, env, "--import", str(backup)), "import file")
         check(config_file()["page_size"] == 7, "imported page_size")
         check(config_file()["layout"] == "horizontal", "imported layout")
+        check(config_file()["theme_effect"] == "fireworks",
+              "imported theme_effect")
         check(config_file()["fuzzy"] == 896,
               "imported ten-bit fuzzy mask")
         check(config_file()["traditional"] is True,
@@ -177,6 +185,8 @@ def main():
               "merge keeps local theme_follow_system")
         check(merged["theme_light"] == "qingwu-qingjian-light",
               "merge keeps local theme_light")
+        check(merged["theme_effect"] == "fireworks",
+              "merge keeps local theme_effect")
         check(merged["paired_punctuation"] is False,
               "merge keeps local paired_punctuation")
         check(merged["traditional"] is True,
@@ -210,6 +220,8 @@ def main():
               "replace resets theme_follow_system")
         check(replaced["theme_light"] == "qingwu-zhuying",
               "replace resets theme_light")
+        check(replaced["theme_effect"] == "both",
+              "replace resets theme_effect")
         check(replaced["paired_punctuation"] is True,
               "replace resets paired_punctuation")
         check(replaced["traditional"] is False,

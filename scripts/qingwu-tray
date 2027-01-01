@@ -15,19 +15,31 @@ import logging
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
+import time
+import types
 from datetime import datetime
 from pathlib import Path
 
+import math
+import random
+
 SYSTEM_PYTHON = '/usr/bin/python3'
+
+# The effects overlay needs an XWayland popup that can be freely positioned
+# and made click-through; keep the tray itself on its native GDK backend.
+if '--fx' in sys.argv[1:]:
+    os.environ.setdefault('GDK_BACKEND', 'x11')
 
 try:
     import gi
+    import cairo
 except ImportError:
     # 桌面自启动固定用系统 Python；在终端里 PATH 可能先命中 conda/venv，
-    # 那些解释器通常没有 gi。作为脚本运行时自动换系统解释器重跑一次。
+    # 那些解释器通常没有 gi/cairo。作为脚本运行时自动换系统解释器重跑一次。
     if (__name__ == '__main__' and sys.executable != SYSTEM_PYTHON
             and os.path.exists(SYSTEM_PYTHON)):
         os.execv(SYSTEM_PYTHON,
@@ -144,6 +156,7 @@ DEFAULTS = {
     'theme_follow_system': False,
     'theme_light': 'qingwu-zhuying',
     'theme_dark': 'qingwu',
+    'theme_effect': 'both',
 }
 FUZZY_BITS = (
     ('z_zh', 1, 'z ↔ zh'),
@@ -778,6 +791,15 @@ def load_config():
     return data
 
 
+def config_fuzzy_mask(config):
+    """Return the fuzzy mask as 0..1023; tolerate hand-edited bad values."""
+    try:
+        value = int(config.get('fuzzy', 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+    return value if 0 <= value <= 1023 else 0
+
+
 def _gsettings_string(schema_id, key):
     """读一个 GSettings 字符串；schema/key 不存在时返回 None。"""
     try:
@@ -1175,6 +1197,9 @@ def check_report(backend):
                  (config['theme_follow_system'], config['theme_light'],
                   config['theme_dark'],
                   'unknown' if dark is None else dark))
+    lines.append('theme_effect=%s' % config.get('theme_effect',
+                                               DEFAULT_THEME_EFFECT))
+    lines.append('tray_menu=%s' % tray_menu_mode())
     lines.append('icons=%s' % ('%s,%s' % (icon_path(ICON_CN),
                                           icon_path(ICON_EN))))
     lines.append('gtk=%s appindicator=%s dbus_module=%s' %
@@ -1230,12 +1255,1036 @@ def fit_dialog_rect(workarea, width, height, margin=DIALOG_MARGIN):
     return x, y, fitted_width, fitted_height
 
 
+# ---- qingwu-2027 typing effects ------------------------------------------
+# classic-ui skins are static PNGs, so the 2027 key effects live in a small
+# transparent XWayland popup owned by the tray. The Fcitx addons send one
+# datagram per consumed key / commit to fx.sock with the client cursor rect.
+THEME_FX_SKIN_ID = 'qingwu-2027'
+THEME_EFFECTS = (
+    ('off', '关闭'),
+    ('notes', '音符'),
+    ('fireworks', '烟花'),
+    ('both', '音符 + 烟花'),
+)
+THEME_EFFECT_VALUES = tuple(value for value, _label in THEME_EFFECTS)
+DEFAULT_THEME_EFFECT = 'both'
+FX_VIEW_WIDTH = 360
+FX_VIEW_HEIGHT = 280
+FX_ANCHOR_X = 180.0
+FX_ANCHOR_Y = 205.0
+FX_MAX_PARTICLES = 80
+FX_TICK_MS = 33
+FX_NOTE_GRAVITY = 290.0
+# (base, light, dark) in RGB; all drawn shapes stay in the qingwu-2027 palette.
+FX_COLORS = (
+    ((246, 191, 84), (255, 226, 146), (188, 112, 30)),   # 鎏金
+    ((232, 78, 64), (255, 172, 136), (150, 30, 34)),     # 朱红
+    ((108, 214, 194), (206, 248, 236), (36, 128, 128)),  # 云青
+    ((255, 154, 78), (255, 212, 152), (192, 80, 36)),    # 琥珀
+)
+FX_NOTE_COLORS = (0, 0, 0, 0, 1, 1, 2, 3, 3)
+FX_BURST_COLORS = (0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3)
+FX_TWINKLE_COLORS = (0, 0, 0, 0, 3, 3)
+
+
+def fx_socket_path():
+    override = os.environ.get('QINGWU_FX_SOCKET')
+    if override:
+        return Path(override)
+    runtime = os.environ.get('XDG_RUNTIME_DIR')
+    if not runtime:
+        return None
+    return Path(runtime) / 'qingwu' / 'fx.sock'
+
+
+def parse_fx_event(line):
+    """Parse one fx.sock datagram line -> (kind, keysym, (x, y, w, h))."""
+    parts = line.split()
+    if not parts:
+        return None
+    try:
+        if parts[0] == 'key' and len(parts) >= 6:
+            keysym = int(parts[1], 16)
+            rect = tuple(int(value) for value in parts[2:6])
+            return 'key', keysym, rect
+        if parts[0] == 'commit' and len(parts) >= 5:
+            rect = tuple(int(value) for value in parts[1:5])
+            return 'commit', 0, rect
+    except ValueError:
+        return None
+    return None
+
+
+def _xywh(area):
+    if isinstance(area, (tuple, list)):
+        return tuple(int(value) for value in area[:4])
+    return (int(area.x), int(area.y), int(area.width), int(area.height))
+
+
+def fx_rect_anchor(rect, monitor_bounds=None):
+    """Return the cursor anchor if rect is usable and inside a monitor."""
+    if rect is None:
+        return None
+    try:
+        x, y, w, h = (int(value) for value in rect[:4])
+    except (TypeError, ValueError):
+        return None
+    # Caret rects from Fcitx frontends often have zero width on X11
+    # (e.g. 325,254 0x50). A zero dimension is valid for a text caret; only
+    # fully degenerate or negative rects fall back to the screen corner.
+    if w < 0 or h < 0 or (w == 0 and h == 0):
+        return None
+    ax = x + w * 0.5
+    ay = y + h * 0.5
+    if monitor_bounds:
+        inside = False
+        for bound in monitor_bounds:
+            bx, by, bw, bh = _xywh(bound)
+            if bx <= ax <= bx + bw and by <= ay <= by + bh:
+                inside = True
+                break
+        if not inside:
+            return None
+    return ax, ay
+
+
+def fx_fallback_anchor(workarea):
+    """When the client gives no cursor rect, flourish near the screen corner."""
+    ax, ay, aw, ah = _xywh(workarea)
+    return ax + aw - 100.0, ay + ah - 108.0
+
+
+def fx_place_window(anchor_x, anchor_y, workarea,
+                    width=FX_VIEW_WIDTH, height=FX_VIEW_HEIGHT):
+    """Clamp the popup inside workarea; return (win_x, win_y, local_x, local_y)."""
+    ax, ay, aw, ah = _xywh(workarea)
+    min_x = ax
+    max_x = max(ax, ax + aw - width)
+    min_y = ay
+    max_y = max(ay, ay + ah - height)
+    win_x = int(round(min(max(anchor_x - FX_ANCHOR_X, min_x), max_x)))
+    win_y = int(round(min(max(anchor_y - FX_ANCHOR_Y, min_y), max_y)))
+    return win_x, win_y, anchor_x - win_x, anchor_y - win_y
+
+
+def _rgba(color, alpha):
+    return (color[0] / 255.0, color[1] / 255.0, color[2] / 255.0,
+            max(0.0, min(1.0, alpha)))
+
+
+def _paint_note_path(cr, beamed):
+    """Geometry for a single note (~27 units tall) or beamed pair."""
+    if beamed:
+        for cx in (-8.4, 6.4):
+            cr.save()
+            cr.translate(cx, 1.2)
+            cr.rotate(-0.32)
+            cr.scale(5.5, 4.15)
+            cr.new_sub_path()
+            cr.arc(0.0, 0.0, 1.0, 0.0, math.tau)
+            cr.restore()
+        cr.rectangle(-3.1, -20.5, 2.6, 22.0)
+        cr.rectangle(11.7, -20.5, 2.6, 22.0)
+        cr.new_sub_path()
+        cr.move_to(-3.1, -21.2)
+        cr.line_to(14.3, -21.2)
+        cr.line_to(14.3, -17.0)
+        cr.line_to(-3.1, -17.0)
+        cr.close_path()
+    else:
+        cr.save()
+        cr.translate(-1.8, 1.4)
+        cr.rotate(-0.34)
+        cr.scale(5.9, 4.35)
+        cr.new_sub_path()
+        cr.arc(0.0, 0.0, 1.0, 0.0, math.tau)
+        cr.restore()
+        cr.rectangle(2.6, -21.0, 2.6, 22.4)
+        cr.new_sub_path()
+        cr.move_to(5.2, -21.0)
+        cr.curve_to(9.4, -19.6, 13.2, -17.2, 13.0, -13.2)
+        cr.curve_to(12.8, -10.6, 11.4, -8.8, 9.6, -7.4)
+        cr.curve_to(10.4, -10.6, 10.0, -13.6, 8.2, -15.2)
+        cr.curve_to(7.3, -16.0, 6.2, -16.4, 5.2, -16.7)
+        cr.close_path()
+
+
+def _fill_note(cr, beamed, base, light, dark, alpha):
+    gradient = cairo.LinearGradient(0.0, -22.0, 0.0, 6.0)
+    gradient.add_color_stop_rgba(0.0, *_rgba(light, alpha))
+    gradient.add_color_stop_rgba(0.55, *_rgba(base, alpha))
+    gradient.add_color_stop_rgba(1.0, *_rgba(dark, alpha))
+    _paint_note_path(cr, beamed)
+    cr.set_source(gradient)
+    cr.fill()
+
+
+def _draw_note(cr, particle):
+    age = particle['age']
+    life = particle['life']
+    t = max(0.0, min(1.0, age / life))
+    alpha = min(1.0, age / 0.06) * min(1.0, (1.0 - t) / 0.30)
+    if alpha <= 0.01:
+        return
+    intro = min(1.0, age / 0.17)
+    # Springy overshoot makes each note visibly jump out of the caret.
+    pop = 0.46 + 0.70 * intro + 0.16 * math.sin(math.pi * intro)
+    scale = particle['size'] * pop
+    base, light, dark = FX_COLORS[particle['color']]
+    cr.save()
+    cr.translate(particle['x'], particle['y'])
+    cr.rotate(particle['rot'])
+    cr.scale(scale, scale)
+    # Soft halo keeps the glowing note readable on dark and light desktops.
+    glow = cairo.RadialGradient(0.0, -8.0, 1.5, 0.0, -8.0, 30.0)
+    glow.add_color_stop_rgba(0.0, *_rgba(base, alpha * 0.26))
+    glow.add_color_stop_rgba(0.55, *_rgba(base, alpha * 0.10))
+    glow.add_color_stop_rgba(1.0, *_rgba(base, 0.0))
+    cr.set_source(glow)
+    cr.arc(0.0, -8.0, 30.0, 0.0, math.tau)
+    cr.fill()
+    # Dark wine under-stroke defines the silhouette on bright backgrounds.
+    cr.save()
+    cr.translate(1.0, 2.0)
+    _fill_note(cr, particle['beamed'], (29, 11, 17), (29, 11, 17),
+               (29, 11, 17), alpha * 0.36)
+    cr.restore()
+    _fill_note(cr, particle['beamed'],
+               base, light, dark, alpha)
+    # Warm specular highlights on the note head and stem.
+    cr.save()
+    cr.translate(-3.5, -0.3)
+    cr.rotate(-0.34)
+    cr.scale(1.8, 1.0)
+    cr.new_sub_path()
+    cr.arc(0.0, 0.0, 1.0, 0.0, math.tau)
+    cr.restore()
+    cr.set_source_rgba(1.0, 0.99, 0.93, alpha * 0.68)
+    cr.fill()
+    cr.save()
+    cr.rectangle(2.9, -19.0, 0.8, 13.0)
+    cr.set_source_rgba(1.0, 0.99, 0.93, alpha * 0.42)
+    cr.fill()
+    cr.restore()
+    cr.restore()
+
+
+def _draw_ring(cr, particle):
+    t = max(0.0, min(1.0, particle['age'] / particle['life']))
+    ease = 1.0 - (1.0 - t) ** 2
+    radius = particle['start_radius'] + (
+        particle['max_radius'] - particle['start_radius']) * ease
+    alpha = (1.0 - t) ** 1.6 * particle.get('alpha', 1.0)
+    if alpha <= 0.01 or radius <= 0.2:
+        return
+    base, light, _dark = FX_COLORS[particle['color']]
+    cr.save()
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.new_sub_path()
+    cr.arc(particle['x'], particle['y'], radius + 0.6, 0.0, math.tau)
+    cr.set_source_rgba(0.11, 0.04, 0.07, alpha * 0.22)
+    cr.set_line_width(max(2.0, 7.8 * (1.0 - t) + 1.2))
+    cr.stroke()
+    cr.new_sub_path()
+    cr.arc(particle['x'], particle['y'], radius, 0.0, math.tau)
+    cr.set_source_rgba(*_rgba(base, alpha * 0.32))
+    cr.set_line_width(max(1.2, 6.8 * (1.0 - t) + 0.8))
+    cr.stroke()
+    cr.new_sub_path()
+    cr.arc(particle['x'], particle['y'], radius, 0.0, math.tau)
+    cr.set_source_rgba(*_rgba(base, alpha * 0.94))
+    cr.set_line_width(max(0.9, 3.0 * (1.0 - t) + 0.5))
+    cr.stroke()
+    cr.new_sub_path()
+    cr.arc(particle['x'], particle['y'], radius, 0.0, math.tau)
+    cr.set_source_rgba(*_rgba(light, alpha * 0.72))
+    cr.set_line_width(max(0.5, 1.1 * (1.0 - t) + 0.3))
+    cr.stroke()
+    cr.restore()
+
+
+def _draw_flash(cr, particle):
+    t = max(0.0, min(1.0, particle['age'] / particle['life']))
+    alpha = (1.0 - t) ** 1.8 * particle.get('alpha', 1.0)
+    if alpha <= 0.01:
+        return
+    base, light, _dark = FX_COLORS[particle['color']]
+    radius = particle['radius'] * (0.55 + 0.65 * (1.0 - (1.0 - t) ** 2))
+    gradient = cairo.RadialGradient(particle['x'], particle['y'], 0.0,
+                                    particle['x'], particle['y'], radius)
+    gradient.add_color_stop_rgba(0.0, *_rgba(light, alpha * 0.72))
+    gradient.add_color_stop_rgba(0.30, *_rgba(base, alpha * 0.42))
+    gradient.add_color_stop_rgba(1.0, *_rgba(base, 0.0))
+    cr.save()
+    cr.set_source(gradient)
+    cr.arc(particle['x'], particle['y'], radius, 0.0, math.tau)
+    cr.fill()
+    cr.restore()
+
+
+def _draw_spark(cr, particle):
+    t = max(0.0, min(1.0, particle['age'] / particle['life']))
+    alpha = min(1.0, particle['age'] / 0.035) * (
+        (1.0 - t) ** 0.72) * particle.get('alpha', 1.0)
+    if alpha <= 0.01:
+        return
+    base, light, _dark = FX_COLORS[particle['color']]
+    size = particle['size'] * (0.62 + 0.38 * (1.0 - t))
+    shape = particle['shape']
+    cr.save()
+    if shape == 'streak':
+        tx = particle['x'] - particle['vx'] * 0.058
+        ty = particle['y'] - particle['vy'] * 0.058
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.move_to(tx + 0.7, ty + 1.5)
+        cr.line_to(particle['x'] + 0.7, particle['y'] + 1.5)
+        cr.set_source_rgba(0.11, 0.04, 0.07, alpha * 0.26)
+        cr.set_line_width(max(1.9, size * 2.2))
+        cr.stroke()
+        cr.move_to(tx, ty)
+        cr.line_to(particle['x'], particle['y'])
+        cr.set_source_rgba(*_rgba(base, alpha * 0.62))
+        cr.set_line_width(max(1.9, size * 1.95))
+        cr.stroke()
+        cr.move_to(tx, ty)
+        cr.line_to(particle['x'], particle['y'])
+        cr.set_source_rgba(*_rgba(light, alpha * 0.96))
+        cr.set_line_width(max(0.9, size * 0.52))
+        cr.stroke()
+    elif shape == 'star':
+        rotate = particle['rot']
+        cr.translate(particle['x'], particle['y'])
+        cr.rotate(rotate)
+
+        def star_path(radius):
+            cr.new_sub_path()
+            cr.move_to(0.0, -radius)
+            cr.line_to(radius * 0.30, -radius * 0.30)
+            cr.line_to(radius, 0.0)
+            cr.line_to(radius * 0.30, radius * 0.30)
+            cr.line_to(0.0, radius)
+            cr.line_to(-radius * 0.30, radius * 0.30)
+            cr.line_to(-radius, 0.0)
+            cr.line_to(-radius * 0.30, -radius * 0.30)
+            cr.close_path()
+
+        star_path(size * 1.14)
+        cr.set_source_rgba(0.11, 0.04, 0.07, alpha * 0.42)
+        cr.fill()
+        cr.set_source_rgba(*_rgba(base, alpha * 0.22))
+        cr.new_sub_path()
+        cr.arc(0.0, 0.0, size * 1.65, 0.0, math.tau)
+        cr.fill()
+        star_path(size)
+        cr.set_source_rgba(*_rgba(base, alpha))
+        cr.fill()
+        star_path(size * 0.62)
+        cr.set_source_rgba(*_rgba(light, alpha * 0.95))
+        cr.fill()
+        cr.new_sub_path()
+        cr.arc(0.0, 0.0, size * 0.28, 0.0, math.tau)
+        cr.set_source_rgba(1.0, 0.99, 0.93, alpha * 0.88)
+        cr.fill()
+    else:
+        cr.set_source_rgba(0.11, 0.04, 0.07, alpha * 0.36)
+        cr.new_sub_path()
+        cr.arc(particle['x'] + 0.6, particle['y'] + 1.4, size * 1.02, 0.0, math.tau)
+        cr.fill()
+        cr.set_source_rgba(*_rgba(base, alpha * 0.22))
+        cr.new_sub_path()
+        cr.arc(particle['x'], particle['y'], size * 1.9, 0.0, math.tau)
+        cr.fill()
+        cr.set_source_rgba(*_rgba(base, alpha))
+        cr.new_sub_path()
+        cr.arc(particle['x'], particle['y'], size * 0.92, 0.0, math.tau)
+        cr.fill()
+        cr.set_source_rgba(*_rgba(light, alpha * 0.96))
+        cr.new_sub_path()
+        cr.arc(particle['x'], particle['y'], size * 0.44, 0.0, math.tau)
+        cr.fill()
+    cr.restore()
+
+
+def render_theme_fx(cr, particles, width=FX_VIEW_WIDTH, height=FX_VIEW_HEIGHT):
+    """Draw the active 2027 particles onto a transparent Cairo context."""
+    cr.save()
+    cr.set_operator(cairo.OPERATOR_OVER)
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    for kind, draw in (('ring', _draw_ring), ('flash', _draw_flash),
+                       ('note', _draw_note), ('spark', _draw_spark)):
+        for particle in particles:
+            if particle['kind'] == kind and particle.get('age', 0.0) >= 0.0:
+                draw(cr, particle)
+    cr.restore()
+
+
+class ThemeFxState:
+    """Pure particle model for the qingwu-2027 key effects (no Gtk needed)."""
+
+    def __init__(self, style=DEFAULT_THEME_EFFECT, seed=None):
+        self.rng = random.Random(seed)
+        self.particles = []
+        self.sequence = 0
+        self.style = DEFAULT_THEME_EFFECT
+        self.set_style(style)
+
+    def set_style(self, style):
+        self.style = style if style in THEME_EFFECT_VALUES else DEFAULT_THEME_EFFECT
+        if self.style == 'off':
+            self.particles.clear()
+
+    def clear(self):
+        self.particles.clear()
+
+    def has_particles(self):
+        return bool(self.particles)
+
+    def _trim(self):
+        if len(self.particles) > FX_MAX_PARTICLES:
+            del self.particles[:len(self.particles) - FX_MAX_PARTICLES]
+
+    def _spawn_note(self, anchor, echo=False, color_index=None, ripple=True):
+        ax, ay = anchor
+        if color_index is None:
+            color_index = self.rng.choice(FX_NOTE_COLORS)
+        jitter_x = self.rng.uniform(-32.0, 32.0)
+        x = ax + jitter_x + (15.0 if echo else 0.0)
+        y = ay + self.rng.uniform(-5.0, 4.0) - (20.0 if echo else 0.0)
+        beamed = (self.sequence % 3) == 1
+        self.sequence += 1
+        self.particles.append({
+            'kind': 'note',
+            'x': x,
+            'y': y,
+            'vx': self.rng.uniform(-20.0, 22.0),
+            'vy': self.rng.uniform(-310.0, -252.0),
+            'gravity': FX_NOTE_GRAVITY,
+            'age': 0.0,
+            'life': self.rng.uniform(0.92, 1.08),
+            'size': self.rng.uniform(0.98, 1.18),
+            'rot': self.rng.uniform(-0.28, 0.28),
+            'vrot': self.rng.uniform(-1.6, 1.6),
+            'color': color_index,
+            'beamed': beamed,
+        })
+        if ripple and not echo:
+            self._spawn_ring(
+                ax + jitter_x * 0.35, ay - 2.0, color_index, 15.0, 0.26,
+                0.38, start_radius=2.5)
+        self._trim()
+
+    def _spawn_ring(self, x, y, color, max_radius, life, alpha=1.0,
+                    start_radius=7.0, delay=0.0):
+        self.particles.append({
+            'kind': 'ring',
+            'x': x,
+            'y': y,
+            'age': -delay,
+            'life': life,
+            'start_radius': start_radius,
+            'max_radius': max_radius,
+            'color': color,
+            'alpha': alpha,
+        })
+
+    def _spawn_flash(self, x, y, color, radius, life, alpha=1.0, delay=0.0):
+        self.particles.append({
+            'kind': 'flash',
+            'x': x,
+            'y': y,
+            'age': -delay,
+            'life': life,
+            'radius': radius,
+            'color': color,
+            'alpha': alpha,
+        })
+
+    def _spawn_twinkle(self, x, y, delay=0.0, color=None, size=None,
+                       speed=None, life=None, angle=None):
+        if color is None:
+            color = self.rng.choice(FX_TWINKLE_COLORS)
+        if size is None:
+            size = self.rng.uniform(1.7, 2.8)
+        if speed is None:
+            speed = self.rng.uniform(8.0, 30.0)
+        if life is None:
+            life = self.rng.uniform(0.42, 0.64)
+        if angle is None:
+            angle = self.rng.uniform(0.0, math.tau)
+        self.particles.append({
+            'kind': 'spark',
+            'x': x,
+            'y': y,
+            'vx': math.cos(angle) * speed,
+            'vy': math.sin(angle) * speed - 4.0,
+            'gravity': 26.0,
+            'drag': 1.6,
+            'age': -delay,
+            'life': life,
+            'size': size,
+            'rot': self.rng.uniform(0.0, math.tau),
+            'vrot': self.rng.uniform(-2.6, 2.6),
+            'shape': 'star',
+            'color': color,
+        })
+
+    def _spawn_mini_burst(self, anchor):
+        ax, ay = anchor
+        cx = ax + self.rng.uniform(-7.0, 7.0)
+        cy = ay - 6.0
+        self._spawn_flash(cx, cy, 0, 28.0, 0.22, 0.60)
+        self._spawn_ring(cx, cy, 0, 28.0, 0.36, 0.72, start_radius=4.0)
+        self._spawn_ring(cx, cy, 2, 16.0, 0.28, 0.50, start_radius=3.0,
+                         delay=0.03)
+        for index in range(8):
+            angle = math.tau * index / 8.0 + self.rng.uniform(-0.25, 0.25)
+            speed = self.rng.uniform(42.0, 104.0)
+            self.particles.append({
+                'kind': 'spark',
+                'x': cx,
+                'y': cy,
+                'vx': math.cos(angle) * speed,
+                'vy': math.sin(angle) * speed - 10.0,
+                'gravity': 55.0,
+                'drag': 1.8,
+                'age': 0.0,
+                'life': self.rng.uniform(0.36, 0.56),
+                'size': self.rng.uniform(2.3, 3.8),
+                'rot': angle + self.rng.uniform(-0.3, 0.3),
+                'vrot': self.rng.uniform(-2.0, 2.0),
+                'shape': self.rng.choice(('streak', 'streak', 'star', 'dot')),
+                'color': self.rng.choice(FX_BURST_COLORS),
+            })
+        for _ in range(3):
+            angle = self.rng.uniform(0.0, math.tau)
+            distance = self.rng.uniform(10.0, 32.0)
+            self._spawn_twinkle(
+                cx + math.cos(angle) * distance,
+                cy + math.sin(angle) * distance,
+                delay=self.rng.uniform(0.05, 0.11), angle=angle,
+                speed=self.rng.uniform(6.0, 20.0))
+        self._trim()
+
+    def _spawn_firework(self, anchor):
+        ax, ay = anchor
+        cx = ax + self.rng.uniform(-14.0, 14.0)
+        cy = ay - self.rng.uniform(22.0, 36.0)
+        self._spawn_flash(cx, cy, 0, 78.0, 0.26, 0.68)
+        self._spawn_ring(cx, cy, 0, 66.0, 0.58, 0.98, start_radius=6.0)
+        self._spawn_ring(cx, cy, 2, 44.0, 0.46, 0.86, start_radius=5.0)
+        self._spawn_ring(cx, cy, 0, 26.0, 0.38, 0.55, start_radius=4.0,
+                         delay=0.08)
+        total = 40
+        for index in range(total):
+            angle = math.tau * index / total + self.rng.uniform(-0.15, 0.15)
+            outer = (index % 5) != 0
+            speed = (self.rng.uniform(104.0, 196.0) if outer
+                     else self.rng.uniform(44.0, 92.0))
+            size = self.rng.uniform(3.0, 5.0) if outer else self.rng.uniform(2.0, 3.1)
+            self.particles.append({
+                'kind': 'spark',
+                'x': cx,
+                'y': cy,
+                'vx': math.cos(angle) * speed,
+                'vy': math.sin(angle) * speed,
+                'gravity': 46.0,
+                'drag': 1.05,
+                'age': 0.0,
+                'life': self.rng.uniform(0.80, 1.16) if outer else self.rng.uniform(0.48, 0.74),
+                'size': size,
+                'rot': angle + self.rng.uniform(-0.35, 0.35),
+                'vrot': self.rng.uniform(-2.4, 2.4),
+                'shape': self.rng.choice(('streak', 'streak', 'streak',
+                                          'star', 'star', 'dot')),
+                'color': self.rng.choice(FX_BURST_COLORS),
+            })
+        # A delayed crackle layer: tiny gold stars that twinkle after the
+        # main radial burst so it reads as a firework, not a confetti ring.
+        for _ in range(10):
+            angle = self.rng.uniform(0.0, math.tau)
+            distance = self.rng.uniform(10.0, 56.0)
+            self._spawn_twinkle(
+                cx + math.cos(angle) * distance,
+                cy + math.sin(angle) * distance,
+                delay=self.rng.uniform(0.08, 0.18), angle=angle,
+                speed=self.rng.uniform(10.0, 34.0))
+        self.sequence += 1
+        self._trim()
+
+    def on_key(self, anchor):
+        if self.style in ('notes', 'both'):
+            self._spawn_note(anchor)
+        if self.style == 'fireworks':
+            self._spawn_mini_burst(anchor)
+
+    def on_commit(self, anchor):
+        if self.style in ('fireworks', 'both'):
+            # Notes belong to key presses and fireworks to commits: clear any
+            # notes still floating so the two effects never cross each other.
+            self.particles.clear()
+            self._spawn_firework(anchor)
+        elif self.style == 'notes':
+            self._spawn_note(anchor, echo=True, color_index=0)
+            self._spawn_note(anchor, echo=True, color_index=2)
+            self._spawn_ring(anchor[0], anchor[1] - 12.0, 0, 46.0, 0.46, 0.80)
+
+    @staticmethod
+    def _step_particle(particle, dt):
+        particle['age'] += dt
+        if particle['age'] >= particle['life']:
+            return False
+        if particle['age'] < 0.0:
+            return True
+        kind = particle['kind']
+        if kind == 'note':
+            particle['vy'] += particle['gravity'] * dt
+            particle['vx'] *= max(0.0, 1.0 - 0.55 * dt)
+            particle['x'] += particle['vx'] * dt
+            particle['y'] += particle['vy'] * dt
+            particle['rot'] += particle['vrot'] * dt
+        elif kind == 'spark':
+            factor = math.exp(-particle.get('drag', 1.5) * dt)
+            particle['vx'] *= factor
+            particle['vy'] = particle['vy'] * factor + particle.get('gravity', 60.0) * dt
+            particle['x'] += particle['vx'] * dt
+            particle['y'] += particle['vy'] * dt
+            particle['rot'] += particle['vrot'] * dt
+        return True
+
+    def step(self, dt):
+        dt = max(0.0, min(float(dt), 0.10))
+        if not self.particles:
+            return
+        self.particles = [particle for particle in self.particles
+                          if self._step_particle(particle, dt)]
+
+    def render(self, cr, width=FX_VIEW_WIDTH, height=FX_VIEW_HEIGHT):
+        render_theme_fx(cr, self.particles, width, height)
+
+
+class SkinFxOverlay:
+    """Transparent, click-through XWayland overlay for qingwu-2027 effects."""
+
+    def __init__(self, tray):
+        self.tray = tray
+        self.window = None
+        self.area = None
+        self.state = ThemeFxState(DEFAULT_THEME_EFFECT)
+        self.active = False
+        self.sock = None
+        self.sock_path = None
+        self.sock_inode = None
+        self.watch = None
+        self.timer_id = 0
+        self.last_tick = 0.0
+        self.local_anchor = (FX_VIEW_WIDTH * 0.5, FX_ANCHOR_Y)
+        self.window_origin = (0, 0)
+        self._open_socket()
+        self.refresh_active()
+
+    def _open_socket(self):
+        path = fx_socket_path()
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            sock = socket.socket(
+                socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC)
+            sock.bind(str(path))
+            os.chmod(path, 0o600)
+            sock.setblocking(False)
+            self.sock = sock
+            self.sock_path = path
+            self.sock_inode = os.stat(path).st_ino
+            self.watch = GLib.io_add_watch(
+                sock.fileno(), GLib.IO_IN, self._on_socket_readable)
+        except OSError as error:
+            log.warning('fx socket unavailable error=%s', error)
+            self._close_socket()
+
+    def _close_socket(self):
+        if self.watch is not None:
+            try:
+                GLib.source_remove(self.watch)
+            except Exception:
+                pass
+            self.watch = None
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
+        if self.sock_path is not None and self.sock_inode is not None:
+            try:
+                if os.stat(self.sock_path).st_ino == self.sock_inode:
+                    self.sock_path.unlink()
+            except OSError:
+                pass
+        self.sock_path = None
+        self.sock_inode = None
+
+    def _on_socket_readable(self, _fd, _condition):
+        sock = self.sock
+        if sock is None:
+            return False
+        try:
+            while self.sock is sock:
+                data = sock.recv(1024)
+                if not data:
+                    break
+                for line in data.decode('utf-8', 'replace').splitlines():
+                    self.handle_line(line)
+        except BlockingIOError:
+            pass
+        except OSError as error:
+            if self.sock is not None:
+                log.debug('fx socket read failed error=%s', error)
+        return self.sock is sock
+
+    def _effective_style(self):
+        config = load_config()
+        style = config.get('theme_effect', DEFAULT_THEME_EFFECT)
+        if style not in THEME_EFFECT_VALUES:
+            style = DEFAULT_THEME_EFFECT
+        return style
+
+    def refresh_active(self):
+        style = self._effective_style()
+        self.state.set_style(style)
+        try:
+            skin = self.tray.backend.current_skin()
+        except Exception as error:
+            log.debug('fx skin query failed error=%s', error)
+            skin = ''
+        active = style != 'off' and skin == THEME_FX_SKIN_ID
+        if active != self.active:
+            self.active = active
+            if not active:
+                self.hide()
+        return active
+
+    def handle_line(self, line):
+        if not self.refresh_active():
+            return False
+        parsed = parse_fx_event(line)
+        if parsed is None:
+            return False
+        kind, keysym, rect = parsed
+        anchor = self._resolve_anchor(rect)
+        if anchor is None:
+            return False
+        if kind == 'key':
+            self.state.on_key(anchor)
+        else:
+            self.state.on_commit(anchor)
+        if not self.state.has_particles():
+            return False
+        self._show_at(anchor)
+        self._paint()
+        self._ensure_tick()
+        return True
+
+    def _display_geometry(self):
+        display = Gdk.Display.get_default()
+        if display is None:
+            return None, None, None
+        bounds = []
+        try:
+            primary = display.get_primary_monitor()
+        except Exception:
+            primary = None
+        monitors = []
+        for index in range(display.get_n_monitors()):
+            monitor = display.get_monitor(index)
+            if monitor is None:
+                continue
+            geometry = monitor.get_geometry()
+            bounds.append((geometry.x, geometry.y,
+                           geometry.width, geometry.height))
+            monitors.append(monitor)
+        if primary is None and monitors:
+            primary = monitors[0]
+        if primary is None:
+            return display, None, bounds
+        try:
+            return display, primary.get_workarea(), bounds
+        except Exception:
+            return display, None, bounds
+
+    def _resolve_anchor(self, rect):
+        display, primary_area, bounds = self._display_geometry()
+        if display is None:
+            return None
+        if primary_area is None:
+            screen = Gdk.Screen.get_default()
+            if screen is not None:
+                index = screen.get_primary_monitor()
+                primary_area = screen.get_monitor_workarea(
+                    index if index is not None and index >= 0 else 0)
+        if primary_area is None:
+            return None
+        anchor = fx_rect_anchor(rect, bounds)
+        fallback = fx_fallback_anchor(primary_area)
+        if anchor is None:
+            anchor = fallback
+        try:
+            monitor = display.get_monitor_at_point(int(anchor[0]), int(anchor[1]))
+        except Exception:
+            monitor = None
+        workarea = primary_area
+        if monitor is not None:
+            try:
+                area = monitor.get_workarea()
+                if area.width > 0 and area.height > 0:
+                    workarea = area
+            except Exception:
+                pass
+        win_x, win_y, local_x, local_y = fx_place_window(
+            anchor[0], anchor[1], workarea)
+        self.window_origin = (win_x, win_y)
+        self.local_anchor = (local_x, local_y)
+        return self.local_anchor
+
+    def _ensure_window(self):
+        if self.window is not None:
+            return True
+        try:
+            window = Gtk.Window(type=Gtk.WindowType.POPUP)
+            window.set_decorated(False)
+            window.set_resizable(False)
+            window.set_skip_taskbar_hint(True)
+            window.set_skip_pager_hint(True)
+            window.set_keep_above(True)
+            window.set_accept_focus(False)
+            window.set_focus_on_map(False)
+            window.set_title('qingwu-skin-fx')
+            screen = window.get_screen()
+            visual = screen.get_rgba_visual() if screen is not None else None
+            if visual is not None:
+                window.set_visual(visual)
+            window.set_app_paintable(True)
+            window.set_default_size(FX_VIEW_WIDTH, FX_VIEW_HEIGHT)
+            area = Gtk.DrawingArea()
+            area.set_size_request(FX_VIEW_WIDTH, FX_VIEW_HEIGHT)
+            area.connect('draw', self._on_draw)
+            area.connect('realize', self._on_realize)
+            window.add(area)
+            self.window = window
+            self.area = area
+            return True
+        except Exception as error:
+            log.warning('fx window unavailable error=%s', error)
+            self.window = None
+            self.area = None
+            return False
+
+    def _on_realize(self, widget):
+        self._make_click_through(widget)
+
+    @staticmethod
+    def _make_click_through(widget):
+        try:
+            widget.input_shape_combine_region(cairo.Region(), 0, 0)
+        except Exception as error:
+            log.debug('fx click-through failed error=%s', error)
+
+    def _on_draw(self, _widget, cr):
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        self.state.render(cr, FX_VIEW_WIDTH, FX_VIEW_HEIGHT)
+        return False
+
+    def _show_at(self, _anchor):
+        if not self._ensure_window():
+            return
+        win_x, win_y = self.window_origin
+        try:
+            self.window.show_all()
+            self.window.move(win_x, win_y)
+            if self.area is not None:
+                self._make_click_through(self.area)
+        except Exception as error:
+            log.debug('fx window present failed error=%s', error)
+
+    def _paint(self):
+        if self.area is not None:
+            self.area.queue_draw()
+        elif self.window is not None:
+            self.window.queue_draw()
+
+    def _ensure_tick(self):
+        if self.timer_id:
+            return
+        self.last_tick = time.monotonic()
+        self.timer_id = GLib.timeout_add(FX_TICK_MS, self._on_tick)
+
+    def _on_tick(self):
+        now = time.monotonic()
+        dt = min(max(now - self.last_tick, 0.0), 0.08)
+        self.last_tick = now
+        self.state.step(dt)
+        if self.state.has_particles():
+            self._paint()
+            return True
+        self.timer_id = 0
+        self.hide()
+        return False
+
+    def hide(self):
+        if self.timer_id:
+            try:
+                GLib.source_remove(self.timer_id)
+            except Exception:
+                pass
+            self.timer_id = 0
+        self.state.clear()
+        if self.window is not None:
+            try:
+                self.window.hide()
+            except Exception:
+                pass
+
+    def close(self):
+        self.hide()
+        self._close_socket()
+        if self.window is not None:
+            try:
+                self.window.destroy()
+            except Exception:
+                pass
+            self.window = None
+            self.area = None
+
+
+def _rk3588_host():
+    for name in ('/proc/device-tree/compatible', '/proc/device-tree/model'):
+        try:
+            text = Path(name).read_text(encoding='utf-8', errors='ignore').lower()
+        except OSError:
+            continue
+        if 'rk3588' in text:
+            return True
+    return False
+
+
+def _small_workarea():
+    try:
+        display = Gdk.Display.get_default()
+        if display is None:
+            return False
+        monitor = display.get_primary_monitor()
+        if monitor is None:
+            monitor = display.get_monitor(0)
+        if monitor is None:
+            return False
+        area = monitor.get_workarea()
+        return area.width > 0 and area.height > 0 and area.height < 720
+    except Exception:
+        return False
+
+
+def tray_menu_mode():
+    """Choose the convenient nested menu or the flat dialog fallback.
+
+    The nested AppIndicator submenu was always the quick way to switch
+    features and themes. It is only avoided on the RK3588 test boards / GNOME
+    hosts whose AppIndicator extension cannot render submenus, and on tiny
+    workareas where the long skin submenu would not fit; QINGWU_TRAY_MENU can
+    force either style for debugging.
+    """
+    override = os.environ.get('QINGWU_TRAY_MENU', '').strip().lower()
+    if override in ('nested', 'flat'):
+        return override
+    if _rk3588_host():
+        return 'flat'
+    if _small_workarea():
+        return 'flat'
+    return 'nested'
+
+
+def fx_lock_path():
+    path = fx_socket_path()
+    if path is None:
+        return None
+    return path.parent / 'fx.lock'
+
+
+def run_fx_process():
+    """Standalone XWayland overlay process for qingwu-2027 key effects."""
+    lock = None
+    lock_path = fx_lock_path()
+    if lock_path is not None:
+        try:
+            lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            lock = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if lock is not None:
+                os.close(lock)
+            log.debug('fx overlay already running')
+            return 0
+        except OSError as error:
+            log.warning('fx lock unavailable error=%s', error)
+            if lock is not None:
+                os.close(lock)
+                lock = None
+    if Gdk.Display.get_default() is None:
+        log.warning('fx overlay has no display')
+        if lock is not None:
+            os.close(lock)
+        return 1
+    facade = types.SimpleNamespace(backend=detect_backend())
+    overlay = SkinFxOverlay(facade)
+    if overlay.sock is None:
+        overlay.close()
+        if lock is not None:
+            os.close(lock)
+        return 1
+    log.info('fx overlay ready socket=%s', overlay.sock_path)
+
+    def shutdown(*_args):
+        # Cleanup (socket, window, lock) happens once after Gtk.main() returns
+        # so the lock fd is never closed twice or reused mid-shutdown.
+        Gtk.main_quit()
+        return False
+
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, shutdown)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, shutdown)
+    parent_pid = int(os.environ.get('QINGWU_FX_PARENT_PID') or 0)
+    if parent_pid:
+        def watch_parent():
+            if os.getppid() != parent_pid:
+                shutdown()
+                return False
+            return True
+        GLib.timeout_add_seconds(1, watch_parent)
+    Gtk.main()
+    overlay.close()
+    if lock is not None:
+        try:
+            os.close(lock)
+        except OSError:
+            pass
+    return 0
+
+
 class Tray:
     def __init__(self, backend):
         self.backend = backend
         self.syncing = False
         self.shown_state = None  # (im, state) -> 图标
         self.last_im = None
+        self.flat_menu = tray_menu_mode() == 'flat'
+        self.fx_process = None
+        self._fx_spawned_at = 0.0
         self.indicator = AppIndicator3.Indicator.new(
             'qingwu-tray', icon_path(ICON_CN),
             AppIndicator3.IndicatorCategory.APPLICATION_STATUS)
@@ -1269,24 +2318,210 @@ class Tray:
         self.refresh()
 
     def build_menu(self):
+        if self.flat_menu:
+            self._build_flat_menu()
+        else:
+            self._build_nested_menu()
+
+    def _build_nested_menu(self):
         toggle = Gtk.MenuItem(label='中 / 英切换')
         toggle.connect('activate', self.on_toggle)
         self.menu.append(toggle)
 
-        # GNOME Shell 的 AppIndicator 扩展不会弹出嵌套子菜单，所以这里不再
-        # 使用 Gtk.Menu 子菜单：每个多选项都是顶层菜单项 + GTK 对话框。
-        self.im_item = self.add_action('输入法…', self.on_choose_im)
-        self.page_item = self.add_action('候选词个数…', self.on_choose_page_size)
-        self.layout_item = self.add_action('候选窗布局…', self.on_choose_layout)
-        self.shuangpin_item = self.add_action('双拼…', self.on_choose_shuangpin)
-        self.fuzzy_item = self.add_action('模糊音…', self.on_choose_fuzzy)
-        self.options_item = self.add_action('输入选项…', self.on_choose_options)
+        im_menu = Gtk.Menu()
+        self.im_items = {}
+        ims = self.backend.enabled_ims()
+        self._nested_im_snapshot = tuple(ims)
+        for name in ims:
+            item = Gtk.MenuItem(label=IM_NAMES.get(name, name))
+            item.connect('activate', self.on_switch_im, name)
+            im_menu.append(item)
+            self.im_items[name] = item
+        self.append_submenu('输入法', im_menu)
         self.menu.append(Gtk.SeparatorMenuItem())
+
+        page_menu = Gtk.Menu()
+        first_radio = None
+        for count in range(1, 11):
+            radio = Gtk.RadioMenuItem(label='%d 个' % count,
+                                      group=first_radio)
+            radio.connect('toggled', self.on_radio, 'page_size', count)
+            first_radio = first_radio or radio
+            page_menu.append(radio)
+        self.page_items = list(page_menu)
+        self.append_submenu('候选词个数', page_menu)
+
+        layout_menu = Gtk.Menu()
+        first_radio = None
+        for value, label in LAYOUTS:
+            radio = Gtk.RadioMenuItem(label=label, group=first_radio)
+            radio.connect('toggled', self.on_radio, 'layout', value)
+            first_radio = first_radio or radio
+            layout_menu.append(radio)
+        self.layout_items = list(layout_menu)
+        self.append_submenu('候选窗布局', layout_menu)
+
+        sp_menu = Gtk.Menu()
+        first_radio = None
+        for value, label in SHUANGPIN:
+            radio = Gtk.RadioMenuItem(label=label, group=first_radio)
+            radio.connect('toggled', self.on_radio, 'shuangpin', value)
+            first_radio = first_radio or radio
+            sp_menu.append(radio)
+        self.sp_items = list(sp_menu)
+        self.append_submenu('双拼', sp_menu)
+
+        fuzzy_menu = Gtk.Menu()
+        self.fuzzy_items = []
+        for _name, bit, label in FUZZY_BITS:
+            check = Gtk.CheckMenuItem(label=label)
+            check.connect('toggled', self.on_fuzzy, bit)
+            fuzzy_menu.append(check)
+            self.fuzzy_items.append((check, bit))
+        self.append_submenu('模糊音', fuzzy_menu)
+
+        # Keep the root menu compact so GNOME Shell 42's AppIndicator menu
+        # does not exceed its height limit and drop submenus (issue #350).
+        options_menu = Gtk.Menu()
+        self.boolean_items = []
+        for key, label in BOOLEAN_KEYS:
+            check = Gtk.CheckMenuItem(label=label)
+            check.connect('toggled', self.on_boolean, key)
+            options_menu.append(check)
+            self.boolean_items.append((check, key))
+        self.append_submenu('输入选项', options_menu)
 
         self.add_action('编辑自定义短语…', self.on_edit_phrases)
         self.add_action('清理用户词库…', self.on_clear_user)
-        self.add_action('导出配置与词库…', self.on_export_backup)
-        self.add_action('导入配置与词库…', self.on_import_backup)
+        backup_menu = Gtk.Menu()
+        export_item = Gtk.MenuItem(label='导出配置与词库…')
+        export_item.connect('activate', self.on_export_backup)
+        backup_menu.append(export_item)
+        import_item = Gtk.MenuItem(label='导入配置与词库…')
+        import_item.connect('activate', self.on_import_backup)
+        backup_menu.append(import_item)
+        self.append_submenu('备份与恢复', backup_menu)
+
+        self.pet_item = Gtk.CheckMenuItem(label='桌宠')
+        self.pet_item.connect('toggled', self.on_pet_toggle)
+        self.menu.append(self.pet_item)
+
+        skin_menu = Gtk.Menu()
+        first_radio = None
+        self.skin_items = []
+        skins = self.backend.available_skins()
+        self._nested_skin_snapshot = tuple(skins)
+        for skin_id in skins:
+            radio = Gtk.RadioMenuItem(
+                label=self.backend.skin_label(skin_id), group=first_radio)
+            radio.connect('toggled', self.on_skin, skin_id)
+            first_radio = first_radio or radio
+            skin_menu.append(radio)
+            self.skin_items.append((radio, skin_id))
+        skin_menu.append(Gtk.SeparatorMenuItem())
+        self.follow_item = Gtk.CheckMenuItem(label='深浅色跟随系统')
+        self.follow_item.connect('toggled', self.on_follow_system)
+        skin_menu.append(self.follow_item)
+        self.light_skin_items = self.build_theme_choice(
+            skin_menu, '浅色时使用', 'theme_light')
+        self.dark_skin_items = self.build_theme_choice(
+            skin_menu, '深色时使用', 'theme_dark')
+        self.append_submenu('皮肤', skin_menu)
+        effect_menu = Gtk.Menu()
+        first_effect = None
+        self.effect_items = []
+        for value, label in THEME_EFFECTS:
+            radio = Gtk.RadioMenuItem(label=label, group=first_effect)
+            radio.connect('toggled', self.on_effect_choice, value)
+            first_effect = first_effect or radio
+            effect_menu.append(radio)
+            self.effect_items.append((radio, value))
+        self.append_submenu('2027 新岁特效', effect_menu)
+
+        self.menu.append(Gtk.SeparatorMenuItem())
+        self.add_action('诊断信息…', self.on_show_diagnostics)
+        self.add_action('重新启动 %s' % self.backend.DISPLAY, self.on_restart)
+        self.add_action('退出托盘', self.on_quit)
+        self.menu.show_all()
+
+    def _refresh_nested_menu_lists(self):
+        """Rebuild nested IM/skin submenus when those lists change at runtime."""
+        if self.flat_menu:
+            return
+        try:
+            ims = tuple(self.backend.enabled_ims())
+            skins = tuple(self.backend.available_skins())
+        except Exception as error:
+            log.debug('menu list refresh failed error=%s', error)
+            return
+        if (ims == getattr(self, '_nested_im_snapshot', None)
+                and skins == getattr(self, '_nested_skin_snapshot', None)):
+            return
+        log.info('tray menu lists updated ims=%d skins=%d',
+                 len(ims), len(skins))
+        was_syncing = getattr(self, 'syncing', False)
+        self.syncing = True
+        try:
+            self.menu = Gtk.Menu()
+            self.build_menu()
+            if hasattr(self, 'indicator'):
+                self.indicator.set_menu(self.menu)
+        finally:
+            self.syncing = was_syncing
+
+    def append_submenu(self, label, submenu):
+        root = Gtk.MenuItem(label=label)
+        root.set_submenu(submenu)
+        self.menu.append(root)
+        return root
+
+    def build_theme_choice(self, parent, label, key):
+        submenu = Gtk.Menu()
+        first_radio = None
+        items = []
+        for skin_id in self.backend.available_skins():
+            radio = Gtk.RadioMenuItem(
+                label=self.backend.skin_label(skin_id), group=first_radio)
+            radio.connect('toggled', self.on_theme_choice, key, skin_id)
+            first_radio = first_radio or radio
+            submenu.append(radio)
+            items.append((radio, skin_id))
+        root = Gtk.MenuItem(label=label)
+        root.set_submenu(submenu)
+        parent.append(root)
+        return items
+
+    def _build_flat_menu(self):
+        toggle = Gtk.MenuItem(label='中 / 英切换')
+        toggle.connect('activate', self.on_toggle)
+        self.menu.append(toggle)
+
+        # Flat fallback for hosts without submenu support (RK3588 test boards
+        # / GNOME extensions that flatten DBusMenu).
+        self.im_item = self.add_action('输入法…', self.on_choose_im)
+        self.page_item = self.add_action('候选词个数…', self.on_choose_page_size)
+        self.layout_item = self.add_action('候选窗布局（点击切换）',
+                                           self.on_toggle_layout)
+        self.shuangpin_item = self.add_action('双拼…', self.on_choose_shuangpin)
+        self.fuzzy_item = self.add_action('模糊音…', self.on_choose_fuzzy)
+        self.menu.append(Gtk.SeparatorMenuItem())
+
+        # Keep the frequently toggled feature switches one click away even
+        # though GNOME cannot show nested submenus.
+        self.boolean_items = []
+        for key, label in BOOLEAN_KEYS:
+            check = Gtk.CheckMenuItem(label=label)
+            check.connect('toggled', self.on_boolean, key)
+            self.menu.append(check)
+            self.boolean_items.append((check, key))
+        self.menu.append(Gtk.SeparatorMenuItem())
+
+        # GNOME Shell renders every top-level DBusMenu entry at ~37 px. The
+        # 26-row flat menu overflowed a 1920x1080 workarea and cut off the
+        # restart / quit entries, so group the phrase and backup actions in
+        # one immediate dialog; the 11 feature toggles and layout click stay
+        # direct top-level rows.
+        self.add_action('词库与备份…', self.on_open_library_tools)
 
         # 桌宠：显示/隐藏桌面猫（qingwu-pet 独立进程，事件由插件通过 socket 发送）
         self.pet_item = Gtk.CheckMenuItem(label='桌宠')
@@ -1568,7 +2803,7 @@ class Tray:
     def on_choose_fuzzy(self, _item):
         dialog = self._new_dialog('模糊音', width=320)
         content = dialog.qingwu_body
-        fuzzy = int(load_config().get('fuzzy', 0) or 0)
+        fuzzy = config_fuzzy_mask(load_config())
         for _name, bit, label in FUZZY_BITS:
             check = Gtk.CheckButton(label=label)
             check.set_active(bool(fuzzy & bit))
@@ -1577,7 +2812,7 @@ class Tray:
         self._run_dialog(dialog)
 
     def _dialog_fuzzy_toggled(self, button, bit):
-        fuzzy = int(load_config().get('fuzzy', 0) or 0)
+        fuzzy = config_fuzzy_mask(load_config())
         value = fuzzy | bit if button.get_active() else fuzzy & ~bit
         self.apply_config('fuzzy', value)
 
@@ -1594,6 +2829,30 @@ class Tray:
 
     def _dialog_boolean_toggled(self, button, key):
         self.apply_config(key, bool(button.get_active()))
+
+    def on_open_library_tools(self, _item):
+        """Flat-menu hub for phrase editing and backup actions.
+
+        Keeps the RK3588 / low-height flat menu within one screen while those
+        actions remain one click away from the tray icon.
+        """
+        dialog = self._new_dialog('词库与备份', width=320, hint=False,
+                                  close_button=False)
+        actions = (
+            (1, '编辑自定义短语…', self.on_edit_phrases),
+            (2, '清理用户词库…', self.on_clear_user),
+            (3, '导出配置与词库…', self.on_export_backup),
+            (4, '导入配置与词库…', self.on_import_backup),
+        )
+        for response_id, label, _callback in actions:
+            dialog.add_button(label, response_id)
+        dialog.add_button('关闭', Gtk.ResponseType.CLOSE)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        response = self._run_dialog(dialog)
+        for response_id, _label, callback in actions:
+            if response == response_id:
+                callback(None)
+                break
 
     def on_choose_skin(self, _item):
         dialog = self._new_dialog('皮肤与主题', width=440, height=680,
@@ -1636,6 +2895,23 @@ class Tray:
         grid.attach(dark_combo, 1, 1, 1, 1)
         content.pack_start(grid, False, False, 2)
 
+        effect_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        effect_label = Gtk.Label(label='2027 新岁特效')
+        effect_label.set_xalign(0)
+        effect_combo = Gtk.ComboBoxText()
+        effect_combo.set_hexpand(True)
+        for value, label in THEME_EFFECTS:
+            effect_combo.append(value, label)
+        effect_row.pack_start(effect_label, False, False, 0)
+        effect_row.pack_start(effect_combo, True, True, 0)
+        content.pack_start(effect_row, False, False, 2)
+        effect_hint = Gtk.Label(
+            label='仅在使用青梧新岁（qingwu-2027）皮肤时生效；按键弹起音符，上屏触发小烟花。')
+        effect_hint.set_xalign(0)
+        effect_hint.set_line_wrap(True)
+        effect_hint.set_opacity(0.7)
+        content.pack_start(effect_hint, False, False, 2)
+
         def refresh():
             updating[0] = True
             try:
@@ -1646,6 +2922,8 @@ class Tray:
                 follow.set_active(bool(config.get('theme_follow_system')))
                 light_combo.set_active_id(str(config.get('theme_light') or ''))
                 dark_combo.set_active_id(str(config.get('theme_dark') or ''))
+                effect_combo.set_active_id(str(
+                    config.get('theme_effect') or DEFAULT_THEME_EFFECT))
             finally:
                 updating[0] = False
 
@@ -1669,11 +2947,21 @@ class Tray:
                 self.set_theme_mapping(key, skin_id)
                 refresh()
 
+        def on_effect(combo):
+            if updating[0]:
+                return
+            value = combo.get_active_id()
+            if value not in THEME_EFFECT_VALUES:
+                return
+            set_config('theme_effect', value, reload=False)
+            self.refresh_skin_fx()
+
         for skin_id, radio in radios:
             radio.connect('toggled', on_skin, skin_id)
         follow.connect('toggled', on_follow)
         light_combo.connect('changed', on_mapping, 'theme_light')
         dark_combo.connect('changed', on_mapping, 'theme_dark')
+        effect_combo.connect('changed', on_effect)
         refresh()
         self._run_dialog(dialog)
         self.sync_menu(self.last_im == IM_NAME)
@@ -1686,12 +2974,64 @@ class Tray:
             set_config('theme_follow_system', False, reload=False)
             log.info('theme follow disabled by manual skin choice')
         self.backend.set_skin(skin_id)
+        self.refresh_skin_fx()
         self.sync_menu(self.last_im == IM_NAME)
+
+    def refresh_skin_fx(self):
+        try:
+            current = self.backend.current_skin()
+        except Exception as error:
+            log.debug('skin effects refresh failed error=%s', error)
+            return
+        style = load_config().get('theme_effect', DEFAULT_THEME_EFFECT)
+        if style not in THEME_EFFECT_VALUES:
+            style = DEFAULT_THEME_EFFECT
+        if current == THEME_FX_SKIN_ID and style != 'off':
+            self.ensure_fx_process()
+        else:
+            self.stop_fx_process()
+
+    def ensure_fx_process(self):
+        if self.fx_process is not None and self.fx_process.poll() is None:
+            return
+        now = time.monotonic()
+        if now - self._fx_spawned_at < 1.0:
+            return
+        self._fx_spawned_at = now
+        environment = dict(os.environ)
+        environment['GDK_BACKEND'] = 'x11'
+        environment['QINGWU_FX_PARENT_PID'] = str(os.getpid())
+        python = sys.executable or SYSTEM_PYTHON
+        script = str(Path(__file__).resolve())
+        try:
+            self.fx_process = subprocess.Popen(
+                [python, script, '--fx'], env=environment,
+                stdin=subprocess.DEVNULL, close_fds=True)
+            log.info('fx overlay started pid=%s', self.fx_process.pid)
+        except OSError as error:
+            log.warning('fx overlay start failed error=%s', error)
+            self.fx_process = None
+
+    def stop_fx_process(self):
+        process, self.fx_process = getattr(self, 'fx_process', None), None
+        if process is None:
+            return
+        if process.poll() is None:
+            try:
+                process.terminate()
+                process.wait(timeout=1.0)
+            except Exception:
+                try:
+                    process.kill()
+                except Exception:
+                    pass
+        log.info('fx overlay stopped')
 
     def set_follow_system(self, enabled):
         set_config('theme_follow_system', bool(enabled), reload=False)
         if enabled:
             self.apply_follow_theme()
+        self.refresh_skin_fx()
         self.sync_menu(self.last_im == IM_NAME)
 
     def set_theme_mapping(self, key, skin_id):
@@ -1752,6 +3092,8 @@ class Tray:
             return
         log.info('system theme applied skin=%s', target)
         self.backend.set_skin(target)
+        if hasattr(self, 'refresh_skin_fx'):
+            self.refresh_skin_fx()
 
     def poll_follow_theme(self):
         try:
@@ -1785,6 +3127,7 @@ class Tray:
             self.shown_state = target
             log.info('tray icon changed im=%s state=%s', self.last_im, state)
         self.sync_menu(engaged)
+        self.refresh_skin_fx()
         if not self.auto_takeover_done:
             self.maybe_auto_takeover()
         return True
@@ -1798,27 +3141,134 @@ class Tray:
         if not active:
             return  # 图标隐藏时菜单不可达，无需刷新
         self.syncing = True
-        config = load_config()
-        current = self.backend.current_im()
-        self._set_menu_label(self.im_item, '输入法：%s…' %
-                             IM_NAMES.get(current, current or '—'))
-        self._set_menu_label(self.page_item, '候选词个数：%s…' %
-                             config.get('page_size', DEFAULTS['page_size']))
-        layout = config.get('layout', DEFAULTS['layout'])
-        self._set_menu_label(self.layout_item, '候选窗布局：%s…' %
-                             dict(LAYOUTS).get(layout, layout))
-        shuangpin = config.get('shuangpin', DEFAULTS['shuangpin'])
-        self._set_menu_label(self.shuangpin_item, '双拼：%s…' %
-                             (dict(SHUANGPIN).get(shuangpin) or '全拼'))
-        fuzzy = int(config.get('fuzzy', 0) or 0)
-        fuzzy_text = ('未开启' if not fuzzy
-                      else '已开启 %d 组' % bin(fuzzy).count('1'))
-        self._set_menu_label(self.fuzzy_item, '模糊音：%s…' % fuzzy_text)
-        skin = self.backend.current_skin()
-        self._set_menu_label(self.skin_item, '皮肤：%s…' %
-                             self.backend.skin_label(skin))
-        self.pet_item.set_active(pet_running())
-        self.syncing = False
+        try:
+            self._refresh_nested_menu_lists()
+            config = load_config()
+            if self.flat_menu:
+                current = self.backend.current_im()
+                self._set_menu_label(self.im_item, '输入法：%s…' %
+                                     IM_NAMES.get(current, current or '—'))
+                self._set_menu_label(self.page_item, '候选词个数：%s…' %
+                                     config.get('page_size',
+                                                DEFAULTS['page_size']))
+                layout = config.get('layout', DEFAULTS['layout'])
+                self._set_menu_label(
+                    self.layout_item, '候选窗布局：%s（点击切换）' %
+                    dict(LAYOUTS).get(layout, layout))
+                shuangpin = config.get('shuangpin',
+                                       DEFAULTS['shuangpin'])
+                self._set_menu_label(self.shuangpin_item, '双拼：%s…' %
+                                     (dict(SHUANGPIN).get(shuangpin)
+                                      or '全拼'))
+                fuzzy = config_fuzzy_mask(config)
+                fuzzy_text = ('未开启' if not fuzzy
+                              else '已开启 %d 组' % bin(fuzzy).count('1'))
+                self._set_menu_label(self.fuzzy_item,
+                                     '模糊音：%s…' % fuzzy_text)
+                for item, key in getattr(self, 'boolean_items', []):
+                    item.set_active(bool(config.get(key, DEFAULTS[key])))
+                skin = self.backend.current_skin()
+                self._set_menu_label(self.skin_item, '皮肤：%s…' %
+                                     self.backend.skin_label(skin))
+            else:
+                current = self.backend.current_im()
+                for name, item in getattr(self, 'im_items', {}).items():
+                    item.set_label(('● ' if name == current else '　 ') +
+                                   IM_NAMES.get(name, name))
+                for index, item in enumerate(getattr(self, 'page_items', [])):
+                    item.set_active(config.get('page_size') == index + 1)
+                for index, (value, _label) in enumerate(LAYOUTS):
+                    if index < len(getattr(self, 'layout_items', [])):
+                        self.layout_items[index].set_active(
+                            config.get('layout') == value)
+                for index, (value, _label) in enumerate(SHUANGPIN):
+                    if index < len(getattr(self, 'sp_items', [])):
+                        self.sp_items[index].set_active(
+                            config.get('shuangpin') == value)
+                fuzzy = config_fuzzy_mask(config)
+                for item, bit in getattr(self, 'fuzzy_items', []):
+                    item.set_active(bool(fuzzy & bit))
+                for item, key in getattr(self, 'boolean_items', []):
+                    item.set_active(bool(config.get(key, DEFAULTS[key])))
+                skin = self.backend.current_skin()
+                for item, skin_id in getattr(self, 'skin_items', []):
+                    item.set_active(skin_id == skin)
+                if getattr(self, 'follow_item', None) is not None:
+                    self.follow_item.set_active(
+                        bool(config.get('theme_follow_system')))
+                for item, skin_id in getattr(self, 'light_skin_items', []):
+                    item.set_active(skin_id == config.get('theme_light'))
+                for item, skin_id in getattr(self, 'dark_skin_items', []):
+                    item.set_active(skin_id == config.get('theme_dark'))
+                effect = config.get('theme_effect', DEFAULT_THEME_EFFECT)
+                if effect not in THEME_EFFECT_VALUES:
+                    effect = DEFAULT_THEME_EFFECT
+                for item, value in getattr(self, 'effect_items', []):
+                    item.set_active(value == effect)
+            self.pet_item.set_active(pet_running())
+        finally:
+            self.syncing = False
+
+    # Nested menu callbacks (the flat fallback uses the dialog callbacks).
+    def on_switch_im(self, _item, name):
+        self.backend.switch_im(name)
+
+    def on_radio(self, item, key, value):
+        if self.syncing or not item.get_active():
+            return
+        self.apply_config(key, value)
+
+    def on_fuzzy(self, item, bit):
+        if self.syncing:
+            return
+        fuzzy = config_fuzzy_mask(load_config())
+        value = fuzzy | bit if item.get_active() else fuzzy & ~bit
+        self.apply_config('fuzzy', value)
+
+    def on_boolean(self, item, key):
+        if self.syncing:
+            return
+        self.apply_config(key, bool(item.get_active()))
+
+    def on_toggle_layout(self, _item):
+        current = load_config().get('layout', DEFAULTS['layout'])
+        target = 'vertical' if current == 'horizontal' else 'horizontal'
+        self.apply_config('layout', target)
+
+    def on_effect_choice(self, item, value):
+        if self.syncing or not item.get_active():
+            return
+        set_config('theme_effect', value, reload=False)
+        self.refresh_skin_fx()
+
+    def on_skin(self, item, skin_id):
+        if self.syncing or not item.get_active():
+            return
+        if load_config().get('theme_follow_system'):
+            set_config('theme_follow_system', False, reload=False)
+            self.syncing = True
+            self.follow_item.set_active(False)
+            self.syncing = False
+        self.backend.set_skin(skin_id)
+        self.refresh_skin_fx()
+        self.sync_menu(self.last_im == IM_NAME)
+
+    def on_theme_choice(self, item, key, skin_id):
+        if self.syncing or not item.get_active():
+            return
+        set_config(key, skin_id, reload=False)
+        self.apply_follow_theme()
+        self.sync_menu(self.last_im == IM_NAME)
+
+    def on_follow_system(self, item):
+        if self.syncing:
+            return
+        enabled = bool(item.get_active())
+        set_config('theme_follow_system', enabled, reload=False)
+        if enabled:
+            self.apply_follow_theme()
+        self.refresh_skin_fx()
+        self.sync_menu(self.last_im == IM_NAME)
 
     def on_pet_toggle(self, item):
         if self.syncing:
@@ -2020,6 +3470,7 @@ class Tray:
         self.schedule_xembed_hide()
 
     def on_quit(self, _item):
+        self.stop_fx_process()
         Gtk.main_quit()
 
     def run(self):
@@ -2030,6 +3481,8 @@ def main():
     logging.basicConfig(level=logging.INFO,
                         format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     args = sys.argv[1:]
+    if args == ['--fx']:
+        return run_fx_process()
     backend = detect_backend()
     if args == ['--setup']:
         return 0 if backend.setup_overrides() is not False else 1

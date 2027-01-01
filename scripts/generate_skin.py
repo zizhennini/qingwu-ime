@@ -6,7 +6,7 @@
 Fcitx4 的候选窗由 classic-ui 绘制，皮肤从 /usr/share/fcitx/skin/<id>/fcitx_skin.conf 读。
 本脚本改编自 qingjian-team/qingjian 仓库的 apps/linux/fcitx4/skin/generate.py。
 早期五套皮肤沿用青简（qingjian）的调色板，候选窗、菜单、翻页箭头和托盘/主栏
-图标全部由本脚本重绘；2026-12 起 12 套皮肤统一换成圆角玻璃面板 + 烘焙投影 +
+图标全部由本脚本重绘；2026-12 起皮肤统一换成圆角玻璃面板 + 烘焙投影 +
 主题色 1px 描边 + 实色胶囊高亮，不再引用青简、知意或其它上游的任何 PNG。
 皮肤 id 统一加 qingwu- 前缀，避免与青简官方 qingjian-fcitx4 包的文件冲突。
 
@@ -18,12 +18,13 @@ Python Pillow >= 8.2（rounded_rectangle）：
 早期五套皮肤：简白（白底黑字）、深黑（黑底白字）、青简绿、青简橙、青简蓝。
 2026-12 加入三套青梧专属主题：墨玉（暗色渐变的旗舰主题）、流光、竹影。
 2026-12 又加入四套青梧专属主题：键猫（奶油橙，向 BongoCat 致意）、星港
-（深蓝夜空）、苔原（苔绿琥珀）、樱雾（浅粉玫红）。候选窗的个性来自配色与
-高亮，不再往背景里塞图层：9-patch 会把落在拉伸区里的纹样拖成糊痕。
-可只重建指定主题，避免无关 PNG 因 Pillow 版本差异产生噪声：
+（深蓝夜空）、苔原（苔绿琥珀）、樱雾（浅粉玫红）。2027 新岁加入「青梧新岁」
+（朱漆正红、鎏金高亮）。候选窗的个性来自配色与高亮，不再往背景里塞图层：
+9-patch 会把落在拉伸区里的纹样拖成糊痕。可只重建指定主题，避免无关 PNG 因
+Pillow 版本差异产生噪声：
 
     python3 scripts/generate_skin.py qingwu-keycat qingwu-starport \\
-        qingwu-moss qingwu-sakura
+        qingwu-moss qingwu-sakura qingwu-2027
 """
 import math
 import shutil
@@ -165,6 +166,18 @@ SAKURA = {
     "cloud": (30, 122, 122),
     "accent": (194, 78, 120),
 }
+# 新岁：2027 年限定朱漆正红 + 鎏金高亮，云色取一点青玉；不堆装饰纹样，
+# 只靠暖调中国红与金色拉开和墨玉、星港、苔原等暗色主题的差别。底色从
+# 偏棕的暗褐红改成饱满的朱漆正红，金边与暖白字保持足够对比。
+NEWYEAR = {
+    "surface": (104, 22, 28),
+    "text": (255, 244, 232),
+    "gloss": (250, 212, 176),
+    "faint": (224, 174, 154),
+    "fresh": (250, 198, 96),
+    "cloud": (142, 228, 208),
+    "accent": (255, 210, 116),
+}
 
 SKINS = (
     # id, 中文名, 描述, 调色板, 可选样式（渐变起止色 / 箭头颜色）
@@ -204,6 +217,12 @@ SKINS = (
      SAKURA, {"gradient": ((255, 250, 252), (252, 231, 240)),
               "arrow": SAKURA["fresh"],
               "author": "青梧输入法"}),
+    # 2027 年限定：朱漆正红到深绛红渐变，金边与鎏金首候选。
+    ("qingwu-2027", "青梧新岁", "青梧专属：2027 新岁朱漆正红、鎏金高亮",
+     NEWYEAR, {"gradient": ((156, 30, 34), (80, 16, 22)),
+               "border": (212, 164, 88),
+               "arrow": NEWYEAR["fresh"],
+               "author": "青梧输入法"}),
 )
 
 SKIN_CONF = """[SkinInfo]
@@ -321,10 +340,14 @@ SHADOW_OFFSET = 2
 PANEL_RADIUS = 12
 
 
-def border_for(palette):
+def border_for(palette, style=None):
     # 直接取主题强调色往底色里退 55%：比纯黑/纯白描边更有主题感，又不会
-    # 变成廉价的彩色外框。alpha 保持 255，生成的 PNG 只有「面板实体」和
+    # 变成廉价的彩色外框。个别节庆主题（如 2027 新岁）可在 style 里给出
+    # 明确的描边色；alpha 保持 255，生成的 PNG 只有「面板实体」和
     # 「投影」两层透明度，fcitx5 主题才能靠 alpha 认出面板的真实边界。
+    override = (style or {}).get("border")
+    if override:
+        return tuple(override) + (255,)
     return _mix(palette["accent"], palette["surface"], 0.55) + (255,)
 
 
@@ -367,7 +390,7 @@ def surface_image(size, radius, palette, style):
     # 主题色描边画在最后一层，圆角边缘才干净
     ImageDraw.Draw(body).rounded_rectangle(
         (0, 0, bw - 1, bh - 1), radius=radius,
-        outline=border_for(palette), width=1)
+        outline=border_for(palette, style), width=1)
 
     # 烘焙投影：直接模糊一张下移的圆角实心遮罩，比画多层同心椭圆干净
     shadow_mask = Image.new("L", size, 0)

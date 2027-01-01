@@ -48,6 +48,7 @@ DEFAULTS = {
     "theme_follow_system": False,
     "theme_light": "qingwu-zhuying",
     "theme_dark": "qingwu",
+    "theme_effect": "both",
 }
 
 FUZZY_BITS = {
@@ -57,6 +58,7 @@ FUZZY_BITS = {
 }
 SHUANGPIN = {"", "xiaohe", "ziranma", "microsoft", "sogou", "abc"}
 LAYOUTS = ("vertical", "horizontal")
+THEME_EFFECTS = ("off", "notes", "fireworks", "both")
 PHRASE_TEMPLATES = "{date} {cn_date} {time} {datetime} {year} {month} {day} {weekday}"
 
 
@@ -255,6 +257,7 @@ HELP = """可选配置项：
   theme_follow_system  深浅色跟随系统 0/1（托盘皮肤菜单可勾选）
   theme_light          系统浅色时使用的皮肤 id（默认 qingwu-zhuying）
   theme_dark           系统深色时使用的皮肤 id（默认 qingwu）
+  theme_effect         qingwu-2027 按键特效：off / notes / fireworks / both（默认 both）
 
 自定义短语（独立于 config.json，保存在 %s）：
   qingwu-config --add-phrase 编码 文字     编码只能是 1..16 个字母
@@ -381,6 +384,10 @@ def coerce(key, value):
         if not value or len(value) > 64 or any(ch.isspace() for ch in value):
             raise SystemExit("%s 必须是皮肤 id（不含空白）" % key)
         return value
+    if key == "theme_effect":
+        if value not in THEME_EFFECTS:
+            raise SystemExit("theme_effect 只能是 off / notes / fireworks / both")
+        return value
     if isinstance(DEFAULTS[key], bool):
         return value.lower() in ("1", "true", "yes", "on")
     return value
@@ -418,6 +425,10 @@ def coerce_json(key, value):
         if not isinstance(value, str) or not value or len(value) > 64 or \
                 any(ch.isspace() for ch in value):
             raise ValueError("需要皮肤 id（不含空白）")
+        return value
+    if key == "theme_effect":
+        if not isinstance(value, str) or value not in THEME_EFFECTS:
+            raise ValueError("theme_effect 只能是 off / notes / fireworks / both")
         return value
     if isinstance(value, bool):
         return value

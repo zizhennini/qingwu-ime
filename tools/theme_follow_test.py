@@ -307,6 +307,10 @@ def check_diagnostics(tray):
         check("follow_system=True theme_light=light theme_dark=qingwu "
               "system_dark=True" in report,
               "check report includes follow-theme state")
+        check("theme_effect=both" in report,
+              "check report includes the 2027 effect mode")
+        check("tray_menu=" in report,
+              "check report includes the automatic tray menu style")
         check("icons=" in report and "gtk=" in report,
               "check report includes icons and GTK availability")
 
@@ -490,7 +494,7 @@ def check_takeover(tray):
 
 
 def check_menu_structure(tray):
-    """The tray menu must be flat: GNOME AppIndicator hides submenus."""
+    """Nested quick-switch menu by default; flat dialog menu as fallback."""
     Gtk = getattr(tray, "Gtk", None)
     if Gtk is None:
         return
@@ -500,27 +504,179 @@ def check_menu_structure(tray):
             ok = ok[0]
         if not ok:
             return
+
+        class FakeBackend:
+            NAME = "fcitx5"
+            DISPLAY = "Fcitx5"
+
+            def __init__(self):
+                self.ims = ["qingwu"]
+                self.skins = ["qingwu-keycat", "qingwu-2027"]
+
+            def enabled_ims(self):
+                return list(self.ims)
+
+            def available_skins(self):
+                return list(self.skins)
+
+            def skin_label(self, skin_id):
+                return {"qingwu-keycat": "青梧键猫",
+                        "qingwu-2027": "青梧新岁"}.get(skin_id, skin_id)
+
+            def current_im(self):
+                return "qingwu"
+
+            def current_skin(self):
+                return "qingwu-keycat"
+
         fake = object.__new__(tray.Tray)
-        fake.backend = types.SimpleNamespace(DISPLAY="Fcitx5")
+        fake.backend = FakeBackend()
         fake.menu = Gtk.Menu()
+        fake.flat_menu = True
         fake.build_menu()
         children = fake.menu.get_children()
+        boolean_labels = [label for _key, label in tray.BOOLEAN_KEYS]
+        expected_flat = [
+            "中 / 英切换", "输入法…", "候选词个数…",
+            "候选窗布局（点击切换）", "双拼…", "模糊音…",
+        ] + boolean_labels + [
+            "词库与备份…", "桌宠", "皮肤…",
+            "诊断信息…", "重新启动 Fcitx5", "退出托盘",
+        ]
+        labels = [item.get_label() for item in children
+                  if not isinstance(item, Gtk.SeparatorMenuItem)]
+        check(labels == expected_flat,
+              "flat fallback menu exposes all settings as top-level items")
+        check(all(label in labels for label in boolean_labels),
+              "flat fallback keeps every feature toggle one click away")
+        check("输入选项…" not in labels,
+              "flat fallback no longer hides feature toggles in a dialog")
+        check(not any(isinstance(item, Gtk.MenuItem) and
+                      item.get_submenu() is not None for item in children),
+              "flat fallback menu has no nested submenus")
+        # GNOME Shell draws each DBusMenu row ~37 px tall; more than 24 rows
+        # overflows a 1920x1080 workarea and hides restart / quit off-screen.
+        flat_rows = len([item for item in children
+                         if not isinstance(item, Gtk.SeparatorMenuItem)])
+        check(flat_rows <= 24,
+              "flat fallback menu stays within a 1080p workarea")
+        check(hasattr(fake, "on_open_library_tools"),
+              "flat fallback groups phrase/backup actions in an instant dialog")
+
+        nested = object.__new__(tray.Tray)
+        nested.backend = FakeBackend()
+        nested.menu = Gtk.Menu()
+        nested.flat_menu = False
+        nested.build_menu()
+        nested_children = nested.menu.get_children()
+        labels = [item.get_label() for item in nested_children
+                  if not isinstance(item, Gtk.SeparatorMenuItem)]
+        for needed in ("中 / 英切换", "输入法", "候选词个数", "候选窗布局",
+                       "双拼", "模糊音", "输入选项",
+                       "编辑自定义短语…", "清理用户词库…", "备份与恢复",
+                       "桌宠", "皮肤", "2027 新岁特效", "诊断信息…",
+                       "重新启动 Fcitx5", "退出托盘"):
+            check(needed in labels,
+                  "nested menu exposes %s directly" % needed)
+        submenus = {item.get_label(): item.get_submenu()
+                    for item in nested_children
+                    if isinstance(item, Gtk.MenuItem) and
+                    item.get_submenu() is not None}
+        check(set(("输入法", "候选词个数", "候选窗布局", "双拼", "模糊音",
+                   "输入选项", "备份与恢复", "皮肤", "2027 新岁特效"))
+              <= set(submenus),
+              "nested menu groups quick choices into submenus")
+        option_labels = [item.get_label() for item in
+                         submenus["输入选项"].get_children()
+                         if isinstance(item, Gtk.MenuItem)]
+        check(all(label in option_labels for _key, label in tray.BOOLEAN_KEYS),
+              "nested input-options submenu holds every feature toggle")
+        skin_labels = [item.get_label() for item in
+                       submenus["皮肤"].get_children()
+                       if isinstance(item, Gtk.MenuItem)]
+        check("青梧新岁" in skin_labels and "深浅色跟随系统" in skin_labels,
+              "nested skin submenu includes themes and follow")
+        check("2027 新岁特效" in submenus,
+              "nested menu exposes the 2027 effect submenu")
+        effect_labels = [item.get_label() for item in
+                         submenus["2027 新岁特效"].get_children()
+                         if isinstance(item, Gtk.MenuItem)]
+        check("音符 + 烟花" in effect_labels,
+              "2027 effect submenu lists the effect modes")
+        check(not any(item.get_label() == "输入选项…" for item in
+                      nested_children),
+              "nested menu uses direct check items instead of option dialog")
+
+        # Nested menus refresh their IM / skin lists if they change at runtime.
+        nested.backend.skins.append("qingwu-new")
+        nested.backend.ims.append("other-ime")
+        nested._refresh_nested_menu_lists()
+        refreshed = {item.get_label(): item.get_submenu()
+                     for item in nested.menu.get_children()
+                     if isinstance(item, Gtk.MenuItem) and
+                     item.get_submenu() is not None}
+        im_labels = [item.get_label() for item in
+                     refreshed["输入法"].get_children()
+                     if isinstance(item, Gtk.MenuItem)]
+        skin_labels = [item.get_label() for item in
+                       refreshed["皮肤"].get_children()
+                       if isinstance(item, Gtk.MenuItem)]
+        check("other-ime" in im_labels,
+              "nested IM list picks up a newly enabled input method")
+        check("qingwu-new" in skin_labels,
+              "nested skin list picks up a newly installed theme")
     except Exception as error:
         print("skipped menu structure: %s" % error, file=sys.stderr)
         return
-    expected = [
-        "中 / 英切换", "输入法…", "候选词个数…", "候选窗布局…", "双拼…",
-        "模糊音…", "输入选项…", "编辑自定义短语…", "清理用户词库…",
-        "导出配置与词库…", "导入配置与词库…", "桌宠", "皮肤…",
-        "诊断信息…", "重新启动 Fcitx5", "退出托盘",
-    ]
-    labels = [item.get_label() for item in children
-              if not isinstance(item, Gtk.SeparatorMenuItem)]
-    check(labels == expected,
-          "tray menu exposes all settings as top-level items")
-    check(not any(isinstance(item, Gtk.MenuItem) and
-                  item.get_submenu() is not None for item in children),
-          "tray menu has no nested submenus")
+
+
+def check_menu_mode(tray):
+    """Automatic adaptation: nested on normal desktops, flat on RK3588/tiny."""
+    originals = {name: getattr(tray, name) for name in
+                 ("_rk3588_host", "_small_workarea")}
+    original_desktop = os.environ.get("XDG_CURRENT_DESKTOP")
+    original_override = os.environ.get("QINGWU_TRAY_MENU")
+    try:
+        tray._rk3588_host = lambda: False
+        tray._small_workarea = lambda: False
+        os.environ["XDG_CURRENT_DESKTOP"] = "ubuntu:GNOME"
+        os.environ.pop("QINGWU_TRAY_MENU", None)
+        check(tray.tray_menu_mode() == "nested",
+              "normal desktops use the original nested quick-switch menu")
+
+        os.environ["QINGWU_TRAY_MENU"] = "flat"
+        check(tray.tray_menu_mode() == "flat",
+              "QINGWU_TRAY_MENU overrides the menu style")
+        os.environ["QINGWU_TRAY_MENU"] = "nested"
+        tray._rk3588_host = lambda: True
+        check(tray.tray_menu_mode() == "nested",
+              "explicit nested override wins even on RK3588")
+        os.environ.pop("QINGWU_TRAY_MENU", None)
+
+        tray._rk3588_host = lambda: True
+        check(tray.tray_menu_mode() == "flat",
+              "RK3588 boards automatically fall back to the flat menu")
+
+        tray._rk3588_host = lambda: False
+        tray._small_workarea = lambda: True
+        check(tray.tray_menu_mode() == "flat",
+              "tiny workareas fall back to flat dialogs")
+
+        tray._small_workarea = lambda: False
+        os.environ["XDG_CURRENT_DESKTOP"] = "XFCE"
+        check(tray.tray_menu_mode() == "nested",
+              "XFCE / non-GNOME desktops keep the nested quick menu")
+    finally:
+        for name, value in originals.items():
+            setattr(tray, name, value)
+        if original_desktop is None:
+            os.environ.pop("XDG_CURRENT_DESKTOP", None)
+        else:
+            os.environ["XDG_CURRENT_DESKTOP"] = original_desktop
+        if original_override is None:
+            os.environ.pop("QINGWU_TRAY_MENU", None)
+        else:
+            os.environ["QINGWU_TRAY_MENU"] = original_override
 
 
 def main():
@@ -537,6 +693,13 @@ def main():
           "tray defaults traditional output to off")
     check(("traditional", "繁体中文") in tray.BOOLEAN_KEYS,
           "tray exposes the traditional Chinese toggle")
+    check(tray.config_fuzzy_mask({}) == 0,
+          "missing fuzzy mask defaults to off")
+    check(tray.config_fuzzy_mask({"fuzzy": "bad"}) == 0
+          and tray.config_fuzzy_mask({"fuzzy": 4096}) == 0,
+          "hand-edited invalid fuzzy masks fall back to off")
+    check(tray.config_fuzzy_mask({"fuzzy": 1023}) == 1023,
+          "valid ten-bit fuzzy masks stay intact")
 
     config = dict(tray.DEFAULTS)
     check(tray.follow_theme(config, True) is None,
@@ -572,6 +735,7 @@ def main():
     check_clear_user(tray)
     check_set_config_reload(tray)
     check_takeover(tray)
+    check_menu_mode(tray)
     check_menu_structure(tray)
 
     if FAILURES:
