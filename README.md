@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
+[![青梧新岁 · 2027 新岁限定](docs/images/qingwu-newyear-banner.png)](https://zizhennini.github.io/qingwu-ime/)
+
 **面向 Linux 桌面的中文拼音输入法** —— 191 万词库 · Fcitx 4 / Fcitx 5 双原生插件 · 13 套候选窗主题 · 编码内光标编辑 · 托盘即时调参。
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-双框架)
@@ -84,7 +86,7 @@
 
 [在线查看输入法效果](https://zizhennini.github.io/qingwu-ime/) · [演示页面源码](docs/qingwu-ime-linux.html)
 
-演示页是独立的静态 HTML（打字动画 + 候选窗 + 主题轮播 + 托盘菜单），无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
+演示页是独立的静态 HTML（打字动画 + 候选窗 + 主题轮播 + 托盘菜单），已同步换上「青梧新岁」朱漆红金主题、音符 / 烟花与金边印章装饰，无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
 
 ### ⌨️ 输入与候选窗
 
@@ -103,6 +105,8 @@
 | 🎨 **限定皮肤** | `qingwu-2027`「青梧新岁」：朱漆正红渐变底、1px 金边与鎏金首候选，Fcitx 4 / Fcitx 5 双格式 |
 | 🎆 **按键特效** | 按键在光标旁弹起音符，上屏触发小烟花；可选「关闭 / 音符 / 烟花 / 音符 + 烟花」，默认音符 + 烟花 |
 | 🏮 **一键启用** | 托盘「皮肤」→「青梧新岁」即可换装；特效在顶层「2027 新岁特效」子菜单中调节，也可用 `qingwu-config --set theme_effect both` |
+
+[![青梧新岁：按键音符与上屏烟花](docs/images/qingwu-2027-fx.gif)](https://zizhennini.github.io/qingwu-ime/)
 
 ---
 

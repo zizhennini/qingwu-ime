@@ -775,8 +775,219 @@
     font-family: var(--font-sans);
   }
   .ctrl-btn:hover { background: rgba(132, 204, 22, 0.35); }
-  #scrubber { width: 240px; accent-color: #63e2ad; cursor: pointer; }
-  #timeDisplay { font-family: var(--font-mono); font-size: 13px; color: #cbd5e1; min-width: 92px; }
+  #scrubber { width: 240px; accent-color: #ffd274; cursor: pointer; }
+  #timeDisplay { font-family: var(--font-mono); font-size: 13px; color: #ffe9d8; min-width: 92px; }
+
+  /* =====================================================================
+     青梧新岁 · 2027 New Year edition override (lacquer red + gilded gold)
+     ===================================================================== */
+  html, body, #viewport { background: #100305; }
+  #stage {
+    background:
+      radial-gradient(ellipse 70% 60% at 50% 0%, rgba(255, 198, 96, 0.16) 0%, transparent 64%),
+      radial-gradient(circle at 18% 16%, #641117 0%, #2c080c 48%, #110305 100%);
+  }
+  .bg-grid {
+    background-image:
+      linear-gradient(rgba(255, 210, 116, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 210, 116, 0.055) 1px, transparent 1px);
+  }
+  #orb1 { background: radial-gradient(circle, rgba(204, 42, 46, 0.38) 0%, rgba(204, 42, 46, 0.10) 42%, transparent 70%); }
+  #orb2 { background: radial-gradient(circle, rgba(255, 190, 96, 0.24) 0%, rgba(255, 190, 96, 0.06) 42%, transparent 70%); }
+  #orb3 { background: radial-gradient(circle, rgba(255, 126, 76, 0.16) 0%, rgba(255, 126, 76, 0.04) 42%, transparent 70%); }
+
+  .newyear-glow {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 55% 42% at 50% 0%, rgba(255, 210, 116, 0.11), transparent 70%),
+      radial-gradient(ellipse 46% 46% at 100% 100%, rgba(255, 150, 90, 0.10), transparent 70%);
+  }
+  .newyear-fw {
+    position: absolute; width: 560px; height: 560px; border-radius: 50%;
+    pointer-events: none; opacity: 0.42; filter: drop-shadow(0 0 18px rgba(255, 210, 116, 0.42));
+    background:
+      radial-gradient(circle at 50% 50%, rgba(255, 244, 216, 0.55) 0 1.6%, transparent 2.4%),
+      repeating-conic-gradient(from 3deg, rgba(255, 210, 116, 0.85) 0deg 1.1deg, transparent 1.1deg 15deg);
+    -webkit-mask: radial-gradient(circle, transparent 0 17%, #000 18% 45%, transparent 46% 57%, #000 58% 100%);
+    mask: radial-gradient(circle, transparent 0 17%, #000 18% 45%, transparent 46% 57%, #000 58% 100%);
+  }
+  .newyear-fw.fw-a { top: -190px; right: -160px; transform: rotate(7deg); }
+  .newyear-fw.fw-b { bottom: -240px; left: -200px; transform: rotate(-13deg) scale(0.8); opacity: 0.3; }
+  .newyear-seal {
+    position: absolute; right: 44px; top: 150px; z-index: 3;
+    writing-mode: vertical-rl; text-orientation: upright;
+    padding: 12px 8px; border-radius: 10px;
+    border: 1.5px solid rgba(255, 210, 116, 0.65);
+    background: rgba(118, 22, 26, 0.62);
+    color: #ffe2a1; font-family: 'Noto Serif CJK SC', 'Songti SC', serif;
+    font-size: 20px; font-weight: 900; letter-spacing: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 0 0 2px rgba(255, 210, 116, 0.16);
+    opacity: 0.86; pointer-events: none;
+  }
+  .newyear-note {
+    position: absolute; z-index: 2; pointer-events: none;
+    color: #fac660; font-family: 'DejaVu Sans', var(--font-sans); font-weight: 900;
+    text-shadow: 0 0 16px rgba(250, 198, 96, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4);
+    animation: newyearFloat 3.2s ease-in-out infinite alternate;
+  }
+  .newyear-note.n1 { left: 76px; top: 172px; font-size: 46px; color: #f6c75e; animation-delay: -0.6s; }
+  .newyear-note.n2 { left: 156px; top: 246px; font-size: 34px; color: #ffb89a; animation-delay: -1.5s; }
+  .newyear-note.n3 { right: 170px; bottom: 190px; font-size: 42px; color: #f6c75e; animation-delay: -1.0s; }
+  .newyear-note.n4 { right: 104px; bottom: 260px; font-size: 32px; color: #8ee4d0; animation-delay: -2.1s; }
+  @keyframes newyearFloat {
+    from { transform: translateY(8px) rotate(-6deg); opacity: 0.55; }
+    to { transform: translateY(-14px) rotate(5deg); opacity: 0.95; }
+  }
+
+  .hud-logo { filter: drop-shadow(0 4px 14px rgba(255, 210, 116, 0.55)) sepia(0.9) saturate(2.6) hue-rotate(-12deg) brightness(1.35); }
+  .hud-title { color: #ffe9cf; letter-spacing: 1px; }
+  .hud-tag {
+    background: rgba(255, 210, 116, 0.14);
+    border: 1px solid rgba(255, 210, 116, 0.48);
+    color: #ffe2a1;
+  }
+  .step-dot { background: rgba(255, 210, 116, 0.20); }
+  .step-dot-fill { background: linear-gradient(90deg, #b91c1c, #ffd274, #fff0c2); }
+  .subtitle-box {
+    background: rgba(32, 7, 10, 0.94);
+    border: 1px solid rgba(255, 210, 116, 0.36);
+    color: #fff4e8;
+    box-shadow: 0 14px 42px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(185, 28, 28, 0.25) inset;
+  }
+  .subtitle-box .hl { color: #ffd274; }
+  .progress-line { background: linear-gradient(90deg, #b91c1c, #ffd274, #fff0c2); }
+
+  .s1-kicker { color: #ffd274; }
+  .s1-title .grad { background: linear-gradient(120deg, #fff4e8 12%, #ffd274 58%, #ff9a4e 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .pain-pill { background: rgba(110, 20, 25, 0.42); border-color: rgba(255, 172, 136, 0.38); color: #ffe0d4; }
+  .pain-x { background: rgba(185, 28, 28, 0.35); color: #ff9a8a; }
+
+  .hero-emblem { filter: drop-shadow(0 22px 46px rgba(255, 196, 94, 0.42)) sepia(0.85) saturate(2.4) hue-rotate(-15deg) brightness(1.22); }
+  .hero-title { color: #fff4e8; text-shadow: 0 4px 26px rgba(255, 210, 116, 0.16); }
+  .hero-ver {
+    background: rgba(255, 210, 116, 0.15);
+    border-color: rgba(255, 210, 116, 0.55);
+    color: #ffe2a1;
+    box-shadow: 0 0 0 1px rgba(185, 28, 28, 0.3) inset;
+  }
+  .hero-sub { color: #f0cdb8; }
+  .stat-card {
+    background: rgba(60, 14, 20, 0.76);
+    border-color: rgba(255, 210, 116, 0.26);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 244, 232, 0.07);
+  }
+  .stat-num { background: linear-gradient(90deg, #ffe6a8, #f6b94e); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .stat-label { color: #f0cdb8; }
+
+  .editor-win { background: #221016; border-color: rgba(255, 210, 116, 0.28); box-shadow: 0 32px 80px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(185, 28, 28, 0.22) inset; }
+  .win-bar { background: #351018; border-bottom-color: rgba(255, 210, 116, 0.16); }
+  .win-title { color: #e4b9a3; }
+  .win-body { color: #ffe9d8; }
+  .editor-line-dim { color: #c99c88; }
+  .typed-area { color: #fff4e8; }
+  .preedit-inline { color: #e0ae9a; border-bottom-color: #d4a458; }
+  .caret { background: #ffd274; }
+  .ime-popup {
+    background: linear-gradient(160deg, #9c1e22, #501016);
+    color: #fff4e8;
+    border: 1px solid #d4a458;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 210, 116, 0.12) inset, 0 0 34px rgba(185, 28, 28, 0.28);
+    z-index: 3;
+  }
+  .ime-preedit { color: #e0ae9a; border-bottom-color: rgba(212, 164, 88, 0.32); }
+  .ime-theme-label { color: #ffd274; }
+  .ime-cand { color: #fff4e8; }
+  .ime-cand.first { background: #fac660; color: #68161c; }
+  .ime-num { opacity: 0.7; }
+
+  .typing-fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+  .fx-note {
+    position: absolute; font-family: 'DejaVu Sans', var(--font-sans); font-weight: 900;
+    color: #f6c75e; text-shadow: 0 0 18px rgba(250, 198, 96, 0.72), 0 3px 8px rgba(0, 0, 0, 0.4);
+    animation: fxNoteRise 2.6s ease-in-out infinite alternate;
+  }
+  .fx-note.fn1 { left: 92px; top: 70px; font-size: 46px; animation-delay: -0.4s; }
+  .fx-note.fn2 { left: 310px; top: 52px; font-size: 38px; color: #ffb89a; animation-delay: -1.3s; }
+  .fx-note.fn3 { left: 658px; top: 168px; font-size: 42px; color: #8ee4d0; animation-delay: -2.0s; }
+  .fx-note.fn4 { left: 250px; top: 128px; font-size: 32px; color: #ff9a4e; animation-delay: -0.9s; }
+  @keyframes fxNoteRise {
+    from { transform: translateY(10px) rotate(-7deg) scale(0.96); opacity: 0.55; }
+    to { transform: translateY(-18px) rotate(5deg) scale(1.07); opacity: 0.98; }
+  }
+  .fx-burst {
+    position: absolute; width: 190px; height: 190px; border-radius: 50%;
+    left: 520px; top: 54px; opacity: 0.78;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(255, 244, 216, 0.72) 0 2.2%, transparent 3.1%),
+      repeating-conic-gradient(from 0deg, rgba(255, 210, 116, 0.94) 0deg 1.6deg, transparent 1.6deg 20deg);
+    -webkit-mask: radial-gradient(circle, transparent 0 12%, #000 13% 44%, transparent 45% 56%, #000 57% 100%);
+    mask: radial-gradient(circle, transparent 0 12%, #000 13% 44%, transparent 45% 56%, #000 57% 100%);
+    filter: drop-shadow(0 0 14px rgba(255, 198, 96, 0.55));
+    animation: fxBurstPulse 2.2s ease-in-out infinite alternate;
+  }
+  .fx-burst.fb2 { width: 96px; height: 96px; left: 384px; top: 146px; opacity: 0.55; animation-delay: -1.1s; filter: drop-shadow(0 0 10px rgba(255, 172, 136, 0.5)); background: repeating-conic-gradient(from 8deg, rgba(255, 186, 150, 0.9) 0deg 1.8deg, transparent 1.8deg 24deg); }
+  @keyframes fxBurstPulse {
+    from { transform: scale(0.86) rotate(-4deg); opacity: 0.58; }
+    to { transform: scale(1.04) rotate(5deg); opacity: 0.92; }
+  }
+
+  .section-eyebrow { color: #ffd274; }
+  .feat-item { background: rgba(60, 14, 20, 0.72); border-color: rgba(255, 210, 116, 0.22); }
+  .feat-badge { background: rgba(255, 210, 116, 0.14); border-color: rgba(255, 210, 116, 0.42); color: #ffe2a1; }
+  .feat-text-title { color: #fff4e8; }
+  .feat-text-desc { color: #e0b7a4; }
+
+  /* Scene 3: keep the tall feature column comfortably inside the 1080p stage */
+  #scene3 { padding: 78px 100px 118px; }
+  #scene3 .s3-layout { gap: 40px; }
+  #scene3 .feature-stack { gap: 12px; }
+  #scene3 .section-eyebrow { font-size: 18px; margin-bottom: 4px; letter-spacing: 2px; }
+  #scene3 .section-h2 { font-size: 42px; line-height: 1.12; margin-bottom: 6px; }
+  #scene3 .feat-item { padding: 10px 16px; border-radius: 14px; gap: 13px; }
+  #scene3 .feat-badge { width: 38px; height: 38px; border-radius: 11px; font-size: 19px; }
+  #scene3 .feat-text-title { font-size: 19px; line-height: 1.32; margin-bottom: 2px; }
+  #scene3 .feat-text-desc { font-size: 15px; line-height: 1.38; }
+
+  .s4-newyear-note {
+    display: inline-flex; align-items: center; gap: 10px;
+    margin-top: 8px; padding: 7px 20px; border-radius: 999px;
+    background: rgba(185, 28, 28, 0.34); border: 1px solid rgba(255, 210, 116, 0.48);
+    color: #ffe2a1; font-size: 21px; font-weight: 800; letter-spacing: 1.5px;
+  }
+  .theme-card { box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 210, 116, 0.05) inset; }
+  .layout-demo-bar { background: rgba(60, 14, 20, 0.76); border-color: rgba(255, 210, 116, 0.24); }
+  .layout-tag { background: rgba(255, 210, 116, 0.14); border-color: rgba(255, 210, 116, 0.42); color: #ffe2a1; }
+  .horiz-preview { background: linear-gradient(160deg, #9c1e22, #501016); color: #fff4e8; border-color: #d4a458; }
+  .horiz-preview .code { color: #e0ae9a; }
+  .horiz-preview .sep, .horiz-preview .more { color: #d4a458; }
+  .horiz-hl { background: #fac660; color: #68161c; }
+
+  .tray-mockup { background: #2b0d12; border-color: rgba(255, 210, 116, 0.28); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(185, 28, 28, 0.3) inset; }
+  .tray-topbar { background: #190609; color: #e0b7a4; }
+  .tray-icon { filter: drop-shadow(0 2px 8px rgba(255, 210, 116, 0.48)) sepia(0.9) saturate(2.6) hue-rotate(-12deg) brightness(1.35); }
+  .tray-menu { background: #3a1016; border-color: rgba(255, 210, 116, 0.22); }
+  .tray-item { color: #ffe9d8; }
+  .tray-item.active { background: rgba(250, 198, 96, 0.18); color: #ffe0a3; }
+  .tray-check { color: #ffd274; }
+  .tray-arrow { color: #e0b7a4; }
+  .hotreload-card { background: rgba(185, 28, 28, 0.16); border-color: rgba(255, 210, 116, 0.36); }
+  .hotreload-title { color: #ffd274; }
+  .hotreload-cmd { background: rgba(28, 6, 9, 0.88); color: #ffe9d8; }
+
+  .term-box { background: #1b080c; border-color: rgba(255, 210, 116, 0.28); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.58); }
+  .term-body { color: #ffe9d8; }
+  .term-prompt { color: #ffd274; }
+  .term-comment { color: #c99c88; }
+  .distro-card { background: rgba(60, 14, 20, 0.76); border-color: rgba(255, 210, 116, 0.24); }
+
+  .repo-card { background: linear-gradient(160deg, #7f1d1d, #3a0d12); border-color: #d4a458; box-shadow: 0 24px 64px rgba(185, 28, 28, 0.26); }
+  .repo-url { color: #fff4e8; }
+  .repo-lic { color: #ffe2a1; }
+  .sanlian-pill { background: rgba(255, 210, 116, 0.14); border-color: rgba(255, 210, 116, 0.45); color: #ffe9cf; }
+
+  #controls { background: rgba(40, 9, 12, 0.92); border-color: rgba(255, 210, 116, 0.3); }
+  .ctrl-btn { background: rgba(255, 210, 116, 0.16); border-color: rgba(255, 210, 116, 0.48); color: #ffe2a1; }
+  .ctrl-btn:hover { background: rgba(255, 210, 116, 0.3); }
 </style>
 </head>
 <body>
@@ -787,12 +998,22 @@
     <div class="orb" id="orb2"></div>
     <div class="orb" id="orb3"></div>
 
+    <!-- 青梧新岁 · 2027 New Year decorations -->
+    <div class="newyear-glow" aria-hidden="true"></div>
+    <div class="newyear-fw fw-a" aria-hidden="true"></div>
+    <div class="newyear-fw fw-b" aria-hidden="true"></div>
+    <div class="newyear-seal" aria-hidden="true">青梧新岁</div>
+    <span class="newyear-note n1" aria-hidden="true">♪</span>
+    <span class="newyear-note n2" aria-hidden="true">♫</span>
+    <span class="newyear-note n3" aria-hidden="true">♪</span>
+    <span class="newyear-note n4" aria-hidden="true">♫</span>
+
     <!-- Top HUD -->
     <div class="top-hud">
       <div class="hud-brand">
         <img class="hud-logo" src="images/qingwu-icon.png" alt="青梧图标" />
         <div class="hud-title">青梧输入法 · Linux 版</div>
-        <div class="hud-tag">v0.3.0 青梧新岁 · GPL-3.0</div>
+        <div class="hud-tag">🧧 v0.3.0 青梧新岁 · GPL-3.0</div>
       </div>
       <div class="hud-step" id="stepDots">
         <div class="step-dot"><div class="step-dot-fill" id="sd0"></div></div>
@@ -826,7 +1047,7 @@
       <div class="hero-title" id="s2Title">
         青梧输入法 · Linux 版 <span class="hero-ver">v0.3.0 青梧新岁</span>
       </div>
-      <div class="hero-sub" id="s2Sub">原生 C++ 核心引擎 · 开源免费 · 装完即用</div>
+      <div class="hero-sub" id="s2Sub">🧧 青梧新岁 · 2027 新岁限定 · 原生 C++ 核心引擎 · 开源免费 · 装完即用</div>
       <div class="stat-row">
         <div class="stat-card" id="st1">
           <div class="stat-num">191万</div>
@@ -862,11 +1083,19 @@
               <span id="committedText"></span><span id="inlinePreedit" class="preedit-inline"></span><span class="caret" id="caret"></span>
             </div>
 
-            <!-- 青梧墨玉候选窗（当前 13 套皮肤的圆角玻璃 + 实色首候选胶囊） -->
+            <!-- 青梧新岁候选窗（qingwu-2027：朱漆正红 + 金边鎏金首候选） -->
+            <div class="typing-fx" aria-hidden="true">
+              <div class="fx-burst"></div>
+              <div class="fx-burst fb2"></div>
+              <span class="fx-note fn1">♪</span>
+              <span class="fx-note fn2">♫</span>
+              <span class="fx-note fn3">♪</span>
+              <span class="fx-note fn4">♫</span>
+            </div>
             <div class="ime-popup" id="imePopup">
               <div class="ime-preedit">
                 <span id="popupPinyin">qing'wu'shu'ru'fa</span>
-                <span class="ime-theme-label">青梧墨玉 · 竖排</span>
+                <span class="ime-theme-label">青梧新岁 · 竖排</span>
               </div>
               <div class="ime-cands" id="popupCands"></div>
             </div>
@@ -882,14 +1111,14 @@
             <div class="feat-badge">拼</div>
             <div>
               <div class="feat-text-title">全拼 · 简拼 · 混拼 · 按词频动态规划组句 · 离线 bigram 桥接与单字同音救援 · 整句记忆 · 417 条可复现评测</div>
-              <div class="feat-text-desc">191 万词条（含 1,504 条 AI / 开发工具 / 科技专用词补充，不含网络梗词）：支持混拼（wsyige → 「我是一个」）与简拼 / 混拼整句组句（wmmtqgyba → 「我们明天去公园吧」、womenmtqgy → 「我们明天去公园」、bjdxjsjxy → 「北京大学计算机学院」）；按词频 + 517 条轻量通用 word bigram 动态规划整句排序（支持跨短数量短语桥接，「喝一杯咖啡」也能命中「喝 → 咖啡」，并可救援常规前 4 之外的低频单字同音，「愿你所愿皆成真」）、零频候选降权不劫持整句；整句记忆「记」候选、离线上下文重排与混拼均可独立关闭；精确匹配、前缀补全、部分选字、v1–v9 快捷表、计算器 / 人民币大写 / Unicode / UUID 与以词定字 [ ]；常用 Ctrl+C / Ctrl+V 等应用快捷键组字时也不被吞，组字内 Ctrl+Z / Ctrl+Y 撤销 / 重做、Ctrl+, / Ctrl+. 翻页、Ctrl+Backspace 清空拼音；417 条自然语料基线（总 top1 97.1%、top3 99.5%、top9 100%、MRR 0.983）、逐条名次回归与 JSON 门禁</div>
+              <div class="feat-text-desc">191 万词条（含 1,504 条 AI / 开发 / 科技补充词）：全拼、简拼、混拼（wsyige → 「我是一个」）与统一缩写组句（wmmtqgyba → 「我们明天去公园吧」）；词频 + 517 条通用 bigram 动态规划排序（「喝一杯咖啡」命中「喝 → 咖啡」，单字同音救援「愿你所愿皆成真」）；整句记忆「记」候选与上下文重排可独立关闭；精确 / 前缀 / 部分选字、v1–v9 快捷表、计算器 / 人民币大写 / Unicode / UUID 与以词定字 [ ]；常用 Ctrl+C / Ctrl+V 不被吞，组字内 Ctrl+Z / Ctrl+Y / Ctrl+, / Ctrl+. / Ctrl+Backspace；417 条评测基线（top1 97.1% / top3 99.5% / top9 100%）逐条回归</div>
             </div>
           </div>
           <div class="feat-item" id="f2">
             <div class="feat-badge">双</div>
             <div>
               <div class="feat-text-title">内置 5 种主流双拼 + 10 组模糊音</div>
-              <div class="feat-text-desc">五种双拼 + 10 组模糊音，括号引号成对补全；可选繁体输出（OpenCC 简繁映射）与离线本地工具箱</div>
+              <div class="feat-text-desc">五种双拼 + 10 组模糊音，括号引号成对补全；可选繁体输出（内置简繁映射）与离线本地工具箱</div>
             </div>
           </div>
           <div class="feat-item" id="f3">
@@ -906,8 +1135,9 @@
     <!-- SCENE 4: 13 THEMES & HORIZONTAL/VERTICAL (15.5 - 21.0s) -->
     <section class="scene" id="scene4">
       <div class="s4-header">
-        <div class="section-eyebrow">13 THEMES · DUAL FRAMEWORK</div>
-        <h2 class="section-h2" style="margin-bottom:10px;">13 套高颜值主题 · 横竖排随心切</h2>
+        <div class="section-eyebrow">13 THEMES · QINGWU NEW YEAR 2027</div>
+        <h2 class="section-h2" style="margin-bottom:6px;">13 套高颜值主题 · 横竖排随心切</h2>
+        <div class="s4-newyear-note">🧧 2027 新岁限定 · 青梧新岁</div>
       </div>
 
       <div class="themes-grid" id="themesGrid">
@@ -1146,7 +1376,7 @@
         <div style="font-size:52px;">🐙</div>
         <div>
           <div class="repo-url">github.com/zizhennini/qingwu-ime</div>
-          <div class="repo-lic">GPL-3.0 开源协议 · 简繁数据来自 OpenCC（Apache-2.0）· 欢迎提 Issue / PR / Star 支持</div>
+          <div class="repo-lic">GPL-3.0 开源协议 · 内置简繁映射（Apache-2.0）· 欢迎提 Issue / PR / Star 支持</div>
         </div>
       </div>
 
@@ -1230,7 +1460,7 @@
     { s: 0.0, e: 4.5, html: '在 Ubuntu 上写代码写文档，<span class="hl">终于不用再折腾输入法了</span>' },
     { s: 4.5, e: 9.5, html: '全新开源 <span class="hl">青梧输入法 Linux 版 v0.3.0 青梧新岁</span>：191万词库 · Fcitx 4 &amp; 5 双框架原生支持' },
     { s: 9.5, e: 15.5, html: '原生 C++ 引擎 + mmap 索引：<span class="hl">全拼、简拼、混拼及简拼 / 混拼整句组句、双拼、模糊音、按词频动态规划组句、整句记忆与离线 bigram 跨量词桥接 / 单字同音救援重排、v 快捷符号 / 日期与本地工具箱</span>一应俱全，附 <span class="hl">417 条可复现评测基线</span>' },
-    { s: 15.5, e: 21.0, html: '内置 <span class="hl">13 套高颜值主题</span>（8 套青梧专属 + 5 套青简配色），支持候选窗横竖排自由切换' },
+    { s: 15.5, e: 21.0, html: '内置 <span class="hl">13 套高颜值主题</span>（8 套青梧专属 + 5 套经典配色），支持候选窗横竖排自由切换' },
     { s: 21.0, e: 25.5, html: '自带 <span class="hl">qingwu-tray 图形托盘</span>（单图标自动接管、嵌套子菜单快捷切换 / RK3588 自动全平铺菜单、深浅色跟随）与命令行工具，修改设置<span class="hl">实时热加载</span>，无需重启' },
     { s: 25.5, e: 29.5, html: 'GitHub 自动打包 <span class="hl">Ubuntu 20.04 ~ 26.04</span>，amd64 与 arm64 双架构 .deb，两行命令装完即用' },
     { s: 29.5, e: 34.0, html: '完全开源免费 · GitHub Releases 下载 .deb，<span class="hl">欢迎 Issue / PR / Star 支持青梧输入法</span>' },
@@ -1378,8 +1608,10 @@
         card.style.opacity = clamp01(enter).toFixed(3);
         card.style.transform = `translateY(${((1 - enter) * 36 + lift).toFixed(1)}px) scale(${(0.9 + 0.1 * enter) * scale})`;
         card.style.boxShadow = isSpot
-          ? '0 28px 64px rgba(132, 204, 22, 0.35)'
-          : '0 16px 36px rgba(0, 0, 0, 0.35)';
+          ? (i === 12
+             ? '0 30px 72px rgba(255, 190, 86, 0.55), 0 0 0 2px rgba(255, 210, 116, 0.65)'
+             : '0 28px 64px rgba(255, 122, 88, 0.34)')
+          : '0 16px 36px rgba(0, 0, 0, 0.38)';
       }
       const barP = easeOutCubic(prog(lt, 1.2, 2.0));
       el('s4LayoutBar').style.opacity = barP.toFixed(3);

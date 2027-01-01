@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · [English](README.en.md)
 
+[![Qingwu New Year 2027 · limited edition](docs/images/qingwu-newyear-banner.png)](https://zizhennini.github.io/qingwu-ime/)
+
 **A Chinese pinyin input method for the Linux desktop** — 1.91-million-entry dictionary · native Fcitx 4 / Fcitx 5 plugins · 13 candidate-window themes · cursor editing inside the pinyin buffer · instant tray configuration.
 
 [![platform](https://img.shields.io/badge/Linux-Fcitx%204%20%2F%205-2d6a4f?style=flat-square&logo=linux&logoColor=white)](#-dual-framework)
@@ -84,7 +86,7 @@
 
 [View the live demo](https://zizhennini.github.io/qingwu-ime/) · [Demo source](docs/qingwu-ime-linux.html)
 
-The demo is a standalone static HTML page (typing animation, candidate window, theme carousel and tray menu) with no build step. Pushing to `main` publishes `docs/` to GitHub Pages through GitHub Actions.
+The demo is a standalone static HTML page (typing animation, candidate window, theme carousel and tray menu) dressed in the lacquer-red / gold Qingwu New Year 2027 look with notes, fireworks and a gold seal, with no build step. Pushing to `main` publishes `docs/` to GitHub Pages through GitHub Actions.
 
 ### ⌨️ Typing and candidates
 
@@ -103,6 +105,8 @@ The demo is a standalone static HTML page (typing animation, candidate window, t
 | 🎨 **Limited skin** | `qingwu-2027` “青梧新岁”: lacquer-scarlet gradient, 1px gold border and gilded first candidate in Fcitx 4 / Fcitx 5 formats |
 | 🎆 **Key effects** | Keys launch notes near the caret and commits fire small fireworks; choose Off / Notes / Fireworks / Notes + Fireworks (default Notes + Fireworks) |
 | 🏮 **One-click switch** | Pick “青梧新岁” under the tray's theme menu; tune the effect in the top-level “2027 新岁特效” submenu, or run `qingwu-config --set theme_effect both` |
+
+[![Qingwu New Year 2027: key notes and commit fireworks](docs/images/qingwu-2027-fx.gif)](https://zizhennini.github.io/qingwu-ime/)
 
 ---
 
