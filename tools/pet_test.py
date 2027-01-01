@@ -48,6 +48,13 @@ def check_config(pet):
         path.write_text("not json", encoding="utf-8")
         check(pet.load_config(path) == defaults,
               "corrupt config falls back to defaults")
+        saved_skin = {"x": 1, "y": 2, "scale": 1.0, "skin": "nuomituan"}
+        pet.save_config(saved_skin, path)
+        check(pet.load_config(path) == saved_skin,
+              "config round-trips the selected pet skin")
+        path.write_text('{"skin": 3}', encoding="utf-8")
+        check("skin" not in pet.load_config(path),
+              "non-string pet skin is ignored")
 
 
 def check_renderer(pet, lib):
@@ -81,6 +88,245 @@ def check_renderer(pet, lib):
     cat.tick(1 / 30)
     cat.render(buffer, size, size)
     check(True, "commit and pet events are accepted")
+
+
+def check_theme_detection(pet):
+    """Pet follows the active Fcitx skin when it is qingwu-2027."""
+    with tempfile.TemporaryDirectory(prefix="qingwu-pet-theme-") as tmp:
+        root = Path(tmp)
+        f5 = root / "fcitx5/conf/classicui.conf"
+        f4 = root / "fcitx/conf/fcitx-classic-ui.config"
+        f5.parent.mkdir(parents=True); f4.parent.mkdir(parents=True)
+        paths = [(f5, "Theme"), (f4, "SkinType")]
+        f5.write_text("Theme=qingwu-keycat\n", encoding="utf-8")
+        check(pet.current_skin(paths) == "qingwu-keycat",
+              "Fcitx 5 Theme= is read as the active skin")
+        check(pet.newyear_theme_active(paths) is False,
+              "non-2027 skins keep the classic black cat")
+        f5.write_text("#Theme=qingwu-2027\nTheme=qingwu-2027\n", encoding="utf-8")
+        check(pet.newyear_theme_active(paths) is True,
+              "qingwu-2027 activates 梧小咪")
+        f5.write_text("Theme=qingwu-keycat\n", encoding="utf-8")
+        f4.write_text("[ClassicUI]\nSkinType=\"qingwu-2027\"\n", encoding="utf-8")
+        os.utime(f4, (f5.stat().st_atime, f5.stat().st_mtime + 5))
+        check(pet.newyear_theme_active(paths) is True,
+              "Fcitx 4 SkinType=qingwu-2027 activates it too")
+        check(pet.current_skin(paths) == "qingwu-2027",
+              "the newest skin config wins when both exist")
+        old = os.environ.get("QINGWU_PET_THEME")
+        try:
+            os.environ["QINGWU_PET_THEME"] = "newyear"
+            check(pet.newyear_theme_active(paths) is True,
+                  "QINGWU_PET_THEME=newyear overrides the skin file")
+            os.environ["QINGWU_PET_THEME"] = "default"
+            check(pet.newyear_theme_active(paths) is False,
+                  "QINGWU_PET_THEME=default forces the classic cat")
+            os.environ["QINGWU_PET_THEME"] = "auto"
+            check(pet.newyear_theme_active(paths) is True,
+                  "auto mode follows the skin config again")
+        finally:
+            if old is None:
+                os.environ.pop("QINGWU_PET_THEME", None)
+            else:
+                os.environ["QINGWU_PET_THEME"] = old
+
+
+def check_newyear_render(pet, lib):
+    """梧小咪 renders as a visibly different new kitten."""
+    cat = pet.Cat(lib)
+    size = cat.width
+    buf = ctypes.create_string_buffer(size * size * 4)
+
+    def frame():
+        cat.tick(1 / 30)
+        cat.render(buf, size, size)
+        return buf.raw
+
+    cat.set_theme(False)
+    classic = frame()
+    check(cat.set_theme(True) is True and cat.theme_newyear is True,
+          "set_theme switches to 梧小咪·青梧新岁")
+    check(cat.set_theme(True) is False,
+          "setting the same theme twice is a no-op")
+    newyear = frame()
+    check(classic != newyear,
+          "梧小咪 renders a visibly different frame")
+    check(hasattr(cat.lib, "qingwu_pet_get_kind")
+          and cat.lib.qingwu_pet_get_kind() == 1,
+          "the native renderer reports the New Year kitten")
+    check(cat.set_theme(False) is True and cat.theme_newyear is False,
+          "switching back restores the classic black cat")
+    check(cat.lib.qingwu_pet_get_kind() == 0,
+          "the native renderer reports the classic pet again")
+
+
+def check_pet_app_theme(pet):
+    """PetApp.refresh_theme updates the pet and marks the input region dirty."""
+    class FakeCat:
+        def __init__(self):
+            self.theme_newyear = None
+
+        def set_theme(self, newyear):
+            self.theme_newyear = bool(newyear)
+            return True
+
+    class FakeWindow:
+        def __init__(self):
+            self._region_dirty = False
+
+    old = os.environ.get("QINGWU_PET_THEME")
+    try:
+        app = object.__new__(pet.PetApp)
+        app.cat = FakeCat()
+        app.window = FakeWindow()
+        app.theme_active = None
+        app.last_theme_check = 0.0
+        app.wake = lambda: None
+
+        os.environ["QINGWU_PET_THEME"] = "newyear"
+        check(app.refresh_theme(force=True) is True,
+              "PetApp switches pet when the skin becomes qingwu-2027")
+        check(app.cat.theme_newyear is True and app.window._region_dirty,
+              "theme switch updates the pet and refreshes the click region")
+        check(app.refresh_theme(force=True) is False,
+              "unchanged theme does not trigger another re-render request")
+
+        os.environ["QINGWU_PET_THEME"] = "default"
+        app.refresh_theme(force=True)
+        check(app.cat.theme_newyear is False,
+              "switching away restores the classic black cat")
+    finally:
+        if old is None:
+            os.environ.pop("QINGWU_PET_THEME", None)
+        else:
+            os.environ["QINGWU_PET_THEME"] = old
+
+
+def check_open_source_skins(pet, lib):
+    """All 16 bundled community kitten skins are listed and loadable."""
+    skins = pet.load_pet_skins()
+    expected = {
+        "zhima-su", "sariel-qi", "tuxedo-cow-cat", "heartbeat-cow-cat",
+        "lappland", "zui-diao-jiojio", "white-gloves-black-cat", "yuanmi",
+        "pink-xiaomi", "himalayan-cat", "nuomituan", "blue-lynx-ragdoll",
+        "mho-ikaru", "togawa-sakicat", "sunday-little-cat", "milk-frog",
+    }
+    check({s["id"] for s in skins} >= expected,
+          "the pet catalog lists all 16 community kitten skins")
+    check(all(s["name"] and s["path"].is_file() for s in skins),
+          "catalog entries have names and readable skin files")
+    # Build one fresh renderer handle for the actual frame checks.
+    cat = pet.Cat(lib)
+    size = cat.width
+    buf = ctypes.create_string_buffer(size * size * 4)
+
+    def frame():
+        cat.tick(1 / 30)
+        cat.render(buf, size, size)
+        return buf.raw
+
+    cat.set_theme(False)
+    classic = frame()
+    cat.set_theme(True)
+    mimi = frame()
+    loaded = 0
+    for skin in skins:
+        if cat.set_skin_file(skin["path"]):
+            loaded += 1
+    check(loaded == len(skins) and len(skins) >= 16,
+          "every bundled community skin parses through the native loader")
+    check(cat.set_skin_file("/nonexistent/skin.kurocat") is False,
+          "a missing skin file is rejected without crashing")
+    mimi_like = frame()
+    check(mimi_like != classic and mimi_like != mimi,
+          "the community kitten renders a visibly different frame")
+    check(cat.set_theme(True) is True,
+          "switching back to 梧小咪 still works after a community skin")
+    check(cat.skin_name() != "",
+          "the native renderer reports the active skin name")
+
+
+def check_pet_skin_selection(pet):
+    """PetApp.select_skin switches looks, updates the region and persists it."""
+    class FakeCat:
+        def __init__(self):
+            self.calls = []
+
+        def set_theme(self, newyear):
+            self.calls.append(("theme", bool(newyear)))
+            self._look = "mimi" if newyear else "black"
+            return True
+
+        def set_skin_file(self, path):
+            self.calls.append(("file", Path(path).name))
+            self._look = "file:" + str(path)
+            return True
+
+    class FakeWindow:
+        def __init__(self):
+            self._region_dirty = False
+
+    old = os.environ.get("QINGWU_PET_THEME")
+    try:
+        os.environ["QINGWU_PET_THEME"] = "newyear"
+        app = object.__new__(pet.PetApp)
+        app.cat = FakeCat()
+        app.window = FakeWindow()
+        app.config = {"x": 1, "y": 2, "scale": 1.0}
+        app.theme_active = None
+        app.last_theme_check = 0.0
+        app.skin_choice = "auto"
+        app.wake = lambda: None
+
+        check(app.select_skin("nuomituan", save=False) is True,
+              "selecting a community kitten succeeds")
+        check(app.skin_choice == "nuomituan" and
+              app.config.get("skin") == "nuomituan" and
+              app.cat.calls[-1] == ("file", "nuomituan.kurocat") and
+              app.window._region_dirty,
+              "community selection loads the file and refreshes the region")
+
+        app.window._region_dirty = False
+        check(app.select_skin("black", save=False) is True and
+              app.cat.calls[-1] == ("theme", False),
+              "manual black cat selection bypasses the automatic theme")
+        check(app.refresh_theme(force=True) is False,
+              "auto theme polling is disabled while a manual look is chosen")
+
+        os.environ["QINGWU_PET_THEME"] = "newyear"
+        check(app.select_skin("auto", save=False) is True and
+              app.cat.calls[-1] == ("theme", True) and
+              app.skin_choice == "auto" and
+              app.config.get("skin") == "auto",
+              "auto selection follows qingwu-2027 again")
+        check(app.select_skin("does-not-exist", save=False) is False,
+              "unknown skin ids are rejected")
+    finally:
+        if old is None:
+            os.environ.pop("QINGWU_PET_THEME", None)
+        else:
+            os.environ["QINGWU_PET_THEME"] = old
+
+
+def check_skin_socket(pet):
+    """The running pet accepts a skin datagram sent by --set-skin."""
+    seen = []
+
+    class FakeSock:
+        def __init__(self):
+            self.sent = False
+
+        def recv(self, size):
+            if self.sent:
+                raise BlockingIOError()
+            self.sent = True
+            return b"skin nuomituan"
+
+    watcher = pet.PetSocket(lambda sym: None, lambda: None, lambda: None,
+                            seen.append)
+    watcher.sock = FakeSock()
+    watcher._readable(0, 0)
+    check(seen == ["nuomituan"], "skin datagram reaches the skin callback")
 
 
 def check_keymap(lib):
@@ -136,12 +382,17 @@ def check_tick_scheduling(pet):
         def __init__(self):
             self.pointer_calls = []
             self.ticks = []
+            self.theme = None
 
         def pointer(self, x, y, dt):
             self.pointer_calls.append((x, y, dt))
 
         def tick(self, dt):
             self.ticks.append(dt)
+
+        def set_theme(self, newyear):
+            self.theme = bool(newyear)
+            return True
 
     class FakeWindow:
         def __init__(self):
@@ -160,6 +411,8 @@ def check_tick_scheduling(pet):
     app.last_paint = 0.0
     app.last_pointer = None
     app._pointer_dt = 0.0
+    app.theme_active = None
+    app.last_theme_check = 0.0
     app.pointer = lambda: positions.pop(0)
     app.wake = lambda: setattr(app, "last_active", clock[0])
     pet.time = types.SimpleNamespace(monotonic=lambda: clock[0])
@@ -473,6 +726,12 @@ def main():
                else pet.library_path()).resolve()
     check_config(pet)
     check_renderer(pet, lib)
+    check_theme_detection(pet)
+    check_newyear_render(pet, lib)
+    check_pet_app_theme(pet)
+    check_open_source_skins(pet, lib)
+    check_pet_skin_selection(pet)
+    check_skin_socket(pet)
     check_keymap(lib)
     check_frame_interval(pet)
     check_pointer_scaling(pet)

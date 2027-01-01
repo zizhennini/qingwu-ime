@@ -1,0 +1,117 @@
+{
+  "formatVersion": 1,
+  "skins": [
+    {
+      "id": "zhima-su",
+      "name": "芝麻酥",
+      "author": "刀剑领域大神",
+      "file": "zhima-su.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/zhima-su/"
+    },
+    {
+      "id": "sariel-qi",
+      "name": "齐司礼",
+      "author": "笨鸟小姐",
+      "file": "sariel-qi.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/sariel-qi/"
+    },
+    {
+      "id": "tuxedo-cow-cat",
+      "name": "燕尾服奶牛猫",
+      "author": "江河",
+      "file": "tuxedo-cow-cat.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/tuxedo-cow-cat/"
+    },
+    {
+      "id": "heartbeat-cow-cat",
+      "name": "心动奶牛猫",
+      "author": "LLL0419",
+      "file": "heartbeat-cow-cat.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/heartbeat-cow-cat/"
+    },
+    {
+      "id": "lappland",
+      "name": "拉普兰德",
+      "author": "章鱼猫",
+      "file": "lappland.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/lappland/"
+    },
+    {
+      "id": "zui-diao-jiojio",
+      "name": "最屌的jiojio",
+      "author": "嗨海苔",
+      "file": "zui-diao-jiojio.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/zui-diao-jiojio/"
+    },
+    {
+      "id": "white-gloves-black-cat",
+      "name": "白手套小黑猫",
+      "author": "Ningning",
+      "file": "white-gloves-black-cat.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/white-gloves-black-cat/"
+    },
+    {
+      "id": "yuanmi",
+      "name": "元咪",
+      "author": "木木鸟木",
+      "file": "yuanmi.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/yuanmi/"
+    },
+    {
+      "id": "pink-xiaomi",
+      "name": "pink小咪",
+      "author": "绻绻",
+      "file": "pink-xiaomi.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/pink-xiaomi/"
+    },
+    {
+      "id": "himalayan-cat",
+      "name": "喜马拉雅猫",
+      "author": "jojo",
+      "file": "himalayan-cat.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/himalayan-cat/"
+    },
+    {
+      "id": "nuomituan",
+      "name": "糯米团",
+      "author": "枪破层云",
+      "file": "nuomituan.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/nuomituan/"
+    },
+    {
+      "id": "blue-lynx-ragdoll",
+      "name": "蓝山双布偶猫",
+      "author": "干饭小猫",
+      "file": "blue-lynx-ragdoll.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/blue-lynx-ragdoll/"
+    },
+    {
+      "id": "mho-ikaru",
+      "name": "怪物猎人：旅人・伊卡鲁",
+      "author": "ichenpipi",
+      "file": "mho-ikaru.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/mho-ikaru/"
+    },
+    {
+      "id": "togawa-sakicat",
+      "name": "Togawa Sakicat",
+      "author": "602tuan",
+      "file": "togawa-sakicat.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/togawa-sakicat/"
+    },
+    {
+      "id": "sunday-little-cat",
+      "name": "星期日小不点猫猫",
+      "author": "youmeng",
+      "file": "sunday-little-cat.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/sunday-little-cat/"
+    },
+    {
+      "id": "milk-frog",
+      "name": "奶蛙",
+      "author": "hh",
+      "file": "milk-frog.kurocat",
+      "source": "https://workshop.kurocat.cc/skins/milk-frog/"
+    }
+  ]
+}

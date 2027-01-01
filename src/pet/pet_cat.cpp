@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -39,6 +41,14 @@ constexpr double HeadAnchorY = 124.0 - ViewY;
 CatSettings g_settings;
 CatPhysics g_physics;
 InputEngine g_engine;
+SkinSpec g_mimiSkin;
+SkinSpec g_extraSkin;
+std::string g_extraName;
+KeyboardSkinSpec g_mimiKeyboard;
+bool g_mimiTried = false;
+bool g_mimiReady = false;
+bool g_extraReady = false;
+int g_pet_kind = 0;  // 0 = 梧小喵 black cat, 1 = loaded .kurocat skin
 bool g_ready = false;
 bool g_havePointer = false;
 double g_pointerX = 180.0;
@@ -134,6 +144,73 @@ PhysicalKey mapKeysym(unsigned int sym) {
     }
 }
 
+std::string readFile(const std::string& path) {
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return {};
+    std::string out;
+    char buf[16384];
+    std::size_t n;
+    while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
+    std::fclose(f);
+    return out;
+}
+
+// The Qingwu New Year kitten is a normal KuroCat .kurocat / .kurokb skin:
+// a cream-red-gold calico recolour of the MIT-licensed orangeWhite template,
+// parsed by KuroCat's own open-source SkinSpec / KeyboardSkinSpec parsers.
+void ensureMimiSkin() {
+    if (g_mimiTried) return;
+    g_mimiTried = true;
+    std::vector<std::string> dirs;
+    if (const char* override_dir = std::getenv("QINGWU_PET_DATA_DIR")) {
+        if (*override_dir) dirs.push_back(override_dir);
+    }
+    dirs.push_back("/usr/share/qingwu/pet");
+    dirs.push_back("/usr/local/share/qingwu/pet");
+#ifdef QINGWU_PET_DATA_SOURCE
+    dirs.push_back(QINGWU_PET_DATA_SOURCE);
+#endif
+    std::string skinErr, kbErr;
+    for (const std::string& dir : dirs) {
+        if (g_mimiSkin.name.empty()) {
+            std::string bytes = readFile(dir + "/qingwu-mimi.kurocat");
+            if (!bytes.empty() && !SkinSpec::parse(bytes, g_mimiSkin, skinErr)) {
+                g_mimiSkin = SkinSpec();
+            }
+        }
+        if (g_mimiKeyboard.name.empty()) {
+            std::string bytes = readFile(dir + "/qingwu-mimi.kurokb");
+            if (!bytes.empty()) {
+                KeyboardSkinSpec parsed;
+                if (KeyboardSkinSpec::parse(bytes, parsed, kbErr)) {
+                    g_mimiKeyboard = std::move(parsed);
+                }
+            }
+        }
+    }
+    if (g_mimiSkin.name.empty()) {
+        // Fallback to KuroCat's polished built-in white/orange coat when the
+        // data files are missing (never falls back to the black cat).
+        g_mimiSkin = builtInSkin(CatCoatTheme::OrangeWhite);
+        g_mimiSkin.name = "梧小咪·青梧新岁";
+        g_mimiSkin.palette.iris = SkinColor::hex(0x36C2AC);
+    }
+    if (g_mimiKeyboard.name.empty()) {
+        g_mimiKeyboard = KeyboardSkinSpec::builtInTheme(0);
+        g_mimiKeyboard.name = "青梧新岁";
+        g_mimiKeyboard.base = SkinColor::hex(0x400A0E);
+        g_mimiKeyboard.deck = SkinColor::hex(0xA31B22);
+        g_mimiKeyboard.key = SkinColor::hex(0xFFF7EF);
+        g_mimiKeyboard.keyBorder = SkinColor::hex(0xC53030);
+        g_mimiKeyboard.accent = SkinColor::hex(0xC53030);
+        g_mimiKeyboard.mouseBody = SkinColor::hex(0xC53030);
+        g_mimiKeyboard.mouseBorder = SkinColor::hex(0x560A10);
+        g_mimiKeyboard.wheel = SkinColor::hex(0xF4C35C);
+        g_mimiKeyboard.darkText = true;
+    }
+    g_mimiReady = true;
+}
+
 void initOnce() {
     if (g_ready) return;
     g_ready = true;
@@ -143,6 +220,7 @@ void initOnce() {
     g_settings.keyboardMarquee = true;
     g_settings.whiteOutline = true;
     g_settings.petInteraction = true;
+    g_settings.eyeTheme = EyeColorTheme::NeonChartreuse;
 
     const double now = nowSeconds();
     g_engine.lastKeyActivityTime = now;
@@ -169,6 +247,62 @@ int qingwu_cat_view_width() { return (int)ViewW; }
 int qingwu_cat_view_height() { return (int)ViewH; }
 
 void qingwu_cat_init() { initOnce(); }
+
+void qingwu_pet_set_kind(int kind) {
+    initOnce();
+    ensureMimiSkin();
+    const int wanted = kind ? 1 : 0;
+    const bool changed = g_extraReady || wanted != g_pet_kind;
+    g_extraReady = false;
+    g_extraName.clear();
+    g_pet_kind = wanted;
+    if (!changed) return;
+    g_settings.eyeTheme = wanted ? EyeColorTheme::IceCyan
+                                 : EyeColorTheme::NeonChartreuse;
+    g_physics.triggerPluginBounce();
+}
+
+int qingwu_pet_get_kind() {
+    initOnce();
+    return g_pet_kind;
+}
+
+// Load any KuroCat `.kurocat` skin file (used for the community kitten skins
+// in data/pet/skins). Returns 1 when parsed and applied, 0 on failure while
+// keeping the current look untouched.
+int qingwu_pet_set_skin_file(const char* path) {
+    initOnce();
+    ensureMimiSkin();
+    if (!path || !*path) return 0;
+    const std::string bytes = readFile(path);
+    if (bytes.empty()) {
+        std::fprintf(stderr, "qingwu-pet: 无法读取皮肤 %s\n", path);
+        return 0;
+    }
+    SkinSpec parsed;
+    std::string error;
+    if (!SkinSpec::parse(bytes, parsed, error)) {
+        std::fprintf(stderr, "qingwu-pet: 皮肤解析失败 %s: %s\n", path,
+                     error.c_str());
+        return 0;
+    }
+    g_extraSkin = std::move(parsed);
+    g_extraName = g_extraSkin.name;
+    g_extraReady = true;
+    g_pet_kind = 1;
+    g_settings.eyeTheme = EyeColorTheme::IceCyan;
+    g_physics.triggerPluginBounce();
+    return 1;
+}
+
+// Display name of the active non-classic skin, or "" for the classic black cat.
+const char* qingwu_pet_get_skin_name() {
+    initOnce();
+    if (g_extraReady) return g_extraName.c_str();
+    ensureMimiSkin();
+    if (g_pet_kind == 1) return g_mimiSkin.name.c_str();
+    return "";
+}
 
 void qingwu_cat_tick(double dt) {
     initOnce();
@@ -263,7 +397,15 @@ void qingwu_cat_render(unsigned char* data, int width, int height, int stride) {
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
     cairo_scale(cr, (double)width / ViewW, (double)height / ViewH);
     cairo_translate(cr, -ViewX, -ViewY);
-    CatRenderer::draw(cr, g_physics, g_settings);
+    if (g_extraReady) {
+        CatRenderer::draw(cr, g_physics, g_settings, g_extraSkin,
+                          g_mimiKeyboard);
+    } else if (g_pet_kind == 1 && g_mimiReady) {
+        CatRenderer::draw(cr, g_physics, g_settings, g_mimiSkin,
+                          g_mimiKeyboard);
+    } else {
+        CatRenderer::draw(cr, g_physics, g_settings);
+    }
     cairo_destroy(cr);
     cairo_surface_mark_dirty(surface);
     cairo_surface_destroy(surface);

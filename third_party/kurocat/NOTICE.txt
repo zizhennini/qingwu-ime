@@ -5,18 +5,22 @@ Upstream: https://github.com/chanke17/KuroCat
 License:  MIT (see LICENSE in this directory)
 Copyright (c) 2026 chanke17
 
-`src/pet/pet_cat.cpp` compiles the upstream Cairo cat renderer and CatPhysics
-pose code into `libqingwu-pet-cat.so`, so the desktop pet can draw the black
-cat live and land a paw on the key that was actually pressed. Only the
-renderer and physics are reused.
+`src/pet/pet_cat.cpp` compiles the upstream Cairo cat renderer, CatPhysics
+pose code and the `.kurocat` / `.kurokb` skin parsers into
+`libqingwu-pet-cat.so`, so the desktop pet can draw the cats live and land a
+paw on the key that was actually pressed. The black cat is drawn from
+KuroCat's built-in procedural coat and rig; the 2027 New Year kitten
+`梧小咪·青梧新岁` uses `data/pet/qingwu-mimi.kurocat`, adapted from KuroCat's
+MIT-licensed `skins/samples/curve-regions-demo.kurocat` example and recoloured
+for Qingwu (see `data/pet/NOTICE.txt`).
 
 Not reused:
   - KuroCat's evdev / XInput2 / Win32 input capture. Qingwu feeds the pet
     through its own fcitx5 addon and a Unix datagram socket, so the cat reacts
     only to keys consumed by Qingwu, never to global keyboard input.
-  - KuroCat's third-party or trademarked skins, keyboard skins, plugins and
-    accessories. The black cat is drawn from KuroCat's built-in procedural
-    coat and rig.
+  - KuroCat's third-party or trademarked community skins, keyboard skins,
+    plugins and accessories. `data/pet/qingwu-mimi.kurokb` is Qingwu's own
+    keyboard skin written in KuroCat's open format.
 
 The pet window, tray toggle, drag/scale/position handling and event channel
 are Qingwu's own implementation. MIT license text is installed alongside the

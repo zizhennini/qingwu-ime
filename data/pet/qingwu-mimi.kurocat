@@ -1,0 +1,312 @@
+{
+  "formatVersion": 1,
+  "name": "梧小咪·青梧新岁",
+  "author": "青梧输入法",
+  "palette": {
+    "body": "#C53030",
+    "legs": "#BE2C2C",
+    "belly": "#FFF8EF",
+    "paws": "#FFF8EF",
+    "earOuter": "#B92A2A",
+    "earInner": "#F6BDB2",
+    "nose": "#E58C86",
+    "mouth": "#A45F52",
+    "tail": "#B92A2A",
+    "stripes": "#F2C058",
+    "pawPads": "#F2A7A0",
+    "iris": "#36C2AC",
+    "pupil": "#28101A",
+    "whiskers": "#8D8170A8",
+    "crease": "#9C8D7E80",
+    "outline": "#B58A6A55"
+  },
+  "regions": [
+    {
+      "space": "body",
+      "fill": "#C53030",
+      "anchors": [
+        {
+          "x": -22,
+          "y": -118,
+          "outX": -36,
+          "outY": -62
+        },
+        {
+          "x": 0,
+          "y": -8,
+          "inX": -38,
+          "inY": -8,
+          "outX": 38,
+          "outY": -8
+        },
+        {
+          "x": 22,
+          "y": -118,
+          "inX": 36,
+          "inY": -62
+        },
+        {
+          "x": 110,
+          "y": -118
+        },
+        {
+          "x": 110,
+          "y": 40
+        },
+        {
+          "x": -110,
+          "y": 40
+        },
+        {
+          "x": -110,
+          "y": -118
+        }
+      ]
+    },
+    {
+      "space": "body",
+      "fill": "#FFF8EF",
+      "anchors": [
+        {
+          "x": -22,
+          "y": -118,
+          "outX": -36,
+          "outY": -62
+        },
+        {
+          "x": 0,
+          "y": -8,
+          "inX": -38,
+          "inY": -8,
+          "outX": 38,
+          "outY": -8
+        },
+        {
+          "x": 22,
+          "y": -118,
+          "inX": 36,
+          "inY": -62
+        },
+        {
+          "x": 22,
+          "y": -150
+        },
+        {
+          "x": -22,
+          "y": -150
+        }
+      ]
+    },
+    {
+      "space": "head",
+      "fill": "#FFF8EF",
+      "anchors": [
+        {
+          "x": 0,
+          "y": -2,
+          "inX": -9,
+          "inY": -2,
+          "outX": 9,
+          "outY": -2
+        },
+        {
+          "x": 26,
+          "y": 16,
+          "inX": 24,
+          "inY": 4,
+          "outX": 28,
+          "outY": 30
+        },
+        {
+          "x": 0,
+          "y": 44,
+          "inX": 22,
+          "inY": 44,
+          "outX": -22,
+          "outY": 44
+        },
+        {
+          "x": -26,
+          "y": 16,
+          "inX": -28,
+          "inY": 30,
+          "outX": -24,
+          "outY": 4
+        }
+      ]
+    },
+    {
+      "space": "tail",
+      "fill": "#EFB54C",
+      "anchors": [
+        {
+          "x": 74,
+          "y": -12,
+          "outX": 70,
+          "outY": 0
+        },
+        {
+          "x": 74,
+          "y": 12,
+          "inX": 70,
+          "inY": 0
+        },
+        {
+          "x": 110,
+          "y": 12
+        },
+        {
+          "x": 110,
+          "y": -12
+        }
+      ]
+    },
+    {
+      "space": "leftEar",
+      "fill": "#B92A2A",
+      "anchors": [
+        {
+          "x": -80,
+          "y": -62,
+          "outX": -20,
+          "outY": -48
+        },
+        {
+          "x": 80,
+          "y": -62,
+          "inX": 20,
+          "inY": -48
+        },
+        {
+          "x": 80,
+          "y": -130
+        },
+        {
+          "x": -80,
+          "y": -130
+        }
+      ]
+    },
+    {
+      "space": "rightEar",
+      "fill": "#E9AE46",
+      "anchors": [
+        {
+          "x": -80,
+          "y": -62,
+          "outX": -20,
+          "outY": -48
+        },
+        {
+          "x": 80,
+          "y": -62,
+          "inX": 20,
+          "inY": -48
+        },
+        {
+          "x": 80,
+          "y": -130
+        },
+        {
+          "x": -80,
+          "y": -130
+        }
+      ]
+    }
+  ],
+  "marks": [
+    {
+      "space": "head",
+      "kind": "stroke",
+      "width": 2.3,
+      "alpha": 0.9,
+      "points": [
+        [
+          0,
+          -36
+        ],
+        [
+          0,
+          -29
+        ],
+        [
+          0,
+          -22
+        ]
+      ],
+      "color": "#F2C058"
+    },
+    {
+      "space": "head",
+      "kind": "stroke",
+      "width": 2.3,
+      "alpha": 0.9,
+      "points": [
+        [
+          -9,
+          -35
+        ],
+        [
+          -8,
+          -28
+        ],
+        [
+          -6,
+          -22
+        ]
+      ],
+      "color": "#F2C058"
+    },
+    {
+      "space": "head",
+      "kind": "stroke",
+      "width": 2.3,
+      "alpha": 0.9,
+      "points": [
+        [
+          9,
+          -35
+        ],
+        [
+          8,
+          -28
+        ],
+        [
+          6,
+          -22
+        ]
+      ],
+      "color": "#F2C058"
+    },
+    {
+      "space": "tail",
+      "kind": "stroke",
+      "width": 3.0,
+      "alpha": 0.75,
+      "points": [
+        [
+          46,
+          9
+        ],
+        [
+          46,
+          -9
+        ]
+      ],
+      "color": "#F2C058"
+    }
+  ],
+  "shape": {
+    "build": "standard",
+    "bodyWidth": 1.22,
+    "headScale": 1.06,
+    "cheekFullness": 1.12,
+    "earSize": 0.95,
+    "earBaseWidth": 1.03,
+    "earPointiness": 0.82,
+    "tailLength": 0.95,
+    "tailThickness": 1.25,
+    "pawStagger": 0.45
+  },
+  "headSurface": "dome"
+}

@@ -214,6 +214,8 @@ if(PET_CAT_FOUND)
     add_library(qingwu-pet-cat SHARED src/pet/pet_cat.cpp)
     target_include_directories(qingwu-pet-cat PRIVATE
         "${CMAKE_SOURCE_DIR}/third_party/kurocat")
+    target_compile_definitions(qingwu-pet-cat PRIVATE
+        QINGWU_PET_DATA_SOURCE="${CMAKE_SOURCE_DIR}/data/pet")
     target_link_libraries(qingwu-pet-cat PRIVATE PkgConfig::PET_CAT pthread)
     set_target_properties(qingwu-pet-cat PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
@@ -608,6 +610,8 @@ if(QINGWU_ENABLE_FCITX5)
 endif()
 install(FILES ${QINGWU_DICT_FILES}
         DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/data")
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/data/pet/"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/qingwu/pet")
 install(FILES
             "${CMAKE_SOURCE_DIR}/vendor/data/opencc/STCharacters.txt"
             "${CMAKE_SOURCE_DIR}/vendor/data/opencc/STPhrases.txt"

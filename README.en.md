@@ -65,7 +65,7 @@
 ### 🖥️ Tray and configuration
 
 - `qingwu-tray` starts at login and shows the phoenix-feather icon **only while Qingwu is active** (jade when active, muted gray-green when unfocused)
-- Quick tray menu: restored old-style nested submenus switch input method, candidates per page, layout, double pinyin, fuzzy pinyin, input options, backup / restore, themes and the 2027 effect directly; the root stays compact so GNOME Shell 42's AppIndicator menu height limit does not make submenus disappear. On RK3588 boards or workareas under 720px tall it automatically falls back to the flat menu (feature toggles one click away, layout switching in one click, instant dialogs only for page size / double pinyin / fuzzy pinyin / themes / 2027 effect, and a “词库与备份…” immediate action dialog for phrases / clearing / export / import so the whole menu fits a 1920x1080 workarea); `QINGWU_TRAY_MENU=flat|nested` overrides the choice
+- Quick tray menu: restored old-style nested submenus switch input method, candidates per page, layout, double pinyin, fuzzy pinyin, input options, backup / restore, themes and the 2027 effect directly; the root stays compact so GNOME Shell 42's AppIndicator menu height limit does not make submenus disappear. On RK3588 boards or workareas under 720px tall it automatically falls back to the flat menu (feature toggles one click away, layout switching in one click, instant dialogs only for page size / double pinyin / fuzzy pinyin / themes / pet look / 2027 effect, and a “词库与备份…” immediate action dialog for phrases / clearing / export / import so the whole menu fits a 1920x1080 workarea); `QINGWU_TRAY_MENU=flat|nested` overrides the choice
 - On Fcitx 5 the tray automatically disables `notificationitem` and hides classic-ui's XEmbed fallback tray window, so only one Qingwu feather icon appears and it never duplicates Fcitx's own tray icon
 - The theme submenu / dialog lists “Default” plus 13 Qingwu skins (14 entries) and “Follow system light/dark”, with separate light and dark skin selectors; the top-level “2027 新岁特效” submenu (or the “皮肤…” dialog in flat fallback mode) picks the effect mode; picking a skin manually turns following off
 - Dialogs are clamped to the work area of the monitor under the pointer (or the primary monitor), with scrollable bodies on small screens and action buttons always visible
@@ -74,14 +74,15 @@
 ### 🐱 Desktop pet
 
 - `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, eyes and head following the pointer with 2.4x amplified motion, the matching paw landing on the key that was actually pressed, a tail flick on commit, and a nap after a long pause
-- The black cat is drawn live by a bundled MIT-licensed Cairo renderer and physics module; the window, dragging, menu and input plumbing are Qingwu's own. Full attribution and licenses are in the acknowledgements at the end of this file
+- **Two looks that switch automatically**: the default is the classic black cat 梧小喵; when the active input-method skin is `qingwu-2027` (青梧新岁), it switches to the new kitten 梧小咪·青梧新岁 — a cinnabar hood with a cream-white muzzle and chest bib (so the head and body read as one chubby kitten), red left ear, gold right ear and tail tip, gold forehead marks and tail ring, jade eyes and a warm fine outline, a cinnabar keyboard with red-bordered keys and red Enter/Esc keys, and a red mouse; switching to any other skin restores 梧小喵. Use `QINGWU_PET_THEME=default|newyear` to force a look; `qingwu-pet --check` reports `theme=` / `skin=` / `pet_skin=`. The tray menu and the pet’s right-click menu both have a “桌宠形象” submenu (a “桌宠形象…” dialog in the flat tray fallback) listing 16 open-source kitten skins from the KuroCat Skin Workshop community (芝麻酥, 齐司礼, 糯米团, pink小咪, 白手套小黑猫 and more — see the acknowledgements); a manual choice is saved as `skin` in `pet.json`, switches the running pet over `pet.sock` immediately and pauses auto-switching; “自动（随输入法皮肤）” restores auto mode, and `qingwu-pet --set-skin <id>` switches it too
+- The kitten is drawn through KuroCat's open-source renderer and official `.kurocat` / `.kurokb` skin format (`data/pet/qingwu-mimi.kurocat` / `.kurokb`, adapted and recoloured from KuroCat's MIT-licensed official example `skins/samples/curve-regions-demo.kurocat`, using U-shaped curved regions, outline and a chubby kitten shape rather than hand-drawn anatomy, with no hat); the window, dragging, menu and input plumbing are Qingwu's own. Full attribution and licenses are in the acknowledgements at the end of this file
 - The renderer caches static keycap masks at the output scale, and pointer queries and transparent click regions refresh on demand, reducing resident CPU and per-frame drawing cost
 - Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
-- The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
+- The tray「桌宠」toggle shows or hides it at any time, and「桌宠形象」/ the pet right-click menu switch looks live; position, size and look live in `~/.config/qingwu/pet.json`
 - On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; pointer tracking uses the bundled GNOME Shell extension “Qingwu Pointer Bridge”, which `qingwu-pet` installs and enables on first run (log out and back in once to activate it; it can be disabled in Extensions), falling back to X11 queries when unavailable; X11 sessions are fully native
 
 <p align="center">
-  <img src="docs/images/qingwu-pet.png" width="240" alt="Qingwu desktop pet 梧小喵" />
+  <img src="docs/images/qingwu-pet.png" width="240" alt="Qingwu New Year 2027 desktop pet 梧小咪" />
 </p>
 
 ---
@@ -90,11 +91,11 @@
 
 [View the live demo](https://zizhennini.github.io/qingwu-ime/) · [Demo source](docs/qingwu-ime-linux.html)
 
-The demo is a standalone static HTML page (typing animation, candidate window, desktop pet, theme carousel and tray menu) dressed in the lacquer-red / gold Qingwu New Year 2027 look with notes, fireworks and a gold seal; the black-cat desktop pet “梧小喵” taps along while typing, with no build step. Pushing to `main` publishes `docs/` to GitHub Pages through GitHub Actions.
+The demo is a standalone static HTML page (typing animation, candidate window, desktop pet, theme carousel and tray menu) dressed in the lacquer-red / gold Qingwu New Year 2027 look with notes, fireworks and a gold seal; under the Qingwu New Year 2027 skin the red-gold kitten “梧小咪” taps along while typing, with no build step. Pushing to `main` publishes `docs/` to GitHub Pages through GitHub Actions.
 
 ### ⌨️ Typing and candidates
 
-[![Full pinyin, initials, the candidate window and the 梧小喵 desktop pet](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
+[![Full pinyin, initials, the candidate window and the 梧小咪 desktop pet](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 > Screenshots are frozen frames from the demo, generated by `bash scripts/capture-screenshots.sh`. The real candidate window is drawn by Fcitx classic-ui, so fonts and scaling may vary slightly by desktop.
 
@@ -341,6 +342,8 @@ The tray's “Export config and dictionary… / Import config and dictionary…�
 清理用户词库…                   Clear learned words…
 备份与恢复                      ▸ Export / import config and dictionary
 桌宠                            Desktop pet (show / hide)
+桌宠形象                        ▸ Auto (follow input-method skin) / 梧小喵 black cat /
+                                  梧小咪 New Year kitten / Open-source kittens (16)
 皮肤                            ▸ Default + 13 Qingwu skins (14 entries), light/dark following,
                                   light/dark mappings
 2027 新岁特效                    ▸ Off / Notes / Fireworks / Notes + Fireworks
@@ -349,7 +352,7 @@ The tray's “Export config and dictionary… / Import config and dictionary…�
 退出托盘                        Quit tray
 ```
 
-Nested submenu items and check items apply **immediately** by writing the config and requesting a hot reload. The compact root moves the 11 feature toggles into the “输入选项” submenu, keeping the old side-opening menu while avoiding GNOME Shell 42's AppIndicator issue where an overly tall menu makes submenus disappear. The RK3588 / tiny-workarea flat fallback keeps every feature toggle one click away and the layout item switching in one click; only page size, double pinyin, fuzzy pinyin, themes and the 2027 effect use **instant-apply** radio / checkbox dialogs, and phrase editing / clearing / export / import live in the “词库与备份…” immediate action dialog (no OK button, only “Close”), so the old 26-row flat menu no longer overflows a 1080p workarea and the bottom restart / quit entries stay visible. Message / error / confirmation dialogs and the diagnostics window use a scrollable body with fixed buttons. Dialogs are limited to and centred in the work area of the monitor under the pointer (falling back to the primary monitor); on small screens such as 1024×600 the body scrolls with a visible scrollbar and the buttons stay on screen.
+Nested submenu items and check items apply **immediately** by writing the config and requesting a hot reload. The compact root moves the 11 feature toggles into the “输入选项” submenu, keeping the old side-opening menu while avoiding GNOME Shell 42's AppIndicator issue where an overly tall menu makes submenus disappear. The RK3588 / tiny-workarea flat fallback keeps every feature toggle one click away and the layout item switching in one click; only page size, double pinyin, fuzzy pinyin, themes, pet look and the 2027 effect use **instant-apply** radio / checkbox dialogs, and phrase editing / clearing / export / import live in the “词库与备份…” immediate action dialog (no OK button, only “Close”), so the flat menu (24 rows) fits within a 1080p workarea and the bottom restart / quit entries stay visible. Message / error / confirmation dialogs and the diagnostics window use a scrollable body with fixed buttons. Dialogs are limited to and centred in the work area of the monitor under the pointer (falling back to the primary monitor); on small screens such as 1024×600 the body scrolls with a visible scrollbar and the buttons stay on screen.
 
 Clicking an item writes `~/.config/qingwu/config.json` and requests a hot reload, so it applies **immediately**; themes write `SkinType=` on Fcitx 4 and `Theme=` on Fcitx 5 and also send `ReloadAddonConfig("classicui")` to repaint at once. With “Follow system light/dark” enabled, the tray picks a skin from the light/dark mappings; picking a skin manually turns following off.
 
@@ -446,7 +449,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 | `skin_fx_notify` | `qingwu-2027` effect channel: key / commit datagrams carry the cursor rect and are silently dropped when the tray is not running |
 | `skin_fx` | 2027 effects: fx.sock protocol, zero-width X11 caret rects plus cursor-rect fallback and screen clamping, `qingwu-2027`-only gating, all four styles, particle lifetime / cap / deterministic Cairo frames, click-through and socket cleanup; skipped without Gtk / AppIndicator / Cairo |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
-| `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, frame-boundary pointer sampling and click-region throttling, socket and shutdown; skipped without Gtk |
+| `pet_ui` | Renderer binding (keys / pointer / commit, arbitrary `.kurocat` loading), position / scale / look config, frame-boundary pointer sampling and click-region throttling, Qingwu New Year 2027 skin detection and the 梧小咪 look, the 16-kitten catalog and switching menus, socket and shutdown; skipped without Gtk |
 | `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
 | `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, quick symbols, local toolbox (`-` / `=` as calculator operators while still paging outside it, RMB uppercase, Unicode, UUID), take-character-from-word, paired brackets, Caps Lock, live double-pinyin and fuzzy-pinyin switching, traditional output live toggle (candidate list and commits), config hot reload (inotify and `reloadConfig` paths), staged user-dictionary hot reload, shortcuts (application shortcut passthrough plus composing undo / redo / paging / clear), `Ctrl+Space` deactivation/reactivation |
 
@@ -558,7 +561,7 @@ Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingji
 | [Zhiyi IME Linux port](https://github.com/xinwf/zhiyi-ime-linux) | Direct upstream and branch base of this project |
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | Input method framework, classic-ui theme format, testfrontend end-to-end test infrastructure |
 | [Qingjian IME](https://github.com/qingjian-team/qingjian) | Source of the five classic-palette skins (`qingwu-qingjian*`); its rounded-card style also inspired the Qingwu originals |
-| [KuroCat](https://github.com/chanke17/KuroCat) | MIT Cairo renderer and CatPhysics for the desktop cat (attribution in `third_party/kurocat/NOTICE.txt`) |
+| [KuroCat](https://github.com/chanke17/KuroCat) | MIT Cairo renderer, CatPhysics and `.kurocat` / `.kurokb` skin parsing for the desktop pet; 梧小咪 is recoloured from that MIT example `curve-regions-demo.kurocat` (attribution in `third_party/kurocat/NOTICE.txt` and `data/pet/NOTICE.txt`) |
 | [rime-ice](https://github.com/iDvel/rime-ice) | Dictionary data source (GPL-3.0-only) |
 | [nlohmann/json](https://github.com/nlohmann/json) | JSON parsing in `src/core/config.cpp` (MIT) |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | Design reference for spacing, corners and solid capsule highlight hierarchy in the Qingwu originals (MIT, no assets reused) |
@@ -568,6 +571,21 @@ Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingji
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | Font used to generate skins / tray icons (SIL OFL-1.1, build time only) |
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | Full-pinyin readings for upstream `code=100` phrases (MIT, used only to generate `data/qingwu-full.tsv.gz`; no code redistributed) |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | Simplified-to-traditional character/phrase mapping data for optional traditional output (Apache-2.0, see `vendor/licenses/data/OpenCC-Apache-2.0.txt`) |
+
+### Community kitten skins (KuroCat Skin Workshop)
+
+These 16 `.kurocat` desktop-pet skins are community submissions from [KuroCat Skin Workshop](https://workshop.kurocat.cc/skins/); each remains the work of its author and is redistributed unchanged with the Qingwu pet. Sources, author links and a copy of the upstream license are in `data/pet/skins/NOTICE.txt`:
+
+| Skin | Author | Skin | Author |
+| --- | --- | --- | --- |
+| 芝麻酥 | 刀剑领域大神 | 齐司礼 | 笨鸟小姐 |
+| 燕尾服奶牛猫 | 江河 | 心动奶牛猫 | LLL0419 |
+| 拉普兰德 | 章鱼猫 | 最屌的jiojio | 嗨海苔 |
+| 白手套小黑猫 | Ningning | 元咪 | 木木鸟木 |
+| pink小咪 | 绻绻 | 喜马拉雅猫 | jojo |
+| 糯米团 | 枪破层云 | 蓝山双布偶猫 | 干饭小猫 |
+| 怪物猎人：旅人・伊卡鲁 | ichenpipi | Togawa Sakicat | 602tuan |
+| 星期日小不点猫猫 | youmeng | 奶蛙 | hh |
 
 ### Assets reused from Zhiyi IME
 

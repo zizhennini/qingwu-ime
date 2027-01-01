@@ -73,15 +73,16 @@
 
 ### 🐱 桌面桌宠
 
-- 登录后 `qingwu-pet` 在桌面右下角显示「梧小喵」，**只在青梧输入法里打字时反应**：待机呼吸眨眼、眼睛和脑袋跟着鼠标大幅转动（2.4 倍跟随）、每颗键都由对应爪尖敲在键帽上、上屏甩尾、长空闲趴下睡觉
-- 黑猫由内置的 MIT 许可 Cairo 渲染器与物理模块实时绘制，窗口、拖动、菜单与输入联动均为青梧自有实现；完整署名与许可见文末「参考项目与致谢」
+- 登录后 `qingwu-pet` 在桌面右下角显示桌宠，**只在青梧输入法里打字时反应**：待机呼吸眨眼、眼睛和脑袋跟着鼠标大幅转动（2.4 倍跟随）、每颗键都由对应爪尖敲在键帽上、上屏甩尾、长空闲趴下睡觉
+- **两套形象自动切换**：默认是经典黑猫「梧小喵」；当前输入法皮肤为 `qingwu-2027`「青梧新岁」时，自动换成新小猫「梧小咪·青梧新岁」——朱红帽盖配奶白口鼻与大围脖（胸前整片奶白，头和身体自然连成一只圆润小猫）、左耳朱红、右耳与尾尖鎏金、金色额纹与金色尾环、青玉色眼睛、暖色细描边，搭配红色描边 / Enter / Esc 键帽的朱红键盘与红色鼠标；切回其它皮肤恢复「梧小喵」。`QINGWU_PET_THEME=default|newyear` 可临时强制，`qingwu-pet --check` 报告 `theme=` / `skin=` / `pet_skin=`。托盘菜单与桌宠右键菜单的「桌宠形象」子菜单（全平铺托盘菜单下为「桌宠形象…」对话框）还可从 16 套开源小猫皮肤（芝麻酥、齐司礼、糯米团、pink小咪、白手套小黑猫等，来自 KuroCat 皮肤工坊社区，见文末致谢）中任选，选择会保存到 `pet.json` 的 `skin` 键、经 `pet.sock` 实时切换正在运行的桌宠并暂停自动切换；选「自动（随输入法皮肤）」恢复自动，也可用 `qingwu-pet --set-skin <id>` 切换
+- 小猫基于 KuroCat 开源渲染器与正式 `.kurocat` / `.kurokb` 皮肤格式绘制（`data/pet/qingwu-mimi.kurocat` / `.kurokb`，在 KuroCat 官方 MIT 示例「曲线分区 · 胖橘白」（`skins/samples/curve-regions-demo.kurocat`）基础上重新配色并调整为红金新岁造型，使用 U 形曲线分区、描边与圆润体型参数，不靠手绘替代模型，也没有帽子）；窗口、拖动、菜单与输入联动均为青梧自有实现；完整署名与许可见文末「参考项目与致谢」
 - 渲染器按输出尺寸缓存键帽静态图形，鼠标查询与透明点击区按需刷新，减少驻留 CPU 与逐帧绘制开销
 - 按住拖动换位置，单击摸头；右键菜单可调大小（75% / 100% / 125%）、暂停动画、退出
-- 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
+- 托盘「桌宠」勾选项随时显示或隐藏，托盘 / 右键「桌宠形象」实时切换形象；位置、大小与形象选择保存在 `~/.config/qingwu/pet.json`
 - GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；鼠标跟随通过随包附带的 GNOME Shell 扩展「青梧指针桥」读取全局指针，`qingwu-pet` 首次运行会自动安装并启用，注销重新登录一次后生效（可在「扩展」中停用），扩展不可用时回退到 X11 查询；X11 会话完全原生
 
 <p align="center">
-  <img src="docs/images/qingwu-pet.png" width="240" alt="青梧桌面桌宠梧小喵" />
+  <img src="docs/images/qingwu-pet.png" width="240" alt="青梧新岁桌宠梧小咪" />
 </p>
 
 ---
@@ -90,11 +91,11 @@
 
 [在线查看输入法效果](https://zizhennini.github.io/qingwu-ime/) · [演示页面源码](docs/qingwu-ime-linux.html)
 
-演示页是独立的静态 HTML（打字动画 + 候选窗 + 桌面桌宠 + 主题轮播 + 托盘菜单），已同步换上「青梧新岁」朱漆红金主题、音符 / 烟花与金边印章装饰，并让黑猫桌宠「梧小喵」在实机演示里跟着敲键盘，无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
+演示页是独立的静态 HTML（打字动画 + 候选窗 + 桌面桌宠 + 主题轮播 + 托盘菜单），已同步换上「青梧新岁」朱漆红金主题、音符 / 烟花与金边印章装饰，在「青梧新岁」皮肤下让红金小猫「梧小咪」跟着敲键盘，并在场景中演示切换到「糯米团」「pink小咪」等开源小猫与托盘「桌宠形象」菜单，无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
 
 ### ⌨️ 输入与候选窗
 
-[![全拼输入、简拼、候选窗与梧小喵桌宠](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
+[![全拼输入、简拼、候选窗与梧小咪桌宠](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 > 截图由 `bash scripts/capture-screenshots.sh` 定格演示页生成；实际候选窗由 Fcitx 的 classic-ui 绘制，字体与缩放会随桌面环境略有差异。
 
@@ -340,6 +341,8 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 清理用户词库…
 备份与恢复                      ▸ 导出 / 导入配置与词库
 桌宠                           显示 / 隐藏桌宠
+桌宠形象                        ▸ 自动（随输入法皮肤）/ 梧小喵·黑猫 / 梧小咪·青梧新岁 /
+                                  开源小猫（16）▸ 16 套社区小猫（点选即时切换）
 皮肤                            ▸ 默认 + 13 套青梧皮肤（共 14 项）、深浅色跟随、
                                   浅色 / 深色映射
 2027 新岁特效                    ▸ 关闭 / 音符 / 烟花 / 音符 + 烟花
@@ -348,7 +351,7 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 退出托盘
 ```
 
-嵌套子菜单与勾选项点选后立即写配置并触发热加载。主菜单只保留常用入口，把 11 个功能开关收进「输入选项」子菜单，既维持旧版在菜单旁直接展开的体验，也避免 GNOME Shell 42 的 AppIndicator 因菜单过高而让子菜单消失；RK3588 / 小工作区下的全平铺回退模式保留全部功能开关直接勾选与布局单击切换，只对候选个数、双拼、模糊音、皮肤与 2027 特效使用**即时生效**的单选 / 复选对话框，并把编辑短语 / 清理 / 导出 / 导入收进「词库与备份…」即时操作对话框（没有确定按钮，只有「关闭」），使 26 行的旧平铺菜单不再超过 1080p 工作区高度、底部重启与退出入口始终可见。提示 / 错误 / 确认框与诊断信息框采用可滚动正文 + 固定按钮；对话框按鼠标所在显示器（否则主屏）的工作区限高限宽并夹取居中，小屏（例如 1024×600）上正文自动滚动，滚动条可见，底部按钮始终在屏幕内。
+嵌套子菜单与勾选项点选后立即写配置并触发热加载。主菜单只保留常用入口，把 11 个功能开关收进「输入选项」子菜单，既维持旧版在菜单旁直接展开的体验，也避免 GNOME Shell 42 的 AppIndicator 因菜单过高而让子菜单消失；RK3588 / 小工作区下的全平铺回退模式保留全部功能开关直接勾选与布局单击切换，只对候选个数、双拼、模糊音、皮肤、桌宠形象与 2027 特效使用**即时生效**的单选 / 复选对话框，并把编辑短语 / 清理 / 导出 / 导入收进「词库与备份…」即时操作对话框（没有确定按钮，只有「关闭」），使平铺菜单（24 行）不超过 1080p 工作区高度、底部重启与退出入口始终可见。提示 / 错误 / 确认框与诊断信息框采用可滚动正文 + 固定按钮；对话框按鼠标所在显示器（否则主屏）的工作区限高限宽并夹取居中，小屏（例如 1024×600）上正文自动滚动，滚动条可见，底部按钮始终在屏幕内。
 
 点击菜单项即写 `~/.config/qingwu/config.json` 并触发热加载，**立即生效**；皮肤在 Fcitx 4 下写 `SkinType=`、Fcitx 5 下写 `Theme=` 并补发 `ReloadAddonConfig("classicui")` 即时换肤。勾选「深浅色跟随系统」时按浅色 / 深色映射自动选择皮肤；手动点选其它皮肤会退出跟随。
 
@@ -441,7 +444,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、2027 特效样式、标点成对、繁体中文、`enable_memory`、`enable_bigram`、`enable_mixed` 与 10 位模糊音掩码，拒绝非法值） |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
-| `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、按帧采样与点击区节流、socket 与退出流程；缺 Gtk 时跳过 |
+| `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏、任意 `.kurocat` 加载）、位置 / 大小 / 形象配置、按帧采样与点击区节流、青梧新岁皮肤识别与「梧小咪」换装渲染、16 套开源小猫目录与切换菜单、socket 与退出流程；缺 Gtk 时跳过 |
 | `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑、嵌套 / 全平铺菜单结构（平铺菜单行数不超过 1080p 工作区且无嵌套子菜单），以及「诊断信息…」共用的 `--check` 报告与清理用户词库的成功 / 失败 / 缺少工具路径；缺 Gtk / AppIndicator 时跳过 |
 | `theme_audit` | 只读审计 13 套 Fcitx 4 皮肤与 Fcitx 5 主题：UTF-8 无 BOM、中英文名称与描述、`RespectDPI` / `ScaleWithDPI`、9-patch 边距与 `ShadowPad + PanelRadius` / 胶囊圆角 / `ContentMargin` 几何一致，以及 Fcitx 5 正文 / 拼音 / 首候选胶囊与 Fcitx 4 输入文字 / 提示对比度 ≥ 4.5；缺 Pillow 时跳过 |
 | `skin_fx_notify` | `qingwu-2027` 特效通道：按键 / 上屏数据报携带光标矩形，托盘未运行时静默忽略 |
@@ -557,7 +560,7 @@ qingwu-ime/
 | [知意输入法 Linux 移植版](https://github.com/xinwf/zhiyi-ime-linux) | 本项目的直接上游与分支基础 |
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | 输入法框架、classic-ui 主题格式、testfrontend 端到端测试设施 |
 | [青简输入法](https://github.com/qingjian-team/qingjian) | 5 套经典配色皮肤（`qingwu-qingjian*`）的移植来源；青梧专属主题的圆角卡片风格亦受其启发 |
-| [KuroCat](https://github.com/chanke17/KuroCat) | 桌宠黑猫的 MIT Cairo 渲染器与 CatPhysics（署名见 `third_party/kurocat/NOTICE.txt`） |
+| [KuroCat](https://github.com/chanke17/KuroCat) | 桌宠的 MIT Cairo 渲染器、CatPhysics 与 `.kurocat` / `.kurokb` 皮肤解析；「梧小咪」由该 MIT 示例 `curve-regions-demo.kurocat` 重新配色改编（署名见 `third_party/kurocat/NOTICE.txt` 与 `data/pet/NOTICE.txt`） |
 | [rime-ice](https://github.com/iDvel/rime-ice) | 词库数据来源（GPL-3.0-only） |
 | [nlohmann/json](https://github.com/nlohmann/json) | `src/core/config.cpp` 的 JSON 解析（MIT） |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | 青梧专属主题在留白、圆角与实色胶囊高亮层次上的设计参考（MIT，未直接复用资源） |
@@ -567,6 +570,21 @@ qingwu-ime/
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk) | 生成皮肤 / 托盘图标时使用的字体（SIL OFL-1.1，仅构建期使用） |
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | 为上游 `code=100` 词组标注完整拼音（MIT，仅生成 `data/qingwu-full.tsv.gz` 时使用，不随包分发代码） |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | 可选繁体输出使用的简转繁字符 / 词组映射数据（Apache-2.0，见 `vendor/licenses/data/OpenCC-Apache-2.0.txt`） |
+
+### 开源小猫皮肤（KuroCat 皮肤工坊社区）
+
+以下 16 套 `.kurocat` 桌宠皮肤来自 [KuroCat 皮肤工坊](https://workshop.kurocat.cc/skins/) 社区投稿，版权归各作者所有，按原样随青梧桌宠分发；完整来源、作者链接与上游许可副本见 `data/pet/skins/NOTICE.txt`：
+
+| 皮肤 | 作者 | 皮肤 | 作者 |
+| --- | --- | --- | --- |
+| 芝麻酥 | 刀剑领域大神 | 齐司礼 | 笨鸟小姐 |
+| 燕尾服奶牛猫 | 江河 | 心动奶牛猫 | LLL0419 |
+| 拉普兰德 | 章鱼猫 | 最屌的jiojio | 嗨海苔 |
+| 白手套小黑猫 | Ningning | 元咪 | 木木鸟木 |
+| pink小咪 | 绻绻 | 喜马拉雅猫 | jojo |
+| 糯米团 | 枪破层云 | 蓝山双布偶猫 | 干饭小猫 |
+| 怪物猎人：旅人・伊卡鲁 | ichenpipi | Togawa Sakicat | 602tuan |
+| 星期日小不点猫猫 | youmeng | 奶蛙 | hh |
 
 ### 从知意输入法复用的资产
 

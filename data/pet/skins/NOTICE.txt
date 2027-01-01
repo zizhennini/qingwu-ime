@@ -1,0 +1,71 @@
+青梧桌宠 · 开源小猫皮肤
+================================
+
+The following `.kurocat` skins are community submissions from KuroCat's
+open Skin Workshop (https://workshop.kurocat.cc/skins/, source repository
+https://github.com/chanke17/KuroCat-Workshop, MITNC-1.0; see
+LICENSE-KuroCat-Workshop.txt). Each skin remains the work of its author:
+
+- 芝麻酥 (`zhima-su`) — 刀剑领域大神
+  https://workshop.kurocat.cc/skins/zhima-su/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/zhima-su
+
+- 齐司礼 (`sariel-qi`) — 笨鸟小姐
+  https://workshop.kurocat.cc/skins/sariel-qi/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/sariel-qi
+
+- 燕尾服奶牛猫 (`tuxedo-cow-cat`) — 江河
+  https://workshop.kurocat.cc/skins/tuxedo-cow-cat/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/tuxedo-cow-cat
+
+- 心动奶牛猫 (`heartbeat-cow-cat`) — LLL0419
+  https://workshop.kurocat.cc/skins/heartbeat-cow-cat/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/heartbeat-cow-cat
+
+- 拉普兰德 (`lappland`) — 章鱼猫
+  https://workshop.kurocat.cc/skins/lappland/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/lappland
+
+- 最屌的jiojio (`zui-diao-jiojio`) — 嗨海苔
+  https://workshop.kurocat.cc/skins/zui-diao-jiojio/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/zui-diao-jiojio
+
+- 白手套小黑猫 (`white-gloves-black-cat`) — Ningning
+  https://workshop.kurocat.cc/skins/white-gloves-black-cat/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/white-gloves-black-cat
+
+- 元咪 (`yuanmi`) — 木木鸟木
+  https://workshop.kurocat.cc/skins/yuanmi/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/yuanmi
+
+- pink小咪 (`pink-xiaomi`) — 绻绻
+  https://workshop.kurocat.cc/skins/pink-xiaomi/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/pink-xiaomi
+
+- 喜马拉雅猫 (`himalayan-cat`) — jojo
+  https://workshop.kurocat.cc/skins/himalayan-cat/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/himalayan-cat
+
+- 糯米团 (`nuomituan`) — 枪破层云
+  https://workshop.kurocat.cc/skins/nuomituan/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/nuomituan
+
+- 蓝山双布偶猫 (`blue-lynx-ragdoll`) — 干饭小猫
+  https://workshop.kurocat.cc/skins/blue-lynx-ragdoll/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/blue-lynx-ragdoll
+
+- 怪物猎人：旅人・伊卡鲁 (`mho-ikaru`) — ichenpipi
+  https://workshop.kurocat.cc/skins/mho-ikaru/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/mho-ikaru
+
+- Togawa Sakicat (`togawa-sakicat`) — 602tuan
+  https://workshop.kurocat.cc/skins/togawa-sakicat/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/togawa-sakicat
+
+- 星期日小不点猫猫 (`sunday-little-cat`) — youmeng
+  https://workshop.kurocat.cc/skins/sunday-little-cat/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/sunday-little-cat
+
+- 奶蛙 (`milk-frog`) — hh
+  https://workshop.kurocat.cc/skins/milk-frog/
+  https://github.com/chanke17/KuroCat-Workshop/tree/main/community/milk-frog

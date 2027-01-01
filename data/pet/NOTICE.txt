@@ -1,0 +1,22 @@
+青梧新岁桌宠「梧小咪」皮肤
+================================
+
+`qingwu-mimi.kurocat` is Qingwu's own red-and-gold New Year cat skin adapted
+from KuroCat's MIT-licensed official example `skins/samples/curve-regions-demo.kurocat`
+("曲线分区示例 · 胖橘白"):
+
+  KuroCat upstream: https://github.com/chanke17/KuroCat
+  License: MIT (Copyright (c) 2026 chanke17, see third_party/kurocat/LICENSE)
+  Changes: renamed for Qingwu IME's 2027 New Year skin; recoloured to
+           cinnabar red / cream / gold; right ear recoloured gold and left ear
+           cinnabar; forehead stripes and tail ring recoloured gold; tail tip
+           gold; jade eyes, warm outline and a chubbier kitten shape
+           (bodyWidth 1.22, headScale 1.06) with a white muzzle and bib.
+
+`qingwu-mimi.kurokb` is Qingwu's own keyboard/mouse skin written in KuroCat's
+open `.kurokb` format (cream keys with red borders, red Enter/Esc keys and
+deck, gold wheel).
+
+The 16 community `.kurocat` skins bundled under `skins/` are submitted works
+from KuroCat Skin Workshop community authors; see `skins/NOTICE.txt` for the
+per-skin title, author, source URL and license notice.

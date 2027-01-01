@@ -58,6 +58,7 @@ except ImportError:
 
 HOME = Path.home()
 CONFIG = HOME / '.config/qingwu/config.json'
+PET_CONFIG = HOME / '.config/qingwu/pet.json'
 TAKEOVER_MARKER = HOME / '.config/qingwu/tray-takeover.json'
 PHRASES = HOME / '.config/qingwu/phrases.tsv'
 PHRASES_HEADER = ('# 青梧自定义短语：编码<TAB>文字，例如 zg<TAB>中国\n'
@@ -129,6 +130,133 @@ def stop_pet():
         return False
     finally:
         sender.close()
+
+
+def pet_skin_data_dirs():
+    dirs = []
+    override = os.environ.get('QINGWU_PET_DATA_DIR')
+    if override:
+        dirs.append(Path(override))
+    repo = Path(__file__).resolve().parent.parent
+    dirs.extend([
+        repo / 'data' / 'pet',
+        Path('/usr/share/qingwu/pet'),
+        Path('/usr/local/share/qingwu/pet'),
+    ])
+    return dirs
+
+
+def pet_skins():
+    """Bundled community kitten catalog shared with qingwu-pet."""
+    for base in pet_skin_data_dirs():
+        index = base / 'skins' / 'index.json'
+        try:
+            raw = json.loads(index.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        entries = raw.get('skins') if isinstance(raw, dict) else None
+        if not isinstance(entries, list):
+            continue
+        skins = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            slug = entry.get('id')
+            filename = entry.get('file')
+            if not isinstance(slug, str) or not isinstance(filename, str):
+                continue
+            if not (index.parent / filename).is_file():
+                continue
+            skins.append({
+                'id': slug,
+                'name': str(entry.get('name') or slug),
+                'author': str(entry.get('author') or ''),
+            })
+        if skins:
+            return skins
+    return []
+
+
+PET_SKIN_BASE = (
+    ('auto', '自动（随输入法皮肤）'),
+    ('black', '梧小喵·黑猫'),
+    ('mimi', '梧小咪·青梧新岁'),
+)
+
+
+def pet_skin_options():
+    options = list(PET_SKIN_BASE)
+    for skin in pet_skins():
+        label = skin['name']
+        if skin['author']:
+            label = '%s · %s' % (label, skin['author'])
+        options.append((skin['id'], label))
+    return options
+
+
+def pet_load_choice():
+    try:
+        raw = json.loads(PET_CONFIG.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return 'auto'
+    choice = raw.get('skin', 'auto') if isinstance(raw, dict) else 'auto'
+    if not isinstance(choice, str) or not choice.strip():
+        return 'auto'
+    choice = choice.strip()
+    valid = {value for value, _label in pet_skin_options()}
+    return choice if choice in valid else 'auto'
+
+
+def pet_choice_label(choice):
+    for value, label in PET_SKIN_BASE:
+        if value == choice:
+            return label
+    for skin in pet_skins():
+        if skin['id'] == choice:
+            return skin['name']
+    return '自动（随输入法皮肤）'
+
+
+def pet_save_choice(choice):
+    """Persist the selected look without touching pet position or scale."""
+    data = {}
+    try:
+        raw = json.loads(PET_CONFIG.read_text(encoding='utf-8'))
+        if isinstance(raw, dict):
+            data = raw
+    except (OSError, ValueError):
+        pass
+    data['skin'] = choice
+    try:
+        PET_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        tmp = PET_CONFIG.with_suffix('.tmp')
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n',
+                       encoding='utf-8')
+        os.replace(tmp, PET_CONFIG)
+    except OSError as error:
+        log.warning('save pet skin failed error=%s', error)
+        return False
+    return True
+
+
+def switch_pet_skin(choice):
+    """Save the chosen pet look and notify the running pet over its socket."""
+    options = {value for value, _label in pet_skin_options()}
+    if choice not in options:
+        return False
+    if not pet_save_choice(choice):
+        return False
+    if pet_running():
+        _, path = pet_paths()
+        sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        try:
+            sender.sendto(('skin ' + choice).encode('utf-8'), str(path))
+        except OSError as error:
+            log.warning('notify pet skin failed error=%s', error)
+        finally:
+            sender.close()
+    log.info('pet skin changed choice=%s', choice)
+    return True
 WATCHER_NAME = 'org.kde.StatusNotifierWatcher'
 IM_NAME = 'qingwu'
 IM_NAMES = {'qingwu': '青梧输入法', 'qingjian': '青简', 'sogoupinyin': '搜狗拼音'}
@@ -2406,6 +2534,32 @@ class Tray:
         self.pet_item.connect('toggled', self.on_pet_toggle)
         self.menu.append(self.pet_item)
 
+        pet_skin_menu = Gtk.Menu()
+        first_pet_radio = None
+        self.pet_skin_items = []
+        for value, label in PET_SKIN_BASE:
+            radio = Gtk.RadioMenuItem(label=label, group=first_pet_radio)
+            radio.connect('toggled', self.on_pet_skin, value)
+            first_pet_radio = first_pet_radio or radio
+            pet_skin_menu.append(radio)
+            self.pet_skin_items.append((radio, value))
+        community = pet_skins()
+        if community:
+            pet_skin_menu.append(Gtk.SeparatorMenuItem())
+            more_root = Gtk.MenuItem(label='开源小猫（%d）' % len(community))
+            more_menu = Gtk.Menu()
+            for skin in community:
+                label = skin['name']
+                if skin['author']:
+                    label = '%s · %s' % (label, skin['author'])
+                radio = Gtk.RadioMenuItem(label=label, group=first_pet_radio)
+                radio.connect('toggled', self.on_pet_skin, skin['id'])
+                more_menu.append(radio)
+                self.pet_skin_items.append((radio, skin['id']))
+            more_root.set_submenu(more_menu)
+            pet_skin_menu.append(more_root)
+        self.append_submenu('桌宠形象', pet_skin_menu)
+
         skin_menu = Gtk.Menu()
         first_radio = None
         self.skin_items = []
@@ -2527,6 +2681,8 @@ class Tray:
         self.pet_item = Gtk.CheckMenuItem(label='桌宠')
         self.pet_item.connect('toggled', self.on_pet_toggle)
         self.menu.append(self.pet_item)
+        self.pet_skin_item = self.add_action('桌宠形象…',
+                                             self.on_choose_pet_skin)
 
         self.skin_item = self.add_action('皮肤…', self.on_choose_skin)
 
@@ -2783,6 +2939,64 @@ class Tray:
                    for name in self.backend.enabled_ims()]
         self.show_choice_dialog('输入法', options, self.backend.current_im(),
                                 self.backend.switch_im)
+
+    def on_choose_pet_skin(self, _item):
+        dialog = self._new_dialog('桌宠形象', width=360, height=520,
+                                  resizable=True)
+        content = dialog.qingwu_body
+        updating = [False]
+        radios = []
+        first = None
+        current = pet_load_choice()
+        base_label = Gtk.Label(label='基础形象')
+        base_label.set_xalign(0)
+        base_label.set_opacity(0.75)
+        content.pack_start(base_label, False, False, 2)
+        for value, label in PET_SKIN_BASE:
+            if first is None:
+                radio = Gtk.RadioButton(label=label)
+                first = radio
+            else:
+                radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
+            radio.set_active(value == current)
+            radios.append((value, radio))
+            content.pack_start(radio, False, False, 2)
+        community = pet_skins()
+        if community:
+            sep = Gtk.Separator()
+            content.pack_start(sep, False, False, 6)
+            more_label = Gtk.Label(label='开源小猫（%d）' % len(community))
+            more_label.set_xalign(0)
+            more_label.set_opacity(0.75)
+            content.pack_start(more_label, False, False, 2)
+            for skin in community:
+                label = skin['name']
+                if skin['author']:
+                    label = '%s · %s' % (label, skin['author'])
+                radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
+                radio.set_active(skin['id'] == current)
+                radios.append((skin['id'], radio))
+                content.pack_start(radio, False, False, 2)
+        for value, radio in radios:
+            radio.connect('toggled', self._dialog_pet_skin_toggled, value,
+                          updating)
+        self._run_dialog(dialog)
+        self.sync_menu(self.last_im == IM_NAME)
+
+    def _dialog_pet_skin_toggled(self, radio, value, updating):
+        if updating[0] or not radio.get_active():
+            return
+        updating[0] = True
+        try:
+            switch_pet_skin(value)
+        finally:
+            updating[0] = False
+
+    def on_pet_skin(self, item, value):
+        if self.syncing or not item.get_active():
+            return
+        if switch_pet_skin(value):
+            self.sync_menu(self.last_im == IM_NAME)
 
     def on_choose_page_size(self, _item):
         self.show_choice_dialog(
@@ -3170,6 +3384,9 @@ class Tray:
                 skin = self.backend.current_skin()
                 self._set_menu_label(self.skin_item, '皮肤：%s…' %
                                      self.backend.skin_label(skin))
+                self._set_menu_label(
+                    self.pet_skin_item, '桌宠形象：%s…' %
+                    pet_choice_label(pet_load_choice()))
             else:
                 current = self.backend.current_im()
                 for name, item in getattr(self, 'im_items', {}).items():
@@ -3205,6 +3422,9 @@ class Tray:
                     effect = DEFAULT_THEME_EFFECT
                 for item, value in getattr(self, 'effect_items', []):
                     item.set_active(value == effect)
+                pet_choice = pet_load_choice()
+                for item, value in getattr(self, 'pet_skin_items', []):
+                    item.set_active(value == pet_choice)
             self.pet_item.set_active(pet_running())
         finally:
             self.syncing = False

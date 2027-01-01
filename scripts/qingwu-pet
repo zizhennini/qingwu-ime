@@ -43,6 +43,8 @@ from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 HOME = Path.home()
 CONFIG = HOME / ".config/qingwu/pet.json"
+NEWYEAR_SKIN = "qingwu-2027"
+THEME_CHECK_INTERVAL = 1.0
 DEFAULT_SCALE = 1.0
 SCALES = (0.75, 1.0, 1.25)
 MARGIN_X = 28
@@ -253,6 +255,130 @@ def enable_pointer_extension_setting():
         return "failed"
 
 
+def skin_config_candidates():
+    """(path, key) pairs that store the active Fcitx classic-ui skin."""
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+    return [
+        (config_home / "fcitx5" / "conf" / "classicui.conf", "Theme"),
+        (config_home / "fcitx" / "conf" / "fcitx-classic-ui.config",
+         "SkinType"),
+    ]
+
+
+def read_skin_from_file(path, key):
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        name, value = stripped.split("=", 1)
+        if name.strip() == key:
+            value = value.strip().strip("\"'")
+            if value:
+                return value
+    return None
+
+
+def current_skin(paths=None):
+    """Read the most recently written Fcitx skin config; '' when unknown."""
+    found = []
+    for index, (path, key) in enumerate(paths or skin_config_candidates()):
+        try:
+            modified = Path(path).stat().st_mtime
+        except OSError:
+            modified = -1.0
+        skin = read_skin_from_file(path, key)
+        if skin:
+            found.append((modified, index, skin))
+    if not found:
+        return ""
+    return max(found)[2]
+
+
+def newyear_theme_active(paths=None):
+    """True when the qingwu-2027 skin is active or forced by env/tests."""
+    override = os.environ.get("QINGWU_PET_THEME", "auto").strip().lower()
+    if override in ("1", "newyear", "qingwu-2027", "2027"):
+        return True
+    if override in ("0", "default", "classic", "black"):
+        return False
+    return current_skin(paths) == NEWYEAR_SKIN
+
+
+def pet_data_dirs():
+    """Directories that may contain the bundled pet skins (newest first)."""
+    dirs = []
+    override = os.environ.get("QINGWU_PET_DATA_DIR")
+    if override:
+        dirs.append(Path(override))
+    repo = Path(__file__).resolve().parent.parent
+    dirs.extend([
+        repo / "data" / "pet",
+        Path("/usr/share/qingwu/pet"),
+        Path("/usr/local/share/qingwu/pet"),
+    ])
+    return dirs
+
+
+def load_pet_skins():
+    """Return the bundled community kitten catalog: [{id,name,author,path}]."""
+    for base in pet_data_dirs():
+        index = base / "skins" / "index.json"
+        try:
+            raw = json.loads(index.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        entries = raw.get("skins") if isinstance(raw, dict) else None
+        if not isinstance(entries, list):
+            continue
+        skins = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            slug = entry.get("id")
+            filename = entry.get("file")
+            if not isinstance(slug, str) or not isinstance(filename, str):
+                continue
+            path = index.parent / filename
+            if not path.is_file():
+                continue
+            skins.append({
+                "id": slug,
+                "name": str(entry.get("name") or slug),
+                "author": str(entry.get("author") or ""),
+                "path": path,
+                "source": str(entry.get("source") or ""),
+            })
+        if skins:
+            return skins
+    return []
+
+
+def pet_skin_by_id(slug, skins=None):
+    if skins is None:
+        skins = load_pet_skins()
+    for skin in skins:
+        if skin["id"] == slug:
+            return skin
+    return None
+
+
+def pet_display_name(choice, newyear=None, skins=None):
+    if choice == "black":
+        return "梧小喵·黑猫"
+    if choice == "mimi":
+        return "梧小咪·青梧新岁"
+    if choice == "auto":
+        if newyear is None:
+            newyear = newyear_theme_active()
+        return "梧小咪·青梧新岁" if newyear else "梧小喵·黑猫"
+    skin = pet_skin_by_id(choice, skins)
+    return skin["name"] if skin is not None else "梧小喵·黑猫"
+
+
 def load_config(path=CONFIG):
     data = {"x": None, "y": None, "scale": DEFAULT_SCALE}
     try:
@@ -265,6 +391,9 @@ def load_config(path=CONFIG):
         scale = raw.get("scale")
         if isinstance(scale, (int, float)) and scale in SCALES:
             data["scale"] = float(scale)
+        skin = raw.get("skin")
+        if isinstance(skin, str) and skin.strip():
+            data["skin"] = skin.strip()
     return data
 
 
@@ -293,9 +422,53 @@ class Cat:
             ctypes.c_double, ctypes.c_double, ctypes.c_double]
         self.lib.qingwu_cat_render.argtypes = [
             ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        self.has_kind_api = hasattr(self.lib, "qingwu_pet_set_kind")
+        if self.has_kind_api:
+            self.lib.qingwu_pet_set_kind.argtypes = [ctypes.c_int]
+            self.lib.qingwu_pet_get_kind.restype = ctypes.c_int
+        self.has_skin_api = hasattr(self.lib, "qingwu_pet_set_skin_file")
+        if self.has_skin_api:
+            self.lib.qingwu_pet_set_skin_file.argtypes = [ctypes.c_char_p]
+            self.lib.qingwu_pet_set_skin_file.restype = ctypes.c_int
+            if hasattr(self.lib, "qingwu_pet_get_skin_name"):
+                self.lib.qingwu_pet_get_skin_name.restype = ctypes.c_char_p
+        self.theme_newyear = False
+        self._look = "black"
         self.lib.qingwu_cat_init()
         self.width = self.lib.qingwu_cat_view_width()
         self.height = self.lib.qingwu_cat_view_height()
+
+    def set_theme(self, newyear):
+        newyear = bool(newyear)
+        target = "mimi" if newyear else "black"
+        if getattr(self, "_look", None) == target:
+            self.theme_newyear = newyear
+            return False
+        self._look = target
+        self.theme_newyear = newyear
+        if self.has_kind_api:
+            self.lib.qingwu_pet_set_kind(1 if newyear else 0)
+        return True
+
+    def set_skin_file(self, path):
+        """Load a bundled community `.kurocat` skin; False keeps the old look."""
+        if not getattr(self, "has_skin_api", False):
+            return False
+        path = Path(path)
+        if not path.is_file():
+            return False
+        if not self.lib.qingwu_pet_set_skin_file(str(path).encode("utf-8")):
+            return False
+        self._look = "file:" + str(path)
+        self.theme_newyear = False
+        return True
+
+    def skin_name(self):
+        if getattr(self, "has_skin_api", False) and hasattr(
+                self.lib, "qingwu_pet_get_skin_name"):
+            name = self.lib.qingwu_pet_get_skin_name()
+            return name.decode("utf-8", "replace") if name else ""
+        return ""
 
     def tick(self, dt):
         self.lib.qingwu_cat_tick(dt)
@@ -319,7 +492,7 @@ class Cat:
 class PetSocket:
     """Binds the datagram socket and dispatches key/commit/quit lines."""
 
-    def __init__(self, on_key, on_commit, on_quit):
+    def __init__(self, on_key, on_commit, on_quit, on_skin=None):
         self.path = socket_path()
         self.sock = None
         self._lock = None
@@ -329,6 +502,7 @@ class PetSocket:
         self.on_key = on_key
         self.on_commit = on_commit
         self.on_quit = on_quit
+        self.on_skin = on_skin
 
     def start(self):
         if self.path is None:
@@ -381,6 +555,9 @@ class PetSocket:
                         self.on_key(keysym)
                     elif parts[0] == "commit":
                         self.on_commit()
+                    elif parts[0] == "skin" and len(parts) > 1:
+                        if self.on_skin is not None:
+                            self.on_skin(parts[1])
                     elif parts[0] == "quit":
                         # on_quit() closes the socket and removes this watch.
                         self.on_quit()
@@ -595,6 +772,41 @@ class PetWindow(Gtk.Window):
         pet_item.connect("activate", pet_stroke)
         menu.append(pet_item)
 
+        skin_item = Gtk.MenuItem(label="桌宠形象")
+        skin_menu = Gtk.Menu()
+        skin_group = [None]
+
+        def add_skin_radio(target_menu, label, choice):
+            if skin_group[0] is None:
+                item = Gtk.RadioMenuItem(label=label)
+                skin_group[0] = item
+            else:
+                item = Gtk.RadioMenuItem.new_with_label_from_widget(
+                    skin_group[0], label)
+            if choice == self.pet.skin_choice:
+                item.set_active(True)
+            item.connect("toggled", self.on_skin_toggled, choice)
+            target_menu.append(item)
+            return item
+
+        add_skin_radio(skin_menu, "自动（随输入法皮肤）", "auto")
+        add_skin_radio(skin_menu, "梧小喵·黑猫", "black")
+        add_skin_radio(skin_menu, "梧小咪·青梧新岁", "mimi")
+        community = load_pet_skins()
+        if community:
+            skin_menu.append(Gtk.SeparatorMenuItem())
+            more_item = Gtk.MenuItem(label="开源小猫（%d）" % len(community))
+            more_menu = Gtk.Menu()
+            for skin in community:
+                label = skin["name"]
+                if skin["author"]:
+                    label = "%s · %s" % (label, skin["author"])
+                add_skin_radio(more_menu, label, skin["id"])
+            more_item.set_submenu(more_menu)
+            skin_menu.append(more_item)
+        skin_item.set_submenu(skin_menu)
+        menu.append(skin_item)
+
         size_item = Gtk.MenuItem(label="大小")
         size_menu = Gtk.Menu()
         group = None
@@ -623,6 +835,14 @@ class PetWindow(Gtk.Window):
         for child in menu.get_children():
             child.show_all()
         return menu
+
+    def on_skin_toggled(self, item, choice):
+        if self.building_menu or not item.get_active():
+            return
+        if choice == getattr(self.pet, "skin_choice", "auto"):
+            return
+        if not self.pet.select_skin(choice):
+            LOG.warning("切换桌宠形象失败：%s", choice)
 
     def on_scale_toggled(self, item, scale):
         if self.building_menu:
@@ -662,8 +882,82 @@ class PetApp:
         self._pointer_bus = None
         self._pointer_bridge_failed_at = 0.0
         self._pointer_bridge_warned = False
-        self.socket = PetSocket(self.on_key, self.on_commit, self.quit)
+        self.socket = PetSocket(self.on_key, self.on_commit, self.quit,
+                                self.on_skin_command)
         self.quitting = False
+        self.theme_active = None
+        self.last_theme_check = 0.0
+        choice = self.config.get("skin", "auto")
+        if choice not in ("auto", "black", "mimi") and pet_skin_by_id(choice) is None:
+            choice = "auto"
+        self.skin_choice = choice
+        if choice == "auto":
+            self.refresh_theme(force=True)
+        else:
+            self.apply_manual_skin(choice)
+
+    def refresh_theme(self, force=False, now=None):
+        """Follow the active Fcitx skin: qingwu-2027 shows 梧小咪."""
+        if getattr(self, "skin_choice", "auto") != "auto":
+            return False
+        if now is None:
+            now = time.monotonic()
+        if not force and now - self.last_theme_check < THEME_CHECK_INTERVAL:
+            return False
+        self.last_theme_check = now
+        active = newyear_theme_active()
+        if active == self.theme_active:
+            return False
+        self.theme_active = active
+        self.cat.set_theme(active)
+        if getattr(self, "window", None) is not None:
+            self.window._region_dirty = True
+            self.wake()
+        LOG.info("桌宠切换：%s", "梧小咪·青梧新岁" if active else "梧小喵·黑猫")
+        return True
+
+    def apply_manual_skin(self, choice):
+        """Apply a manually selected pet look (classic / mimi / community)."""
+        if choice == "black":
+            self.cat.set_theme(False)
+            LOG.info("桌宠切换：梧小喵·黑猫")
+            return True
+        if choice == "mimi":
+            self.cat.set_theme(True)
+            LOG.info("桌宠切换：梧小咪·青梧新岁")
+            return True
+        skin = pet_skin_by_id(choice)
+        if skin is None or not self.cat.set_skin_file(skin["path"]):
+            LOG.warning("无法加载桌宠皮肤：%s", choice)
+            return False
+        LOG.info("桌宠切换：%s（%s）", skin["name"], skin["author"])
+        return True
+
+    def on_skin_command(self, choice):
+        if not self.select_skin(choice):
+            LOG.warning("切换桌宠形象失败：%s", choice)
+
+    def select_skin(self, choice, save=True):
+        """Switch the desktop pet look and persist it in pet.json."""
+        catalog = load_pet_skins()
+        if choice not in ("auto", "black", "mimi") and pet_skin_by_id(
+                choice, catalog) is None:
+            return False
+        self.skin_choice = choice
+        if choice == "auto":
+            self.theme_active = None
+            self.last_theme_check = 0.0
+            self.refresh_theme(force=True)
+        elif not self.apply_manual_skin(choice):
+            self.skin_choice = "auto"
+            return False
+        self.config["skin"] = choice
+        if getattr(self, "window", None) is not None:
+            self.window._region_dirty = True
+        self.wake()
+        if save:
+            save_config(self.config)
+        return True
 
     def ensure_pointer_tracking(self):
         if not gnome_wayland_session():
@@ -747,6 +1041,7 @@ class PetApp:
         if self.paused:
             return True
         now = time.monotonic()
+        self.refresh_theme(now=now)
         dt = min(max(now - self.last_tick, 0.0), 0.12)
         self.last_tick = now
         self._pointer_dt = min(self._pointer_dt + dt, 0.12)
@@ -808,8 +1103,15 @@ def describe(lib_path=None):
                 running = True
             finally:
                 os.close(lock)
+    newyear = newyear_theme_active()
+    choice = config.get("skin", "auto")
+    if choice not in ("auto", "black", "mimi") and pet_skin_by_id(choice) is None:
+        choice = "auto"
     print("pet=%s lib=%s view=%dx%d" % (
-        "梧小喵·黑猫", cat.path, cat.width, cat.height))
+        pet_display_name(choice, newyear), cat.path, cat.width, cat.height))
+    print("theme=%s skin=%s pet_skin=%s" % (
+        "newyear" if newyear else "classic", current_skin() or "default",
+        choice))
     print("socket=%s running=%s" % (path, running))
     print("config=%s" % json.dumps(config, ensure_ascii=False))
     print("display=%s gtk=%s cairo=%s pointer=%s" % (
@@ -828,7 +1130,32 @@ def main():
     if args == ["--check"]:
         return describe()
     if args in (["--help"], ["-h"]):
-        print("用法：qingwu-pet [--check | --quit]")
+        print("用法：qingwu-pet [--check | --quit | --set-skin <形象>]")
+        print("形象：auto | black | mimi | 皮肤 id（如 nuomituan）")
+        return 0
+    if len(args) == 2 and args[0] == "--set-skin":
+        choice = args[1].strip()
+        catalog = load_pet_skins()
+        if choice not in ("auto", "black", "mimi") and pet_skin_by_id(
+                choice, catalog) is None:
+            print("未知桌宠形象：%s" % choice, file=sys.stderr)
+            print("可选：auto, black, mimi, %s" %
+                  ", ".join(s["id"] for s in catalog), file=sys.stderr)
+            return 2
+        config = load_config()
+        config["skin"] = choice
+        save_config(config)
+        path = socket_path()
+        if path is not None:
+            sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            try:
+                sender.sendto(("skin " + choice).encode("utf-8"), str(path))
+            except OSError:
+                pass
+            finally:
+                sender.close()
+        print("桌宠形象已设为 %s（%s）" % (
+            pet_display_name(choice, skins=catalog), choice))
         return 0
     if args == ["--quit"]:
         path = socket_path()

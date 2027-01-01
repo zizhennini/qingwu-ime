@@ -1,0 +1,16 @@
+{
+  "formatVersion": 1,
+  "name": "青梧新岁",
+  "author": "青梧输入法",
+  "colors": {
+    "base": "#400A0E",
+    "deck": "#A31B22",
+    "key": "#FFF7EF",
+    "keyBorder": "#C53030",
+    "accent": "#C53030",
+    "mouseBody": "#C53030",
+    "mouseBorder": "#560A10",
+    "wheel": "#F4C35C",
+    "darkText": true
+  }
+}

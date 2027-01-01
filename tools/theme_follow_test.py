@@ -540,7 +540,7 @@ def check_menu_structure(tray):
             "中 / 英切换", "输入法…", "候选词个数…",
             "候选窗布局（点击切换）", "双拼…", "模糊音…",
         ] + boolean_labels + [
-            "词库与备份…", "桌宠", "皮肤…",
+            "词库与备份…", "桌宠", "桌宠形象…", "皮肤…",
             "诊断信息…", "重新启动 Fcitx5", "退出托盘",
         ]
         labels = [item.get_label() for item in children
@@ -574,7 +574,7 @@ def check_menu_structure(tray):
         for needed in ("中 / 英切换", "输入法", "候选词个数", "候选窗布局",
                        "双拼", "模糊音", "输入选项",
                        "编辑自定义短语…", "清理用户词库…", "备份与恢复",
-                       "桌宠", "皮肤", "2027 新岁特效", "诊断信息…",
+                       "桌宠", "桌宠形象", "皮肤", "2027 新岁特效", "诊断信息…",
                        "重新启动 Fcitx5", "退出托盘"):
             check(needed in labels,
                   "nested menu exposes %s directly" % needed)
@@ -583,9 +583,16 @@ def check_menu_structure(tray):
                     if isinstance(item, Gtk.MenuItem) and
                     item.get_submenu() is not None}
         check(set(("输入法", "候选词个数", "候选窗布局", "双拼", "模糊音",
-                   "输入选项", "备份与恢复", "皮肤", "2027 新岁特效"))
+                   "输入选项", "备份与恢复", "桌宠形象", "皮肤", "2027 新岁特效"))
               <= set(submenus),
               "nested menu groups quick choices into submenus")
+        pet_labels = [item.get_label() for item in
+                      submenus["桌宠形象"].get_children()
+                      if isinstance(item, Gtk.MenuItem)]
+        check("自动（随输入法皮肤）" in pet_labels and
+              "梧小咪·青梧新岁" in pet_labels and
+              any(label.startswith("开源小猫（") for label in pet_labels),
+              "nested pet-look submenu lists built-ins and community kittens")
         option_labels = [item.get_label() for item in
                          submenus["输入选项"].get_children()
                          if isinstance(item, Gtk.MenuItem)]
@@ -679,6 +686,64 @@ def check_menu_mode(tray):
             os.environ["QINGWU_TRAY_MENU"] = original_override
 
 
+def check_pet_skin_menu(tray):
+    """Tray pet-look menu shares the catalog and persists choices safely."""
+    skins = tray.pet_skins()
+    options = dict(tray.pet_skin_options())
+    check(len(skins) >= 16 and "nuomituan" in {s["id"] for s in skins},
+          "tray finds all 16 community kitten skins")
+    check("auto" in options and "black" in options and "mimi" in options and
+          any(value == "nuomituan" for value in options),
+          "tray pet-look options include built-ins and community skins")
+    with tempfile.TemporaryDirectory(prefix="qingwu-pet-menu-") as tmp:
+        old_config = tray.PET_CONFIG
+        old_sock = tray.socket.socket
+        old_running = tray.pet_running
+        old_paths = tray.pet_paths
+        sent = []
+
+        class FakeSock:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def sendto(self, data, path):
+                sent.append((data, path))
+
+            def close(self):
+                pass
+
+        try:
+            tray.PET_CONFIG = Path(tmp) / "pet.json"
+            tray.PET_CONFIG.write_text(
+                json.dumps({"x": 11, "y": 22, "scale": 1.25}),
+                encoding="utf-8")
+            tray.socket.socket = FakeSock
+            tray.pet_running = lambda: True
+            tray.pet_paths = lambda: (Path(tmp) / "pet.lock",
+                                      Path(tmp) / "pet.sock")
+            check(tray.pet_load_choice() == "auto",
+                  "tray defaults the pet look to auto")
+            check(tray.switch_pet_skin("nuomituan") is True,
+                  "tray switches the pet to a community kitten")
+            saved = json.loads(tray.PET_CONFIG.read_text(encoding="utf-8"))
+            check(saved == {"x": 11, "y": 22, "scale": 1.25,
+                            "skin": "nuomituan"},
+                  "tray pet switch keeps position and scale")
+            check(sent and sent[-1][0] == b"skin nuomituan" and
+                  sent[-1][1].endswith("pet.sock"),
+                  "tray notifies the running pet over its socket")
+            check(tray.pet_load_choice() == "nuomituan" and
+                  tray.pet_choice_label("nuomituan") == "糯米团",
+                  "tray reads back the saved pet look label")
+            check(tray.switch_pet_skin("not-a-skin") is False,
+                  "tray rejects unknown pet looks")
+        finally:
+            tray.PET_CONFIG = old_config
+            tray.socket.socket = old_sock
+            tray.pet_running = old_running
+            tray.pet_paths = old_paths
+
+
 def main():
     if len(sys.argv) != 2:
         print("usage: %s QINGWU_TRAY" % sys.argv[0], file=sys.stderr)
@@ -737,6 +802,7 @@ def main():
     check_takeover(tray)
     check_menu_mode(tray)
     check_menu_structure(tray)
+    check_pet_skin_menu(tray)
 
     if FAILURES:
         print("%d theme assertion(s) failed" % len(FAILURES), file=sys.stderr)
