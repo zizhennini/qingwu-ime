@@ -70,6 +70,7 @@
 
 - 登录后 `qingwu-pet` 在桌面右下角显示「梧小喵」，**只在青梧输入法里打字时反应**：待机呼吸眨眼、眼睛和脑袋跟着鼠标大幅转动（2.4 倍跟随）、每颗键都由对应爪尖敲在键帽上、上屏甩尾、长空闲趴下睡觉
 - 黑猫由 [KuroCat](https://github.com/chanke17/KuroCat) 的 MIT Cairo 渲染器与 CatPhysics 实时绘制，署名见 `third_party/kurocat/NOTICE.txt`；窗口、拖动、菜单与输入联动均为青梧自有实现
+- 渲染器按输出尺寸缓存键帽静态图形，鼠标查询与透明点击区按需刷新，减少驻留 CPU 与逐帧绘制开销
 - 按住拖动换位置，单击摸头；右键菜单可调大小（75% / 100% / 125%）、暂停动画、退出
 - 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
 - GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；鼠标跟随通过随包附带的 GNOME Shell 扩展「青梧指针桥」读取全局指针，`qingwu-pet` 首次运行会自动安装并启用，注销重新登录一次后生效（可在「扩展」中停用），扩展不可用时回退到 X11 查询；X11 会话完全原生
@@ -429,7 +430,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、标点成对、繁体中文、`enable_memory`、`enable_bigram`、`enable_mixed` 与 10 位模糊音掩码，拒绝非布尔值） |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
-| `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、socket 与退出流程；缺 Gtk 时跳过 |
+| `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏）、位置与大小配置、按帧采样与点击区节流、socket 与退出流程；缺 Gtk 时跳过 |
 | `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑，以及「诊断信息…」共用的 `--check` 报告与清理用户词库的成功 / 失败 / 缺少工具路径；缺 Gtk / AppIndicator 时跳过 |
 | `theme_audit` | 只读审计 12 套 Fcitx 4 皮肤与 Fcitx 5 主题：UTF-8 无 BOM、中英文名称与描述、`RespectDPI` / `ScaleWithDPI`、9-patch 边距与 `ShadowPad + PanelRadius` / 胶囊圆角 / `ContentMargin` 几何一致，以及 Fcitx 5 正文 / 拼音 / 首候选胶囊与 Fcitx 4 输入文字 / 提示对比度 ≥ 4.5；缺 Pillow 时跳过 |
 | `fcitx_candidate_abi` | Fcitx 4 候选词 ABI 契约（仅 Fcitx 4 构建） |

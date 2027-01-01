@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 FAILURES = []
@@ -122,6 +123,143 @@ def check_pointer_scaling(pet):
           "125% window pixels map back to the 240px viewport")
     check(pet.viewport_position((180.0, 90.0), 0.75) == (240.0, 120.0),
           "75% window pixels map back to the 240px viewport")
+
+
+def check_tick_scheduling(pet):
+    """Pointer polling stays on frame boundaries, while motion still wakes."""
+    real_time = pet.time
+    clock = [1.0]
+    positions = [(100.0, 100.0), (100.0, 100.0),
+                 (200.0, 50.0), (200.0, 50.0)]
+
+    class FakeCat:
+        def __init__(self):
+            self.pointer_calls = []
+            self.ticks = []
+
+        def pointer(self, x, y, dt):
+            self.pointer_calls.append((x, y, dt))
+
+        def tick(self, dt):
+            self.ticks.append(dt)
+
+    class FakeWindow:
+        def __init__(self):
+            self.scale = 1.0
+            self.paints = 0
+
+        def paint(self):
+            self.paints += 1
+
+    app = object.__new__(pet.PetApp)
+    app.paused = False
+    app.cat = FakeCat()
+    app.window = FakeWindow()
+    app.last_tick = 0.9
+    app.last_active = 0.0
+    app.last_paint = 0.0
+    app.last_pointer = None
+    app._pointer_dt = 0.0
+    app.pointer = lambda: positions.pop(0)
+    app.wake = lambda: setattr(app, "last_active", clock[0])
+    pet.time = types.SimpleNamespace(monotonic=lambda: clock[0])
+    try:
+        app.tick()
+        check(len(app.cat.pointer_calls) == 1 and app.window.paints == 1,
+              "a frame due after inactivity polls the pointer and paints")
+        check(app.last_active == 1.0 and app.last_pointer == (100.0, 100.0),
+              "first pointer position wakes the pet")
+        check(abs(app.cat.pointer_calls[0][2] - 0.1) < 1e-9,
+              "pointer speed uses accumulated elapsed time")
+
+        clock[0] = 1.02
+        app.tick()
+        check(len(app.cat.pointer_calls) == 1 and app.window.paints == 1 and
+              len(app.cat.ticks) == 2,
+              "ticks between frames advance physics without polling or painting")
+
+        clock[0] = 1.06
+        app.tick()
+        check(len(app.cat.pointer_calls) == 2 and app.window.paints == 2,
+              "the next due frame polls the pointer without an extra wake")
+        check(app.last_active == 1.0 and
+              abs(app.cat.pointer_calls[-1][2] - 0.06) < 1e-9,
+              "stationary pointer keeps the accumulated sample interval")
+        check(len(app.cat.pointer_calls[1]) == 3 and
+              app.cat.pointer_calls[1][:2] == (100.0, 100.0),
+              "viewport pointer coordinates are passed to physics")
+
+        clock[0] = 1.10
+        app.tick()
+        check(len(app.cat.pointer_calls) == 3 and app.window.paints == 3,
+              "due frame polls and paints")
+        check(app.last_active == 1.10 and app.last_pointer == (200.0, 50.0),
+              "pointer motion on a frame boundary wakes the pet")
+
+        clock[0] = 1.14
+        app.tick()
+        check(len(app.cat.pointer_calls) == 4 and app.window.paints == 4,
+              "woken pet polls and paints at the active frame rate")
+
+        app.paused = True
+        ticks = len(app.cat.ticks)
+        app.tick()
+        check(len(app.cat.ticks) == ticks,
+              "paused ticks do nothing")
+    finally:
+        pet.time = real_time
+
+
+def check_input_region_throttle(pet):
+    """Rebuilding the clickable silhouette is throttled, but new surfaces immediate."""
+    real_time = pet.time
+    clock = [1.0]
+
+    class FakeCat:
+        def render(self, buffer, width, height):
+            pass
+
+    class FakeWindow:
+        def __init__(self):
+            self.buffer = object()
+            self.surface = pet.cairo.ImageSurface(
+                pet.cairo.FORMAT_ARGB32, 16, 16)
+            self.pet = types.SimpleNamespace(cat=FakeCat())
+            self._last_region_update = 0.0
+            self._region_dirty = True
+            self.regions = 0
+            self.draws = 0
+
+        def frame_size(self):
+            return 16
+
+        def input_shape_combine_region(self, region):
+            self.regions += 1
+
+        def queue_draw(self):
+            self.draws += 1
+
+    window = FakeWindow()
+    pet.time = types.SimpleNamespace(monotonic=lambda: clock[0])
+    try:
+        pet.PetWindow.paint(window)
+        check(window.regions == 1 and window.draws == 1,
+              "first paint uploads the input region")
+        clock[0] = 1.02
+        pet.PetWindow.paint(window)
+        check(window.regions == 1 and window.draws == 2,
+              "input region updates are throttled between frames")
+        clock[0] = 1.10
+        pet.PetWindow.paint(window)
+        check(window.regions == 2 and window.draws == 3,
+              "input region refreshes after its interval")
+        window._region_dirty = True
+        clock[0] = 1.11
+        pet.PetWindow.paint(window)
+        check(window.regions == 3 and window.draws == 4,
+              "surface changes refresh the input region immediately")
+    finally:
+        pet.time = real_time
 
 
 def check_pointer_shapes(pet):
@@ -338,6 +476,8 @@ def main():
     check_keymap(lib)
     check_frame_interval(pet)
     check_pointer_scaling(pet)
+    check_tick_scheduling(pet)
+    check_input_region_throttle(pet)
     check_pointer_shapes(pet)
     check_pointer_bridge(pet)
     check_extension_bundle(pet)

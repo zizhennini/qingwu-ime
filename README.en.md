@@ -70,6 +70,7 @@
 
 - `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, eyes and head following the pointer with 2.4x amplified motion, the matching paw landing on the key that was actually pressed, a tail flick on commit, and a nap after a long pause
 - The black cat is drawn live by [KuroCat](https://github.com/chanke17/KuroCat)'s MIT Cairo renderer and CatPhysics (attribution in `third_party/kurocat/NOTICE.txt`); the window, dragging, menu and input plumbing are Qingwu's own
+- The renderer caches static keycap masks at the output scale, and pointer queries and transparent click regions refresh on demand, reducing resident CPU and per-frame drawing cost
 - Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
 - The tray「桌宠」toggle shows or hides it at any time; position and size live in `~/.config/qingwu/pet.json`
 - On GNOME Wayland it positions itself through XWayland (the same mechanism as the candidate window), so fractional scaling may look slightly soft; pointer tracking uses the bundled GNOME Shell extension “Qingwu Pointer Bridge”, which `qingwu-pet` installs and enables on first run (log out and back in once to activate it; it can be disabled in Extensions), falling back to X11 queries when unavailable; X11 sessions are fully native
@@ -432,7 +433,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 | `theme_follow` | Tray light/dark skin selection plus the shared `--check` report used by “诊断信息…” and the success / failure / missing-tool paths for clearing the user dictionary; skipped when Gtk / AppIndicator is unavailable |
 | `theme_audit` | Read-only audit of the 12 Fcitx 4 skins and Fcitx 5 themes: UTF-8 without BOM, Chinese/English names and descriptions, `RespectDPI` / `ScaleWithDPI`, 9-patch margins matching `ShadowPad + PanelRadius` / pill corners / `ContentMargin`, and contrast ≥ 4.5 for Fcitx 5 normal text, preedit and selected pill plus Fcitx 4 input text and hints; skipped when Pillow is unavailable |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
-| `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, socket and shutdown; skipped without Gtk |
+| `pet_ui` | Renderer binding (keys / pointer / commit), position and scale config, frame-boundary pointer sampling and click-region throttling, socket and shutdown; skipped without Gtk |
 | `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
 | `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, quick symbols, local toolbox (`-` / `=` as calculator operators while still paging outside it, RMB uppercase, Unicode, UUID), take-character-from-word, paired brackets, Caps Lock, live double-pinyin and fuzzy-pinyin switching, traditional output live toggle (candidate list and commits), config hot reload (inotify and `reloadConfig` paths), staged user-dictionary hot reload, shortcuts (application shortcut passthrough plus composing undo / redo / paging / clear), `Ctrl+Space` deactivation/reactivation |
 

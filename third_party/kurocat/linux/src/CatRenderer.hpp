@@ -1848,6 +1848,259 @@ private:
         return { top, skirt, dark ? 0.16 : 0.55 };
     }
 
+    // Keycap geometry is identical from frame to frame; only the colours and the
+    // pressed key's inset move.  Pre-rasterise the static shapes once per device
+    // scale into A8 coverage masks so each frame is a handful of mask blits
+    // instead of ~126 antialiased rounded paths + strokes.
+    struct KeycapMask {
+        cairo_surface_t* surface = nullptr;
+        int x = 0, y = 0, w = 0, h = 0;
+    };
+    struct KeycapMaskSet {
+        KeycapMask skirt, borderThin, borderThick, top, highlight, legend, bloom;
+        void clear() {
+            for (KeycapMask* m : { &skirt, &borderThin, &borderThick, &top, &highlight, &legend, &bloom }) {
+                if (m->surface) { cairo_surface_destroy(m->surface); m->surface = nullptr; }
+                m->x = m->y = m->w = m->h = 0;
+            }
+        }
+    };
+    struct KeyboardMaskCache {
+        bool valid = false;
+        double sx = 0.0, sy = 0.0;
+        bool level = true;
+        bool showLegends = true;
+        bool flipped = false;
+        std::vector<KeycapMaskSet> keys;
+        void clear() {
+            for (auto& k : keys) k.clear();
+            keys.clear();
+            valid = false;
+        }
+        ~KeyboardMaskCache() { clear(); }
+    };
+    static KeyboardMaskCache& keyboardMaskCache() {
+        static KeyboardMaskCache cache;
+        return cache;
+    }
+
+    // Draws the legend glyph with the current source colour.  Used both by the
+    // live path (pressed keys / fallback transforms) and the mask baker.
+    static void drawKeycapLegendGlyph(cairo_t* cr, const VisualKeycap& cap,
+                                      Pt kTL, Pt kTR, Pt kBR, Pt kBL,
+                                      float su0, float su1, float tv0, float tv1,
+                                      bool flipped) {
+        bool isSpace = (cap.key == PhysicalKey::Space);
+        std::string legend = isSpace ? std::string("space") : keycapLegend(cap.key);
+        if (legend.empty()) return;
+        double cx = (kTL.x + kTR.x + kBR.x + kBL.x) * 0.25;
+        double cy = (kTL.y + kTR.y + kBR.y + kBL.y) * 0.25;
+        if (isSpace) {
+            // The spacebar sits right under the cat: its legs hide the middle, and an
+            // unlabeled visible end looked like an odd blank patch beside the cat.
+            // Label the end that stays visible instead.
+            Pt sp = KeyboardLayout::screenQuadPoint(su0 + (su1 - su0) * 0.82f, (tv0 + tv1) * 0.5f);
+            cx = sp.x;
+            cy = sp.y;
+        }
+        // Count characters, not UTF-8 bytes, so ⇧ ⌫ ↑ get the single-glyph size like on macOS / Windows.
+        const double legendSize = g_utf8_strlen(legend.c_str(), -1) <= 1 ? 5.2 : 3.8;
+        cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+        cairo_set_font_size(cr, legendSize);
+        cairo_text_extents_t ext;
+        cairo_text_extents(cr, legend.c_str(), &ext);
+        cairo_save(cr);
+        cairo_translate(cr, cx, cy);
+        // Keyboard faces the cat (180°), so legends read upright from the cat's seat.
+        cairo_rotate(cr, KeyboardLayout::levelKeyboard() ? 3.14159265358979 : (3.14159265358979 + 0.052));
+        if (flipped) cairo_scale(cr, -1.0, 1.0);
+        if (cap.key == PhysicalKey::Enter) {
+            cairo_set_line_width(cr, 1.05);
+            cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+            cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+            cairo_move_to(cr, 3.2, -2.0);
+            cairo_line_to(cr, 3.2, 1.2);
+            cairo_line_to(cr, -3.0, 1.2);
+            cairo_stroke(cr);
+            cairo_move_to(cr, -1.1, -0.5);
+            cairo_line_to(cr, -3.2, 1.2);
+            cairo_line_to(cr, -1.1, 2.9);
+            cairo_stroke(cr);
+        } else if (g_str_is_ascii(legend.c_str())) {
+            // Measured above, before the rotation: Cairo's toy-font extents depend on the CTM.
+            cairo_move_to(cr, -(ext.width * 0.5 + ext.x_bearing), -(ext.height * 0.5 + ext.y_bearing));
+            cairo_show_text(cr, legend.c_str());
+        } else {
+            drawCenteredLabel(cr, legend, legendSize);
+        }
+        cairo_restore(cr);
+    }
+
+    static bool keyboardMaskTransform(cairo_t* cr, double& sx, double& sy, int& tx, int& ty) {
+        cairo_matrix_t m;
+        cairo_get_matrix(cr, &m);
+        if (std::fabs(m.xy) > 1e-9 || std::fabs(m.yx) > 1e-9) return false;
+        if (m.xx <= 0.0 || m.yy <= 0.0) return false;
+        if (cairo_get_antialias(cr) != CAIRO_ANTIALIAS_BEST) return false;
+        if (cairo_get_operator(cr) != CAIRO_OPERATOR_OVER) return false;
+        if (cairo_get_fill_rule(cr) != CAIRO_FILL_RULE_WINDING) return false;
+        if (cairo_get_line_join(cr) != CAIRO_LINE_JOIN_ROUND) return false;
+        if (cairo_get_line_cap(cr) != CAIRO_LINE_CAP_BUTT) return false;
+        double rx = std::round(m.x0), ry = std::round(m.y0);
+        if (std::fabs(m.x0 - rx) > 1e-4 || std::fabs(m.y0 - ry) > 1e-4) return false;
+        sx = m.xx;
+        sy = m.yy;
+        tx = (int)rx;
+        ty = (int)ry;
+        return true;
+    }
+
+    static cairo_t* beginKeyMask(cairo_surface_t* surface, double sx, double sy, int ox, int oy) {
+        cairo_t* mc = cairo_create(surface);
+        cairo_set_operator(mc, CAIRO_OPERATOR_SOURCE);
+        cairo_set_source_rgba(mc, 0, 0, 0, 0);
+        cairo_paint(mc);
+        cairo_set_operator(mc, CAIRO_OPERATOR_OVER);
+        cairo_set_antialias(mc, CAIRO_ANTIALIAS_BEST);
+        cairo_set_fill_rule(mc, CAIRO_FILL_RULE_WINDING);
+        cairo_set_line_join(mc, CAIRO_LINE_JOIN_ROUND);
+        cairo_set_line_cap(mc, CAIRO_LINE_CAP_BUTT);
+        cairo_matrix_t mat;
+        cairo_matrix_init(&mat, sx, 0.0, 0.0, sy, -ox, -oy);
+        cairo_set_matrix(mc, &mat);
+        cairo_set_source_rgba(mc, 1, 1, 1, 1);
+        return mc;
+    }
+
+    template <typename Draw>
+    static KeycapMask makeKeyMask(int ox, int oy, int w, int h, double sx, double sy, Draw&& draw) {
+        KeycapMask mask;
+        mask.surface = cairo_image_surface_create(CAIRO_FORMAT_A8, w, h);
+        if (cairo_surface_status(mask.surface) != CAIRO_STATUS_SUCCESS) {
+            cairo_surface_destroy(mask.surface);
+            mask.surface = nullptr;
+            return mask;
+        }
+        mask.x = ox; mask.y = oy; mask.w = w; mask.h = h;
+        cairo_t* mc = beginKeyMask(mask.surface, sx, sy, ox, oy);
+        draw(mc);
+        cairo_destroy(mc);
+        cairo_surface_mark_dirty(mask.surface);
+        return mask;
+    }
+
+    static bool rebuildKeyboardMasks(KeyboardMaskCache& cache, double sx, double sy, bool showLegends, bool flipped) {
+        cache.clear();
+        cache.sx = sx; cache.sy = sy;
+        cache.level = KeyboardLayout::levelKeyboard();
+        cache.showLegends = showLegends;
+        cache.flipped = flipped;
+        cache.keys.resize(KeyboardLayout::keycaps().size());
+        const KeycapInset rest = keycapInset(0.0f);
+        bool complete = true;
+        size_t idx = 0;
+        for (const auto& cap : KeyboardLayout::keycaps()) {
+            float su0 = (1.0f - (cap.xUnits + cap.widthUnits)) + 0.0028f;
+            float su1 = (1.0f - cap.xUnits) - 0.0028f;
+            float sv0 = (1.0f - (cap.row + 1) / 5.0f) + 0.014f;
+            float sv1 = (1.0f - cap.row / 5.0f) - 0.014f;
+            Pt fTL = KeyboardLayout::screenQuadPoint(su0, sv0);
+            Pt fTR = KeyboardLayout::screenQuadPoint(su1, sv0);
+            Pt fBR = KeyboardLayout::screenQuadPoint(su1, sv1);
+            Pt fBL = KeyboardLayout::screenQuadPoint(su0, sv1);
+            const float tv0 = sv0 + rest.top, tv1 = sv1 - rest.bottom;
+            Pt kTL = KeyboardLayout::screenQuadPoint(su0 + rest.side, tv0);
+            Pt kTR = KeyboardLayout::screenQuadPoint(su1 - rest.side, tv0);
+            Pt kBR = KeyboardLayout::screenQuadPoint(su1 - rest.side, tv1);
+            Pt kBL = KeyboardLayout::screenQuadPoint(su0 + rest.side, tv1);
+            float minX = std::min({fTL.x, fTR.x, fBR.x, fBL.x}) - 4.0f;
+            float maxX = std::max({fTL.x, fTR.x, fBR.x, fBL.x}) + 4.0f;
+            float minY = std::min({fTL.y, fTR.y, fBR.y, fBL.y}) - 4.0f;
+            float maxY = std::max({fTL.y, fTR.y, fBR.y, fBL.y}) + 4.0f;
+            int ox = (int)std::floor(minX * sx) - 1;
+            int oy = (int)std::floor(minY * sy) - 1;
+            int ex = (int)std::ceil(maxX * sx) + 1;
+            int ey = (int)std::ceil(maxY * sy) + 1;
+            int w = std::max(1, ex - ox), h = std::max(1, ey - oy);
+            KeycapMaskSet& set = cache.keys[idx++];
+            set.skirt = makeKeyMask(ox, oy, w, h, sx, sy, [&](cairo_t* mc) {
+                drawRoundedQuadPath(mc, fTL, fTR, fBR, fBL, 1.6);
+                cairo_fill(mc);
+            });
+            set.borderThin = makeKeyMask(ox, oy, w, h, sx, sy, [&](cairo_t* mc) {
+                drawRoundedQuadPath(mc, fTL, fTR, fBR, fBL, 1.6);
+                cairo_set_line_width(mc, 0.65);
+                cairo_stroke(mc);
+            });
+            set.borderThick = makeKeyMask(ox, oy, w, h, sx, sy, [&](cairo_t* mc) {
+                drawRoundedQuadPath(mc, fTL, fTR, fBR, fBL, 1.6);
+                cairo_set_line_width(mc, 1.0);
+                cairo_stroke(mc);
+            });
+            set.top = makeKeyMask(ox, oy, w, h, sx, sy, [&](cairo_t* mc) {
+                drawRoundedQuadPath(mc, kTL, kTR, kBR, kBL, 1.2);
+                cairo_fill(mc);
+            });
+            set.highlight = makeKeyMask(ox, oy, w, h, sx, sy, [&](cairo_t* mc) {
+                cairo_move_to(mc, kTL.x + 0.4, kTL.y + 0.35);
+                cairo_line_to(mc, kTR.x - 0.4, kTR.y + 0.35);
+                cairo_set_line_width(mc, 0.55);
+                cairo_stroke(mc);
+            });
+            if (showLegends) {
+                bool isSpace = (cap.key == PhysicalKey::Space);
+                std::string legend = isSpace ? std::string("space") : keycapLegend(cap.key);
+                if (!legend.empty()) {
+                    set.legend = makeKeyMask(ox, oy, w, h, sx, sy, [&](cairo_t* mc) {
+                        drawKeycapLegendGlyph(mc, cap, kTL, kTR, kBR, kBL,
+                                              su0, su1, tv0, tv1, flipped);
+                    });
+                }
+            }
+            // Under-key bloom mask: exact device-space copy of the radial falloff.
+            double kcx = (fTL.x + fTR.x + fBR.x + fBL.x) * 0.25;
+            double kcy = (fTL.y + fTR.y + fBR.y + fBL.y) * 0.25;
+            {
+                float bMinX = (float)kcx - 17.0f, bMaxX = (float)kcx + 17.0f;
+                float bMinY = (float)kcy - 12.5f, bMaxY = (float)kcy + 12.5f;
+                int box = (int)std::floor(bMinX * sx) - 1;
+                int boy = (int)std::floor(bMinY * sy) - 1;
+                int bex = (int)std::ceil(bMaxX * sx) + 1;
+                int bey = (int)std::ceil(bMaxY * sy) + 1;
+                int bw = std::max(1, bex - box), bh = std::max(1, bey - boy);
+                set.bloom = makeKeyMask(box, boy, bw, bh, sx, sy, [&](cairo_t* mc) {
+                    cairo_save(mc);
+                    cairo_translate(mc, kcx, kcy);
+                    cairo_scale(mc, 15.0, 10.5);
+                    cairo_pattern_t* pb = cairo_pattern_create_radial(0, 0, 0, 0, 0, 1);
+                    cairo_pattern_add_color_stop_rgba(pb, 0, 0, 0, 0, 1);
+                    cairo_pattern_add_color_stop_rgba(pb, 1, 0, 0, 0, 0);
+                    cairo_set_source(mc, pb);
+                    cairo_arc(mc, 0, 0, 1, 0, PI * 2.0);
+                    cairo_fill(mc);
+                    cairo_pattern_destroy(pb);
+                    cairo_restore(mc);
+                });
+            }
+            if (!set.skirt.surface || !set.borderThin.surface || !set.borderThick.surface ||
+                !set.top.surface || !set.highlight.surface || !set.bloom.surface) {
+                complete = false;
+            }
+        }
+        if (!complete) {
+            cache.clear();
+            return false;
+        }
+        cache.valid = true;
+        return true;
+    }
+
+    static void blitKeyMask(cairo_t* cr, const KeycapMask& mask, int tx, int ty, RGBA colour) {
+        if (!mask.surface) return;
+        cairo_set_source_rgba(cr, colour.r, colour.g, colour.b, colour.a);
+        cairo_mask_surface(cr, mask.surface, mask.x + tx, mask.y + ty);
+    }
+
     static void drawKeyboard(cairo_t* cr, const CatPhysics& physics, const KeyboardSkinSpec& kbSkin, EyeColorTheme eyeTheme, bool showLegends, bool marquee, bool flipped = false) {
         Pt tl = KeyboardLayout::screenQuadPoint(-0.012f, -0.04f);
         Pt tr = KeyboardLayout::screenQuadPoint(1.012f, -0.04f);
@@ -1917,7 +2170,25 @@ private:
             cairo_restore(cr);
         }
 
+        double maskSx = 0.0, maskSy = 0.0;
+        int maskTx = 0, maskTy = 0;
+        bool useMasks = keyboardMaskTransform(cr, maskSx, maskSy, maskTx, maskTy);
+        KeyboardMaskCache* maskCache = nullptr;
+        if (useMasks) {
+            maskCache = &keyboardMaskCache();
+            if (!maskCache->valid || maskCache->sx != maskSx || maskCache->sy != maskSy ||
+                maskCache->level != KeyboardLayout::levelKeyboard() ||
+                maskCache->showLegends != showLegends || maskCache->flipped != flipped ||
+                maskCache->keys.size() != KeyboardLayout::keycaps().size()) {
+                useMasks = rebuildKeyboardMasks(*maskCache, maskSx, maskSy, showLegends, flipped);
+            }
+        }
+        cairo_matrix_t userMatrix;
+        cairo_get_matrix(cr, &userMatrix);
+        if (useMasks) cairo_identity_matrix(cr);
+        size_t keyIndex = 0;
         for (const auto& cap : KeyboardLayout::keycaps()) {
+            size_t currentIndex = keyIndex++;
             float glow = 0.0f;
             auto it = physics.keyGlow.find(cap.key);
             if (it != physics.keyGlow.end()) glow = it->second;
@@ -1955,6 +2226,42 @@ private:
             if (glow > 0.02f) fill = blend(fill, glowCol, glow * 0.55);
             const KeycapShades shades = keycapShades(fill);
 
+            const bool pressed = glow > 0.001f;
+            if (useMasks && !pressed) {
+                const KeycapMaskSet& masks = maskCache->keys[currentIndex];
+                blitKeyMask(cr, masks.skirt, maskTx, maskTy, shades.skirt);
+                if (mq > 0.10f) {
+                    RGBA border = mqCol;
+                    border.a = std::min(0.84f, mq * 0.84f);
+                    blitKeyMask(cr, masks.borderThick, maskTx, maskTy, border);
+                } else {
+                    blitKeyMask(cr, masks.borderThin, maskTx, maskTy, borderCol);
+                }
+                blitKeyMask(cr, masks.top, maskTx, maskTy, shades.top);
+                blitKeyMask(cr, masks.highlight, maskTx, maskTy, {1.0, 1.0, 1.0, shades.highlight});
+                if (showLegends) {
+                    RGBA lc;
+                    if (cap.isAmberAccent) {
+                        lc = kbSkin.accent.luminance() >= 0.45
+                            ? RGBA{0.14, 0.14, 0.16, 0.82} : RGBA{0.96, 0.96, 0.98, 0.90};
+                    } else if (kbSkin.darkText) {
+                        lc = {0.14, 0.14, 0.16, 0.78};
+                    } else {
+                        lc = {0.88, 0.90, 0.92, 0.82};
+                    }
+                    blitKeyMask(cr, masks.legend, maskTx, maskTy, lc);
+                }
+                // Under-key bloom where the beam is hottest, so the light spills between caps.
+                if (mq > 0.45f) {
+                    double bloom = (mq - 0.45) / 0.55;
+                    RGBA bc = mqCol;
+                    bc.a = 0.53 * bloom;
+                    blitKeyMask(cr, masks.bloom, maskTx, maskTy, bc);
+                }
+                continue;
+            }
+
+            if (useMasks) cairo_set_matrix(cr, &userMatrix);
             drawRoundedQuadPath(cr, fTL, fTR, fBR, fBL, 1.6);
             setCol(cr, shades.skirt);
             cairo_fill_preserve(cr);
@@ -1994,64 +2301,22 @@ private:
             }
 
             if (showLegends) {
-                bool isSpace = (cap.key == PhysicalKey::Space);
-                std::string legend = isSpace ? std::string("space") : keycapLegend(cap.key);
-                if (!legend.empty()) {
-                    double cx = (kTL.x + kTR.x + kBR.x + kBL.x) * 0.25;
-                    double cy = (kTL.y + kTR.y + kBR.y + kBL.y) * 0.25;
-                    if (isSpace) {
-                        // The spacebar sits right under the cat: its legs hide the middle, and an
-                        // unlabeled visible end looked like an odd blank patch beside the cat.
-                        // Label the end that stays visible instead.
-                        Pt sp = KeyboardLayout::screenQuadPoint(su0 + (su1 - su0) * 0.82f, (tv0 + tv1) * 0.5f);
-                        cx = sp.x;
-                        cy = sp.y;
-                    }
-                    if (cap.isAmberAccent) {
-                        if (kbSkin.accent.luminance() >= 0.45) {
-                            cairo_set_source_rgba(cr, 0.14, 0.14, 0.16, 0.82);
-                        } else {
-                            cairo_set_source_rgba(cr, 0.96, 0.96, 0.98, 0.90);
-                        }
-                    } else if (kbSkin.darkText) {
-                        cairo_set_source_rgba(cr, 0.14, 0.14, 0.16, 0.78);
+                if (cap.isAmberAccent) {
+                    if (kbSkin.accent.luminance() >= 0.45) {
+                        cairo_set_source_rgba(cr, 0.14, 0.14, 0.16, 0.82);
                     } else {
-                        cairo_set_source_rgba(cr, 0.88, 0.90, 0.92, 0.82);
+                        cairo_set_source_rgba(cr, 0.96, 0.96, 0.98, 0.90);
                     }
-                    // Count characters, not UTF-8 bytes, so ⇧ ⌫ ↑ get the single-glyph size like on macOS / Windows.
-                    const double legendSize = g_utf8_strlen(legend.c_str(), -1) <= 1 ? 5.2 : 3.8;
-                    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-                    cairo_set_font_size(cr, legendSize);
-                    cairo_text_extents_t ext;
-                    cairo_text_extents(cr, legend.c_str(), &ext);
-                    cairo_save(cr);
-                    cairo_translate(cr, cx, cy);
-                    // Keyboard faces the cat (180°), so legends read upright from the cat's seat.
-                    cairo_rotate(cr, KeyboardLayout::levelKeyboard() ? 3.14159265358979 : (3.14159265358979 + 0.052));
-                    if (flipped) cairo_scale(cr, -1.0, 1.0);
-                    if (cap.key == PhysicalKey::Enter) {
-                        cairo_set_line_width(cr, 1.05);
-                        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-                        cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
-                        cairo_move_to(cr, 3.2, -2.0);
-                        cairo_line_to(cr, 3.2, 1.2);
-                        cairo_line_to(cr, -3.0, 1.2);
-                        cairo_stroke(cr);
-                        cairo_move_to(cr, -1.1, -0.5);
-                        cairo_line_to(cr, -3.2, 1.2);
-                        cairo_line_to(cr, -1.1, 2.9);
-                        cairo_stroke(cr);
-                    } else if (g_str_is_ascii(legend.c_str())) {
-                        // Measured above, before the rotation: Cairo's toy-font extents depend on the CTM.
-                        cairo_move_to(cr, -(ext.width * 0.5 + ext.x_bearing), -(ext.height * 0.5 + ext.y_bearing));
-                        cairo_show_text(cr, legend.c_str());
-                    } else {
-                        drawCenteredLabel(cr, legend, legendSize);
-                    }
-                    cairo_restore(cr);
+                } else if (kbSkin.darkText) {
+                    cairo_set_source_rgba(cr, 0.14, 0.14, 0.16, 0.78);
+                } else {
+                    cairo_set_source_rgba(cr, 0.88, 0.90, 0.92, 0.82);
                 }
+                drawKeycapLegendGlyph(cr, cap, kTL, kTR, kBR, kBL, su0, su1, tv0, tv1, flipped);
             }
+            if (useMasks) cairo_identity_matrix(cr);
         }
+        if (useMasks) cairo_set_matrix(cr, &userMatrix);
 
         // Backlit keycap glow halos
         for (const auto& kv : physics.keyGlow) {

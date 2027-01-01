@@ -65,6 +65,10 @@ WARM_WINDOW = 5.0
 FRAME_ACTIVE = 0.033
 FRAME_WARM = 0.050
 FRAME_IDLE = 0.100
+# The clickable silhouette (input shape) only needs to track the animation
+# loosely; rebuilding it from the Cairo surface costs about a millisecond per
+# frame, so keep it at ~10 Hz while rendering can run at 30 fps.
+REGION_UPDATE_INTERVAL = 0.100
 
 
 def frame_interval(idle):
@@ -452,6 +456,8 @@ class PetWindow(Gtk.Window):
         self.scale = pet.config["scale"]
         self.buffer = None
         self.surface = None
+        self._last_region_update = 0.0
+        self._region_dirty = True
         self.drag_origin = None
         self.drag_window = None
         self.dragged = False
@@ -472,6 +478,7 @@ class PetWindow(Gtk.Window):
         self.buffer = ctypes.create_string_buffer(size * size * 4)
         self.surface = cairo.ImageSurface.create_for_data(
             self.buffer, cairo.FORMAT_ARGB32, size, size, size * 4)
+        self._region_dirty = True
 
     def paint(self):
         """Ask the renderer for a frame and upload its input region."""
@@ -480,11 +487,16 @@ class PetWindow(Gtk.Window):
         size = self.frame_size()
         self.pet.cat.render(self.buffer, size, size)
         self.surface.mark_dirty()
-        try:
-            region = Gdk.cairo_region_create_from_surface(self.surface)
-            self.input_shape_combine_region(region)
-        except Exception as error:  # pragma: no cover - shape is cosmetic
-            LOG.debug("设置输入区域失败：%s", error)
+        now = time.monotonic()
+        if (self._region_dirty or
+                now - self._last_region_update >= REGION_UPDATE_INTERVAL):
+            try:
+                region = Gdk.cairo_region_create_from_surface(self.surface)
+                self.input_shape_combine_region(region)
+                self._region_dirty = False
+                self._last_region_update = now
+            except Exception as error:  # pragma: no cover - shape is cosmetic
+                LOG.debug("设置输入区域失败：%s", error)
         self.queue_draw()
 
     def on_draw(self, widget, cr):
@@ -646,6 +658,7 @@ class PetApp:
         self.last_active = self.last_tick
         self.last_paint = 0.0
         self.last_pointer = None
+        self._pointer_dt = 0.0
         self._pointer_bus = None
         self._pointer_bridge_failed_at = 0.0
         self._pointer_bridge_warned = False
@@ -736,21 +749,29 @@ class PetApp:
         now = time.monotonic()
         dt = min(max(now - self.last_tick, 0.0), 0.12)
         self.last_tick = now
-        position = self.pointer()
-        if position is not None and self.window is not None:
-            # The renderer works in viewport pixels (240x240); the window is
-            # scaled by self.window.scale, so undo that before feeding it the
-            # pointer. Otherwise the gaze anchor drifts at 75%/125%.
-            vx, vy = viewport_position(position, self.window.scale)
-            if (self.last_pointer is None
-                    or abs(vx - self.last_pointer[0]) > 0.5
-                    or abs(vy - self.last_pointer[1]) > 0.5):
-                self.wake()
-            self.last_pointer = (vx, vy)
-            self.cat.pointer(vx, vy, dt)
-        self.cat.tick(dt)
+        self._pointer_dt = min(self._pointer_dt + dt, 0.12)
         interval = frame_interval(now - self.last_active)
-        if now - self.last_paint >= interval:
+        due = now - self.last_paint >= interval
+        if due:
+            # Querying the pointer is only useful for a frame we are about to
+            # draw. At idle frame rates this also polls 10x/s instead of 30x/s;
+            # pointer motion still wakes the pet to the active frame rate on
+            # the very next scheduled frame.
+            position = self.pointer()
+            if position is not None and self.window is not None:
+                # The renderer works in viewport pixels (240x240); the window is
+                # scaled by self.window.scale, so undo that before feeding it the
+                # pointer. Otherwise the gaze anchor drifts at 75%/125%.
+                vx, vy = viewport_position(position, self.window.scale)
+                if (self.last_pointer is None
+                        or abs(vx - self.last_pointer[0]) > 0.5
+                        or abs(vy - self.last_pointer[1]) > 0.5):
+                    self.wake()
+                self.last_pointer = (vx, vy)
+                self.cat.pointer(vx, vy, self._pointer_dt)
+                self._pointer_dt = 0.0
+        self.cat.tick(dt)
+        if due:
             self.window.paint()
             self.last_paint = now
         return True
