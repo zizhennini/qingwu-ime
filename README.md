@@ -80,17 +80,21 @@
 - 托盘「桌宠」勾选项随时显示或隐藏；位置与大小保存在 `~/.config/qingwu/pet.json`
 - GNOME Wayland 下经 XWayland 定位（与候选窗同一机制），分数缩放时可能略模糊；鼠标跟随通过随包附带的 GNOME Shell 扩展「青梧指针桥」读取全局指针，`qingwu-pet` 首次运行会自动安装并启用，注销重新登录一次后生效（可在「扩展」中停用），扩展不可用时回退到 X11 查询；X11 会话完全原生
 
+<p align="center">
+  <img src="docs/images/qingwu-pet.png" width="240" alt="青梧桌面桌宠梧小喵" />
+</p>
+
 ---
 
 ## 🖼️ 效果演示
 
 [在线查看输入法效果](https://zizhennini.github.io/qingwu-ime/) · [演示页面源码](docs/qingwu-ime-linux.html)
 
-演示页是独立的静态 HTML（打字动画 + 候选窗 + 主题轮播 + 托盘菜单），已同步换上「青梧新岁」朱漆红金主题、音符 / 烟花与金边印章装饰，无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
+演示页是独立的静态 HTML（打字动画 + 候选窗 + 桌面桌宠 + 主题轮播 + 托盘菜单），已同步换上「青梧新岁」朱漆红金主题、音符 / 烟花与金边印章装饰，并让黑猫桌宠「梧小喵」在实机演示里跟着敲键盘，无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
 
 ### ⌨️ 输入与候选窗
 
-[![全拼输入、简拼与候选窗](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
+[![全拼输入、简拼、候选窗与梧小喵桌宠](docs/images/input.webp)](https://zizhennini.github.io/qingwu-ime/)
 
 > 截图由 `bash scripts/capture-screenshots.sh` 定格演示页生成；实际候选窗由 Fcitx 的 classic-ui 绘制，字体与缩放会随桌面环境略有差异。
 

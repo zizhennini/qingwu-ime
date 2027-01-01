@@ -948,6 +948,27 @@
   #scene3 .feat-text-title { font-size: 19px; line-height: 1.32; margin-bottom: 2px; }
   #scene3 .feat-text-desc { font-size: 15px; line-height: 1.38; }
 
+  /* 桌面桌宠 · 梧小喵（真实渲染器生成，仅在青梧输入时敲键盘） */
+  .desktop-pet {
+    position: absolute; left: 878px; top: 542px; width: 278px; height: 292px;
+    z-index: 12; pointer-events: none; opacity: 0;
+    will-change: transform, opacity;
+  }
+  .desktop-pet img {
+    position: absolute; right: 0; bottom: 0; width: 238px; height: 238px;
+    object-fit: contain; display: block;
+    filter: drop-shadow(0 16px 24px rgba(0, 0, 0, 0.52)) drop-shadow(0 0 14px rgba(255, 210, 116, 0.16));
+  }
+  .desktop-pet .pet-bubble {
+    position: absolute; top: 0; right: 6px; padding: 7px 14px;
+    border-radius: 999px; background: rgba(38, 9, 13, 0.9);
+    border: 1px solid rgba(255, 210, 116, 0.5);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    color: #ffe6b8; font-size: 15px; font-weight: 800;
+    white-space: nowrap; letter-spacing: 0.3px;
+  }
+  .desktop-pet .pet-bubble em { font-style: normal; color: #ffd274; }
+
   .s4-newyear-note {
     display: inline-flex; align-items: center; gap: 10px;
     margin-top: 8px; padding: 7px 20px; border-radius: 999px;
@@ -1124,11 +1145,15 @@
           <div class="feat-item" id="f3">
             <div class="feat-badge">学</div>
             <div>
-              <div class="feat-text-title">本地用户词频自学习 · 整句记忆</div>
-              <div class="feat-text-desc">用户词频与整句记忆存于 XDG 目录，卸载升级不丢；按编码记住整句提交并置顶「记」候选；改配置 / 词库热加载无需重启</div>
+              <div class="feat-text-title">本地用户词频自学习 · 整句记忆 · 桌面桌宠</div>
+              <div class="feat-text-desc">用户词频与整句记忆存于 XDG 目录，卸载升级不丢；按编码记住整句提交并置顶「记」候选；黑猫桌宠「梧小喵」只在青梧输入时敲键盘、上屏甩尾</div>
             </div>
           </div>
         </div>
+      </div>
+      <div class="desktop-pet" id="desktopPet">
+        <div class="pet-bubble"><em>梧小喵</em> · 桌面桌宠 · 敲键盘中 ♪</div>
+        <img src="images/qingwu-pet.webp" alt="青梧桌宠梧小喵" />
       </div>
     </section>
 
@@ -1593,6 +1618,15 @@
         el(fid).style.opacity = p.toFixed(3);
         el(fid).style.transform = `translateX(${(1 - p) * 40}px)`;
       });
+
+      // 桌面桌宠：打字时轻轻敲键盘，上屏时弹一下
+      const pet = el('desktopPet');
+      const petIn = easeOutCubic(prog(lt, 0.55, 1.05));
+      const tapBounce = popupVisible ? Math.sin(lt * 23) * 3.5 : 0;
+      const commitBounce = (lt >= 2.2 && lt <= 2.85)
+        ? Math.sin(((lt - 2.2) / 0.65) * Math.PI) * -13 : 0;
+      pet.style.opacity = petIn.toFixed(3);
+      pet.style.transform = `translateY(${((1 - petIn) * 22 + tapBounce + commitBounce).toFixed(2)}px) scale(${(0.88 + 0.12 * petIn).toFixed(3)}) rotate(${(tapBounce * 0.3).toFixed(2)}deg)`;
     }
 
     // ===== Scene 4: 13 Themes Spotlight =====
