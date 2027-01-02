@@ -183,7 +183,24 @@ PET_SKIN_BASE = (
     ('mimi', '梧小咪·青梧新岁'),
     ('whale', '鲸鱼娘·大肥鱼'),
 )
+PET_PURE_SKINS = (
+    ('bird', '团雀·青团'),
+    ('red-panda', '小熊猫·栗子'),
+    ('shiba', '柴犬·布丁'),
+    ('bunny', '云兔·麻薯'),
+)
 PET_SKIN_ALIASES = {'dafeiyu': 'whale'}
+for _pet_id, _pet_label, _pet_aliases in (
+        ('bird', '团雀·青团', ('qingtuan', 'tuanque', '青团', '团雀')),
+        ('red-panda', '小熊猫·栗子', ('redpanda', 'lizi', '栗子')),
+        ('shiba', '柴犬·布丁', ('buding', '布丁')),
+        ('bunny', '云兔·麻薯', ('mashu', '麻薯'))):
+    PET_SKIN_ALIASES[_pet_id] = _pet_id
+    PET_SKIN_ALIASES[_pet_label] = _pet_id
+    for _alias in _pet_aliases:
+        PET_SKIN_ALIASES[_alias] = _pet_id
+        PET_SKIN_ALIASES[_alias.lower()] = _pet_id
+del _pet_id, _pet_label, _pet_aliases, _alias
 
 
 def normalize_pet_choice(choice):
@@ -194,7 +211,7 @@ def normalize_pet_choice(choice):
 
 
 def pet_skin_options():
-    options = list(PET_SKIN_BASE)
+    options = list(PET_SKIN_BASE) + list(PET_PURE_SKINS)
     for skin in pet_skins():
         label = skin['name']
         if skin['author']:
@@ -219,6 +236,9 @@ def pet_load_choice():
 def pet_choice_label(choice):
     choice = normalize_pet_choice(choice)
     for value, label in PET_SKIN_BASE:
+        if value == choice:
+            return label
+    for value, label in PET_PURE_SKINS:
         if value == choice:
             return label
     for skin in pet_skins():
@@ -2554,6 +2574,17 @@ class Tray:
             first_pet_radio = first_pet_radio or radio
             pet_skin_menu.append(radio)
             self.pet_skin_items.append((radio, value))
+        pet_skin_menu.append(Gtk.SeparatorMenuItem())
+        pure_root = Gtk.MenuItem(label='纯桌宠（无键盘）')
+        pure_menu = Gtk.Menu()
+        for pure_id, pure_label in PET_PURE_SKINS:
+            radio = Gtk.RadioMenuItem(label=pure_label, group=first_pet_radio)
+            radio.connect('toggled', self.on_pet_skin, pure_id)
+            first_pet_radio = first_pet_radio or radio
+            pure_menu.append(radio)
+            self.pet_skin_items.append((radio, pure_id))
+        pure_root.set_submenu(pure_menu)
+        pet_skin_menu.append(pure_root)
         community = pet_skins()
         if community:
             pet_skin_menu.append(Gtk.SeparatorMenuItem())
@@ -2969,6 +3000,17 @@ class Tray:
                 first = radio
             else:
                 radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
+            radio.set_active(value == current)
+            radios.append((value, radio))
+            content.pack_start(radio, False, False, 2)
+        sep = Gtk.Separator()
+        content.pack_start(sep, False, False, 6)
+        pure_label = Gtk.Label(label='纯桌宠（无键盘）')
+        pure_label.set_xalign(0)
+        pure_label.set_opacity(0.75)
+        content.pack_start(pure_label, False, False, 2)
+        for value, label in PET_PURE_SKINS:
+            radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
             radio.set_active(value == current)
             radios.append((value, radio))
             content.pack_start(radio, False, False, 2)

@@ -368,7 +368,24 @@ def pet_skin_by_id(slug, skins=None):
 
 WHALE_SKIN = "whale"
 WHALE_DISPLAY_NAME = "鲸鱼娘·大肥鱼"
+# Keyboard-free native pets, rendered procedurally by libqingwu-pet-cat.
+# Each entry: (id, display name, aliases accepted on the CLI and in pet.json).
+PURE_PETS = (
+    ("bird", "团雀·青团", ("qingtuan", "tuanque", "青团", "团雀")),
+    ("red-panda", "小熊猫·栗子", ("redpanda", "lizi", "栗子")),
+    ("shiba", "柴犬·布丁", ("buding", "布丁")),
+    ("bunny", "云兔·麻薯", ("mashu", "麻薯")),
+)
+PURE_PET_IDS = tuple(item[0] for item in PURE_PETS)
+PURE_PET_NAMES = {item[0]: item[1] for item in PURE_PETS}
 SKIN_ALIASES = {"dafeiyu": WHALE_SKIN}
+for _pet_id, _pet_name, _pet_aliases in PURE_PETS:
+    SKIN_ALIASES[_pet_id] = _pet_id
+    SKIN_ALIASES[_pet_name] = _pet_id
+    for _alias in _pet_aliases:
+        SKIN_ALIASES[_alias] = _pet_id
+        SKIN_ALIASES[_alias.lower()] = _pet_id
+del _pet_id, _pet_name, _pet_aliases, _alias
 
 
 def normalize_skin_choice(choice):
@@ -382,7 +399,7 @@ def normalize_skin_choice(choice):
 def pet_skin_ids(skins=None):
     if skins is None:
         skins = load_pet_skins()
-    return ("auto", "black", "mimi", WHALE_SKIN) + tuple(
+    return ("auto", "black", "mimi", WHALE_SKIN) + PURE_PET_IDS + tuple(
         skin["id"] for skin in skins)
 
 
@@ -398,6 +415,8 @@ def pet_display_name(choice, newyear=None, skins=None):
         return "梧小咪·青梧新岁"
     if choice == WHALE_SKIN:
         return WHALE_DISPLAY_NAME
+    if choice in PURE_PET_NAMES:
+        return PURE_PET_NAMES[choice]
     if choice == "auto":
         if newyear is None:
             newyear = newyear_theme_active()
@@ -463,6 +482,19 @@ class Cat:
         if self.has_whale_api:
             self.lib.qingwu_pet_set_whale.argtypes = []
             self.lib.qingwu_pet_set_whale.restype = ctypes.c_int
+        self.has_pure_pet_api = hasattr(self.lib,
+                                        "qingwu_pet_set_pure_pet")
+        if self.has_pure_pet_api:
+            self.lib.qingwu_pet_set_pure_pet.argtypes = [ctypes.c_char_p]
+            self.lib.qingwu_pet_set_pure_pet.restype = ctypes.c_int
+            if hasattr(self.lib, "qingwu_pet_get_pure_pet"):
+                self.lib.qingwu_pet_get_pure_pet.restype = ctypes.c_char_p
+        if hasattr(self.lib, "qingwu_pet_pure_metrics"):
+            self.lib.qingwu_pet_pure_metrics.argtypes = [
+                ctypes.POINTER(ctypes.c_double),
+                ctypes.POINTER(ctypes.c_double),
+                ctypes.POINTER(ctypes.c_int)]
+            self.lib.qingwu_pet_pure_metrics.restype = ctypes.c_int
         self.has_expression_api = hasattr(self.lib,
                                           "qingwu_pet_get_expression")
         if self.has_expression_api:
@@ -514,8 +546,39 @@ class Cat:
         self.theme_newyear = False
         return True
 
+    def set_pure_pet(self, pet_id):
+        """Switch to a keyboard-free native pet (bird/red-panda/shiba/bunny)."""
+        if not getattr(self, "has_pure_pet_api", False):
+            return False
+        if not self.lib.qingwu_pet_set_pure_pet(str(pet_id).encode("utf-8")):
+            return False
+        self._look = str(pet_id)
+        self.theme_newyear = False
+        return True
+
+    def pure_pet(self):
+        """Active pure pet id, or "" when another look is active."""
+        if getattr(self, "has_pure_pet_api", False) and hasattr(
+                self.lib, "qingwu_pet_get_pure_pet"):
+            name = self.lib.qingwu_pet_get_pure_pet()
+            return name.decode("utf-8", "replace") if name else ""
+        return ""
+
+    def pure_metrics(self):
+        """Return (blush, key_pulse, particles) for pure pets, or None."""
+        if not hasattr(self.lib, "qingwu_pet_pure_metrics"):
+            return None
+        blush = ctypes.c_double()
+        key_pulse = ctypes.c_double()
+        particles = ctypes.c_int()
+        if not self.lib.qingwu_pet_pure_metrics(
+                ctypes.byref(blush), ctypes.byref(key_pulse),
+                ctypes.byref(particles)):
+            return None
+        return blush.value, key_pulse.value, particles.value
+
     def expression(self):
-        """0 idle, 1 blink, 2 shy, 3 happy, -1 when unavailable/not whale."""
+        """0 idle, 1 blink, 2 shy, 3 happy, -1 when unavailable/not native."""
         if getattr(self, "has_expression_api", False):
             return int(self.lib.qingwu_pet_get_expression())
         return -1
@@ -861,6 +924,13 @@ class PetWindow(Gtk.Window):
         add_skin_radio(skin_menu, "梧小喵·黑猫", "black")
         add_skin_radio(skin_menu, "梧小咪·青梧新岁", "mimi")
         add_skin_radio(skin_menu, WHALE_DISPLAY_NAME, WHALE_SKIN)
+        skin_menu.append(Gtk.SeparatorMenuItem())
+        pure_item = Gtk.MenuItem(label="纯桌宠（无键盘）")
+        pure_menu = Gtk.Menu()
+        for pet_id, label, _aliases in PURE_PETS:
+            add_skin_radio(pure_menu, label, pet_id)
+        pure_item.set_submenu(pure_menu)
+        skin_menu.append(pure_item)
         community = load_pet_skins()
         if community:
             skin_menu.append(Gtk.SeparatorMenuItem())
@@ -988,7 +1058,7 @@ class PetApp:
         return True
 
     def apply_manual_skin(self, choice):
-        """Apply a manually selected look (classic / mimi / whale / community)."""
+        """Apply a manually selected look (classic / mimi / whale / pure / community)."""
         choice = normalize_skin_choice(choice)
         if choice == "black":
             self.cat.set_theme(False)
@@ -1003,6 +1073,12 @@ class PetApp:
                 LOG.warning("无法加载桌宠形象：鲸鱼娘·大肥鱼")
                 return False
             LOG.info("桌宠切换：%s", WHALE_DISPLAY_NAME)
+            return True
+        if choice in PURE_PET_NAMES:
+            if not self.cat.set_pure_pet(choice):
+                LOG.warning("无法加载桌宠形象：%s", PURE_PET_NAMES[choice])
+                return False
+            LOG.info("桌宠切换：%s（纯桌宠）", PURE_PET_NAMES[choice])
             return True
         skin = pet_skin_by_id(choice)
         if skin is None or not self.cat.set_skin_file(skin["path"]):
@@ -1209,7 +1285,9 @@ def main():
         return describe()
     if args in (["--help"], ["-h"]):
         print("用法：qingwu-pet [--check | --quit | --set-skin <形象>]")
-        print("形象：auto | black | mimi | whale（别名 dafeiyu）| 皮肤 id（如 nuomituan）")
+        print("形象：auto | black | mimi | whale（别名 dafeiyu）| "
+              "纯桌宠 bird/red-panda/shiba/bunny（别名 qingtuan/lizi/buding/mashu）"
+              "| 皮肤 id（如 nuomituan）")
         return 0
     if len(args) == 2 and args[0] == "--set-skin":
         catalog = load_pet_skins()

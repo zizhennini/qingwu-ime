@@ -1146,7 +1146,7 @@
             <div class="feat-badge">学</div>
             <div>
               <div class="feat-text-title">本地用户词频自学习 · 整句记忆 · 桌面桌宠</div>
-              <div class="feat-text-desc">用户词频与整句记忆存于 XDG 目录，卸载升级不丢；按编码记住整句提交并置顶「记」候选；青梧新岁皮肤下自动换上红金小猫「梧小咪」，托盘或右键「桌宠形象」还能在 16 套开源小猫与独立渲染的「鲸鱼娘·大肥鱼」间实时切换，只在青梧输入时敲键盘、上屏甩尾</div>
+              <div class="feat-text-desc">用户词频与整句记忆存于 XDG 目录，卸载升级不丢；按编码记住整句提交并置顶「记」候选；青梧新岁皮肤下自动换上红金小猫「梧小咪」，托盘或右键「桌宠形象」还能在 16 套开源小猫、独立渲染的「鲸鱼娘·大肥鱼」与 4 只无键盘纯桌宠（团雀·青团 / 小熊猫·栗子 / 柴犬·布丁 / 云兔·麻薯）间实时切换，只在青梧输入时敲键盘、上屏甩尾</div>
             </div>
           </div>
         </div>
@@ -1348,7 +1348,7 @@
           <div class="section-eyebrow">QINGWU-TRAY &amp; QINGWU-CONFIG</div>
           <h2 class="section-h2">图形托盘 + 命令行<br />改完立即热加载</h2>
           <p style="font-size:25px; color:#cbd5e1; line-height:1.6;">
-            登录自启动 <code style="color:#63e2ad; font-family:var(--font-mono);">qingwu-tray</code>，仅在青梧激活时显示唯一一枚凤羽图标（Fcitx 5 下自动接管自带托盘并隐藏 XEmbed 回退窗）；菜单默认用紧凑的嵌套子菜单在旁直接切换（避免 GNOME Shell 菜单过高导致子菜单消失），RK3588 或小工作区自动改用全平铺菜单；皮肤含「默认 + 13 套」共 14 项、深浅色跟随与「2027 新岁特效」，「桌宠形象」内置梧小喵 / 梧小咪、鲸鱼娘·大肥鱼与 16 套开源小猫并实时切换桌宠。
+            登录自启动 <code style="color:#63e2ad; font-family:var(--font-mono);">qingwu-tray</code>，仅在青梧激活时显示唯一一枚凤羽图标（Fcitx 5 下自动接管自带托盘并隐藏 XEmbed 回退窗）；菜单默认用紧凑的嵌套子菜单在旁直接切换（避免 GNOME Shell 菜单过高导致子菜单消失），RK3588 或小工作区自动改用全平铺菜单；皮肤含「默认 + 13 套」共 14 项、深浅色跟随与「2027 新岁特效」，「桌宠形象」内置梧小喵 / 梧小咪、鲸鱼娘·大肥鱼、4 只无键盘纯桌宠与 16 套开源小猫并实时切换桌宠。
           </p>
           <div class="hotreload-card">
             <div class="hotreload-title">⚡ 极客命令行即时生效</div>
@@ -1495,7 +1495,9 @@
   const el = id => document.getElementById(id);
   // Preload the pet previews cycled on the scene-3 desktop pet.
   ['images/qingwu-pet-whale.png', 'images/qingwu-pet-nuomituan.png',
-   'images/qingwu-pet-pink-xiaomi.png']
+   'images/qingwu-pet-pink-xiaomi.png', 'images/qingwu-pet-bird.png',
+   'images/qingwu-pet-red-panda.png', 'images/qingwu-pet-shiba.png',
+   'images/qingwu-pet-bunny.png']
     .forEach(src => { const img = new Image(); img.src = src; });
 
   function renderAt(t) {
@@ -1631,18 +1633,30 @@
       const commitBounce = (lt >= 2.2 && lt <= 2.85)
         ? Math.sin(((lt - 2.2) / 0.65) * Math.PI) * -13 : 0;
       const petLooks = [
-        { until: 3.0, key: 'mimi', src: 'images/qingwu-pet.webp',
+        { until: 2.6, key: 'mimi', src: 'images/qingwu-pet.webp',
           html: '<em>梧小咪</em> · 青梧新岁 · 敲键盘中 ♪',
           alt: '青梧新岁桌宠梧小咪' },
-        { until: 4.0, key: 'nuomituan', src: 'images/qingwu-pet-nuomituan.png',
+        { until: 3.4, key: 'nuomituan', src: 'images/qingwu-pet-nuomituan.png',
           html: '<em>糯米团</em> · 开源小猫 · 敲键盘中 ♪',
           alt: '开源桌宠糯米团' },
-        { until: 4.8, key: 'pink-xiaomi', src: 'images/qingwu-pet-pink-xiaomi.png',
+        { until: 4.1, key: 'pink-xiaomi', src: 'images/qingwu-pet-pink-xiaomi.png',
           html: '<em>pink小咪</em> · 开源小猫 · 敲键盘中 ♪',
           alt: '开源桌宠pink小咪' },
-        { until: 99, key: 'whale', src: 'images/qingwu-pet-whale.png',
+        { until: 4.9, key: 'whale', src: 'images/qingwu-pet-whale.png',
           html: '<em>鲸鱼娘·大肥鱼</em> · 开源桌宠 · 敲键盘中 ♪',
           alt: '开源桌宠鲸鱼娘大肥鱼' },
+        { until: 5.2, key: 'bird', src: 'images/qingwu-pet-bird.png',
+          html: '<em>团雀·青团</em> · 纯桌宠 · 无键盘',
+          alt: '纯桌宠团雀青团' },
+        { until: 5.45, key: 'red-panda', src: 'images/qingwu-pet-red-panda.png',
+          html: '<em>小熊猫·栗子</em> · 纯桌宠 · 无键盘',
+          alt: '纯桌宠小熊猫栗子' },
+        { until: 5.7, key: 'shiba', src: 'images/qingwu-pet-shiba.png',
+          html: '<em>柴犬·布丁</em> · 纯桌宠 · 无键盘',
+          alt: '纯桌宠柴犬布丁' },
+        { until: 99, key: 'bunny', src: 'images/qingwu-pet-bunny.png',
+          html: '<em>云兔·麻薯</em> · 纯桌宠 · 无键盘',
+          alt: '纯桌宠云兔麻薯' },
       ];
       const look = petLooks.find(item => lt < item.until);
       const bubble = el('petBubble');

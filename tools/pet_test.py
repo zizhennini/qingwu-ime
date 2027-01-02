@@ -268,6 +268,11 @@ def check_pet_skin_selection(pet):
             self._look = "whale"
             return True
 
+        def set_pure_pet(self, pet_id):
+            self.calls.append(("pure", pet_id))
+            self._look = "pure:" + str(pet_id)
+            return True
+
     class FakeWindow:
         def __init__(self):
             self._region_dirty = False
@@ -307,6 +312,24 @@ def check_pet_skin_selection(pet):
               app.config.get("skin") == "whale" and
               app.cat.calls[-1] == ("whale",),
               "dafeiyu is accepted as an alias for whale")
+        app.window._region_dirty = False
+        check(app.select_skin("shiba", save=False) is True and
+              app.skin_choice == "shiba" and
+              app.config.get("skin") == "shiba" and
+              app.cat.calls[-1] == ("pure", "shiba") and
+              app.window._region_dirty,
+              "selecting a pure pet loads the keyboard-free renderer")
+        check(app.refresh_theme(force=True) is False,
+              "pure pets are manual and pause auto skin switching")
+        for alias, pure_id in (("qingtuan", "bird"), ("lizi", "red-panda"),
+                               ("buding", "shiba"), ("mashu", "bunny"),
+                               ("redpanda", "red-panda")):
+            app.window._region_dirty = False
+            check(app.select_skin(alias, save=False) is True and
+                  app.skin_choice == pure_id and
+                  app.config.get("skin") == pure_id and
+                  app.cat.calls[-1] == ("pure", pure_id),
+                  "%s is accepted as an alias for %s" % (alias, pure_id))
         app.window._region_dirty = False
         check(app.select_skin("black", save=False) is True and
               app.cat.calls[-1] == ("theme", False),
@@ -569,6 +592,259 @@ def check_whale_cli(pet):
     check("WHALE_DISPLAY_NAME, WHALE_SKIN" in source,
           "pet right-click look menu includes the whale entry")
 
+
+def check_pure_companions(pet, lib):
+    """Four keyboard-free native pets: catalog, rendering, expressions, input."""
+    expected = {
+        "bird": "团雀·青团",
+        "red-panda": "小熊猫·栗子",
+        "shiba": "柴犬·布丁",
+        "bunny": "云兔·麻薯",
+    }
+    check(tuple(pet.PURE_PET_IDS) == tuple(expected) and
+          pet.PURE_PET_NAMES == expected,
+          "pure-pet catalog lists the four keyboard-free pets")
+    aliases = {
+        "qingtuan": "bird", "青团": "bird", "redpanda": "red-panda",
+        "lizi": "red-panda", "buding": "shiba", "mashu": "bunny",
+        "布丁": "shiba", "麻薯": "bunny",
+    }
+    check(all(pet.normalize_skin_choice(alias) == target and
+              pet.pet_skin_choice_valid(alias)
+              for alias, target in aliases.items()),
+          "pure pets accept their user-facing aliases")
+    check(all(pet.pet_display_name(pet_id) == name
+              for pet_id, name in expected.items()) and
+          all(pet_id in pet.pet_skin_ids() for pet_id in expected),
+          "pure pets are valid manual looks with display names")
+    check(all(pet.normalize_skin_choice(skin["id"]) == skin["id"]
+              for skin in pet.load_pet_skins()),
+          "pure pets keep every community kitten id valid")
+
+    cat = pet.Cat(lib)
+    size = cat.width
+    buf = ctypes.create_string_buffer(size * size * 4)
+
+    def frame(dt=1 / 30):
+        cat.tick(dt)
+        cat.render(buf, size, size)
+        return buf.raw
+
+    cat.set_theme(False)
+    classic = frame()
+    idle_frames = {}
+    for pet_id, display_name in expected.items():
+        check(cat.set_pure_pet(pet_id) is True,
+              "the native renderer switches to pure pet %s" % pet_id)
+        check(cat.skin_name() == display_name,
+              "the native renderer reports the %s display name" % pet_id)
+        check(cat.lib.qingwu_pet_get_kind() == 3 and
+              cat.pure_pet() == pet_id,
+              "%s uses the pure-pet render kind and reports its id" % pet_id)
+        cat.pointer(120.0, 90.0, 1 / 30)
+        idle = frame()
+        opaque = sum(1 for i in range(3, len(idle), 4) if idle[i])
+        check(idle != classic and opaque > size * size // 8,
+              "%s draws a distinct visible sprite in the 240x240 viewport" %
+              pet_id)
+        check(cat.expression() == 0,
+              "%s starts in the idle expression" % pet_id)
+        idle_frames[pet_id] = idle
+    check(len(set(idle_frames.values())) == len(expected),
+          "all four pure pets render distinct sprites")
+
+    # Exercise expressions and input on every pure pet.
+    for pet_id in expected:
+        cat.set_theme(False)
+        check(cat.set_pure_pet(pet_id) is True and
+              cat.expression() == 0,
+              "reset %s starts idle" % pet_id)
+        cat.pointer(120.0, 90.0, 1 / 30)
+        idle = frame()
+
+        blink_frame = None
+        for _ in range(600):
+            frame()
+            if cat.expression() == 1:
+                cat.render(buf, size, size)
+                blink_frame = buf.raw
+                break
+        check(blink_frame is not None and blink_frame != idle,
+              "%s blinks after a few seconds" % pet_id)
+        for _ in range(30):
+            frame()
+            if cat.expression() == 0:
+                break
+        check(cat.expression() == 0,
+              "%s returns to idle after blinking" % pet_id)
+
+        for _ in range(24):
+            cat.pointer(8.0, 90.0, 1 / 30)
+            frame()
+        cat.render(buf, size, size)
+        look_left = buf.raw
+        for _ in range(24):
+            cat.pointer(232.0, 90.0, 1 / 30)
+            frame()
+        cat.render(buf, size, size)
+        look_right = buf.raw
+        check(look_left != look_right,
+              "%s gaze follows the pointer across the viewport" % pet_id)
+
+        cat.commit()
+        frame()
+        check(cat.expression() == 3,
+              "commit makes %s happy" % pet_id)
+        cat.render(buf, size, size)
+        happy = buf.raw
+        check(happy != idle and happy != blink_frame,
+              "%s happy uses its own expression frame" % pet_id)
+        for _ in range(90):
+            frame()
+            if cat.expression() in (0, 1):
+                break
+        for _ in range(40):
+            if cat.expression() == 0:
+                break
+            frame()
+        check(cat.expression() == 0,
+              "%s happiness eases back to idle" % pet_id)
+
+        cat.pet()
+        frame()
+        check(cat.expression() == 2,
+              "petting %s triggers the shy expression" % pet_id)
+        cat.render(buf, size, size)
+        shy = buf.raw
+        check(shy != idle and shy != happy,
+              "%s shy uses its own expression frame" % pet_id)
+        cat.pet()
+        frame()
+        check(cat.expression() == 3,
+              "repeated petting turns %s shy into happy" % pet_id)
+
+        # Fresh state for key / typing heat checks.
+        cat.set_theme(False)
+        cat.set_pure_pet(pet_id)
+        cat.pointer(120.0, 90.0, 1 / 30)
+        idle = frame()
+        check(cat.pure_metrics() is not None and
+              cat.pure_metrics()[0] < 0.05,
+              "%s pure-pet debug metrics start with clear blush" % pet_id)
+        cat.key(ord("h"))
+        frame()
+        metrics = cat.pure_metrics()
+        check(metrics is not None and metrics[1] > 0.25,
+              "a key press makes %s bounce" % pet_id)
+        cat.render(buf, size, size)
+        check(buf.raw != idle, "a key press changes %s's frame" % pet_id)
+        for _ in range(36):
+            frame()
+        check(cat.pure_metrics()[1] < 0.2,
+              "%s settles back after the key bounce" % pet_id)
+
+        for index in range(120):
+            cat.key(ord("h") if index % 2 else ord("j"))
+            frame()
+            if index % 15 == 0:
+                cat.render(buf, size, size)
+        blush, _, _ = cat.pure_metrics()
+        check(blush > 0.5,
+              "continuous typing raises %s's cheek blush" % pet_id)
+        check(cat.expression() == 3,
+              "sustained fast typing makes %s happy" % pet_id)
+        cat.render(buf, size, size)
+        check(buf.raw != idle,
+              "%s renders extra blush/detail while typing hot" % pet_id)
+        for _ in range(330):
+            frame()
+        blush, _, _ = cat.pure_metrics()
+        check(blush < 0.45,
+              "%s blush cools down after typing stops" % pet_id)
+        check(cat.expression() in (0, 1),
+              "%s mood cools back to idle after typing stops" % pet_id)
+
+    # Invalid ids keep the current pure pet; switching back clears it.
+    cat.set_theme(False)
+    cat.set_pure_pet("bunny")
+    check(cat.set_pure_pet("not-a-pure-pet") is False and
+          cat.pure_pet() == "bunny",
+          "unknown pure-pet ids are rejected without changing the look")
+    cat.set_theme(True)
+    check(cat.lib.qingwu_pet_get_kind() == 1 and
+          cat.pure_pet() == "" and cat.expression() == -1,
+          "returning to a cat clears the pure-pet state and expression")
+    check(cat.set_pure_pet("bird") is True and
+          cat.pure_pet() == "bird" and
+          cat.expression() == 0,
+          "a pure pet can be selected again after a cat")
+
+
+def check_pure_cli(pet):
+    """--set-skin pure pets/aliases and --check work with an isolated HOME."""
+    script = Path(__file__).resolve().parent.parent / "scripts" / "qingwu-pet"
+    root = Path(__file__).resolve().parent.parent
+    with tempfile.TemporaryDirectory(prefix="qingwu-pure-cli-") as tmp:
+        home = Path(tmp)
+        env = dict(os.environ)
+        env["HOME"] = str(home)
+        env.pop("XDG_CONFIG_HOME", None)
+        env.pop("XDG_RUNTIME_DIR", None)
+        env.pop("QINGWU_PET_SOCKET", None)
+        env["QINGWU_PET_DATA_DIR"] = str(root / "data" / "pet")
+        env["QINGWU_PET_THEME"] = "newyear"
+        result = subprocess.run(
+            [sys.executable, str(script), "--set-skin", "lizi"],
+            env=env, capture_output=True, text=True, timeout=30)
+        check(result.returncode == 0 and "小熊猫·栗子" in result.stdout,
+              "--set-skin lizi reports the red-panda display name")
+        config_path = home / ".config" / "qingwu" / "pet.json"
+        saved = json.loads(config_path.read_text(encoding="utf-8"))
+        check(saved.get("skin") == "red-panda",
+              "--set-skin lizi persists skin=red-panda")
+        # Position/scale survive a follow-up skin change.
+        config_path.write_text(json.dumps(
+            {"x": 171, "y": 362, "scale": 1.25, "skin": "qingtuan"}),
+            encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(script), "--check"],
+            env=env, capture_output=True, text=True, timeout=30)
+        check(result.returncode == 0 and
+              "pet=团雀·青团" in result.stdout and
+              "pet_skin=bird" in result.stdout and
+              '"x": 171' in result.stdout and '"scale": 1.25' in result.stdout,
+              "--check reports the pure-pet name/alias and keeps config")
+        result = subprocess.run(
+            [sys.executable, str(script), "--set-skin", "mashu"],
+            env=env, capture_output=True, text=True, timeout=30)
+        saved = json.loads(config_path.read_text(encoding="utf-8"))
+        check(result.returncode == 0 and
+              saved == {"x": 171, "y": 362, "scale": 1.25,
+                        "skin": "bunny"},
+              "--set-skin mashu keeps position/scale and persists bunny")
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"],
+            env=env, capture_output=True, text=True, timeout=30)
+        check(result.returncode == 0 and
+              all(name in result.stdout
+                  for name in ("bird", "red-panda", "shiba", "bunny",
+                               "纯桌宠")),
+              "--help documents the pure pets")
+        result = subprocess.run(
+            [sys.executable, str(script), "--set-skin", "not-a-skin"],
+            env=env, capture_output=True, text=True, timeout=30)
+        check(result.returncode == 2 and
+              all(name in result.stderr
+                  for name in ("bird", "red-panda", "shiba", "bunny")),
+              "unknown --set-skin values list pure pets as options")
+    # Right-click menu source nests all four pure pets and their alias help.
+    source = script.read_text(encoding="utf-8")
+    check("纯桌宠（无键盘）" in source and
+          "for pet_id, label, _aliases in PURE_PETS" in source,
+          "pet right-click look menu nests the keyboard-free pure pets")
+    check("别名 dafeiyu" in source and
+          "qingtuan/lizi/buding/mashu" in source,
+          "pet CLI help mentions whale and pure-pet aliases")
 
 def check_keymap(lib):
     """Shifted punctuation and keypad keys must land on the same keycaps."""
@@ -974,6 +1250,8 @@ def main():
     check_pet_skin_selection(pet)
     check_whale_companion(pet, lib)
     check_whale_cli(pet)
+    check_pure_companions(pet, lib)
+    check_pure_cli(pet)
     check_skin_socket(pet)
     check_keymap(lib)
     check_frame_interval(pet)
