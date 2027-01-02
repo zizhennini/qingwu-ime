@@ -14,6 +14,10 @@ KuroCat's built-in procedural coat and rig; the 2027 New Year kitten
 MIT-licensed `skins/samples/curve-regions-demo.kurocat` example and recoloured
 for Qingwu (see `data/pet/NOTICE.txt`).
 
+Local change: `CatRenderer.hpp` exposes `drawDesktopAccessories()` so the
+Qingwu whale-girl companion (`data/pet/whale/`) can reuse the same mouse and
+keyboard rendering as the cats.
+
 Not reused:
   - KuroCat's evdev / XInput2 / Win32 input capture. Qingwu feeds the pet
     through its own fcitx5 addon and a Unix datagram socket, so the cat reacts

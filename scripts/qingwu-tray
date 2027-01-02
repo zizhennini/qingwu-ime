@@ -181,7 +181,16 @@ PET_SKIN_BASE = (
     ('auto', '自动（随输入法皮肤）'),
     ('black', '梧小喵·黑猫'),
     ('mimi', '梧小咪·青梧新岁'),
+    ('whale', '鲸鱼娘·大肥鱼'),
 )
+PET_SKIN_ALIASES = {'dafeiyu': 'whale'}
+
+
+def normalize_pet_choice(choice):
+    if not isinstance(choice, str):
+        return ''
+    choice = choice.strip()
+    return PET_SKIN_ALIASES.get(choice.lower(), choice)
 
 
 def pet_skin_options():
@@ -202,12 +211,13 @@ def pet_load_choice():
     choice = raw.get('skin', 'auto') if isinstance(raw, dict) else 'auto'
     if not isinstance(choice, str) or not choice.strip():
         return 'auto'
-    choice = choice.strip()
+    choice = normalize_pet_choice(choice)
     valid = {value for value, _label in pet_skin_options()}
     return choice if choice in valid else 'auto'
 
 
 def pet_choice_label(choice):
+    choice = normalize_pet_choice(choice)
     for value, label in PET_SKIN_BASE:
         if value == choice:
             return label
@@ -241,6 +251,7 @@ def pet_save_choice(choice):
 
 def switch_pet_skin(choice):
     """Save the chosen pet look and notify the running pet over its socket."""
+    choice = normalize_pet_choice(choice)
     options = {value for value, _label in pet_skin_options()}
     if choice not in options:
         return False

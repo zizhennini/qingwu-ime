@@ -591,8 +591,9 @@ def check_menu_structure(tray):
                       if isinstance(item, Gtk.MenuItem)]
         check("自动（随输入法皮肤）" in pet_labels and
               "梧小咪·青梧新岁" in pet_labels and
+              "鲸鱼娘·大肥鱼" in pet_labels and
               any(label.startswith("开源小猫（") for label in pet_labels),
-              "nested pet-look submenu lists built-ins and community kittens")
+              "nested pet-look submenu lists built-ins, whale and community kittens")
         option_labels = [item.get_label() for item in
                          submenus["输入选项"].get_children()
                          if isinstance(item, Gtk.MenuItem)]
@@ -688,13 +689,19 @@ def check_menu_mode(tray):
 
 def check_pet_skin_menu(tray):
     """Tray pet-look menu shares the catalog and persists choices safely."""
+    Gtk = getattr(tray, "Gtk", None)
     skins = tray.pet_skins()
     options = dict(tray.pet_skin_options())
     check(len(skins) >= 16 and "nuomituan" in {s["id"] for s in skins},
           "tray finds all 16 community kitten skins")
     check("auto" in options and "black" in options and "mimi" in options and
+          options.get("whale") == "鲸鱼娘·大肥鱼" and
           any(value == "nuomituan" for value in options),
-          "tray pet-look options include built-ins and community skins")
+          "tray pet-look options include built-ins, whale and community skins")
+    check(("whale", "鲸鱼娘·大肥鱼") in tray.PET_SKIN_BASE and
+          tray.pet_choice_label("whale") == "鲸鱼娘·大肥鱼" and
+          tray.normalize_pet_choice("dafeiyu") == "whale",
+          "tray exposes the whale look and dafeiyu alias")
     with tempfile.TemporaryDirectory(prefix="qingwu-pet-menu-") as tmp:
         old_config = tray.PET_CONFIG
         old_sock = tray.socket.socket
@@ -735,6 +742,53 @@ def check_pet_skin_menu(tray):
             check(tray.pet_load_choice() == "nuomituan" and
                   tray.pet_choice_label("nuomituan") == "糯米团",
                   "tray reads back the saved pet look label")
+            check(tray.switch_pet_skin("dafeiyu") is True,
+                  "tray accepts the dafeiyu alias")
+            saved = json.loads(tray.PET_CONFIG.read_text(encoding="utf-8"))
+            check(saved == {"x": 11, "y": 22, "scale": 1.25,
+                            "skin": "whale"} and
+                  sent[-1][0] == b"skin whale" and
+                  tray.pet_load_choice() == "whale",
+                  "tray normalizes dafeiyu to whale before saving/notifying")
+            tray.PET_CONFIG.write_text(json.dumps(
+                {"x": 11, "y": 22, "scale": 1.25, "skin": "dafeiyu"}),
+                encoding="utf-8")
+            check(tray.pet_load_choice() == "whale",
+                  "tray normalizes a hand-edited dafeiyu config to whale")
+
+            # Flat-fallback dialog builds every radio from the same base list.
+            if Gtk is not None:
+                class FakeDialog:
+                    def __init__(self):
+                        self.qingwu_body = Gtk.Box(
+                            orientation=Gtk.Orientation.VERTICAL)
+
+                fake = object.__new__(tray.Tray)
+                fake._new_dialog = lambda *args, **kwargs: FakeDialog()
+                fake._run_dialog = lambda dialog: None
+                fake.sync_menu = lambda *args: None
+                fake.last_im = tray.IM_NAME
+                captured = {}
+                original_new_dialog = fake._new_dialog
+
+                def capture_dialog(*args, **kwargs):
+                    dialog = original_new_dialog(*args, **kwargs)
+                    captured["dialog"] = dialog
+                    return dialog
+
+                fake._new_dialog = capture_dialog
+                fake.on_choose_pet_skin(None)
+                body = captured["dialog"].qingwu_body
+                flat_labels = []
+                for child in body.get_children():
+                    if isinstance(child, Gtk.RadioButton):
+                        flat_labels.append(child.get_label())
+                    elif isinstance(child, Gtk.Label):
+                        flat_labels.append(child.get_label())
+                check("鲸鱼娘·大肥鱼" in flat_labels and
+                      "梧小咪·青梧新岁" in flat_labels and
+                      "自动（随输入法皮肤）" in flat_labels,
+                      "flat pet-look dialog lists whale alongside built-ins")
             check(tray.switch_pet_skin("not-a-skin") is False,
                   "tray rejects unknown pet looks")
         finally:

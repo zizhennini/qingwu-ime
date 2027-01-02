@@ -74,7 +74,8 @@
 ### 🐱 桌面桌宠
 
 - 登录后 `qingwu-pet` 在桌面右下角显示桌宠，**只在青梧输入法里打字时反应**：待机呼吸眨眼、眼睛和脑袋跟着鼠标大幅转动（2.4 倍跟随）、每颗键都由对应爪尖敲在键帽上、上屏甩尾、长空闲趴下睡觉
-- **两套形象自动切换**：默认是经典黑猫「梧小喵」；当前输入法皮肤为 `qingwu-2027`「青梧新岁」时，自动换成新小猫「梧小咪·青梧新岁」——朱红帽盖配奶白口鼻与大围脖（胸前整片奶白，头和身体自然连成一只圆润小猫）、左耳朱红、右耳与尾尖鎏金、金色额纹与金色尾环、青玉色眼睛、暖色细描边，搭配红色描边 / Enter / Esc 键帽的朱红键盘与红色鼠标；切回其它皮肤恢复「梧小喵」。`QINGWU_PET_THEME=default|newyear` 可临时强制，`qingwu-pet --check` 报告 `theme=` / `skin=` / `pet_skin=`。托盘菜单与桌宠右键菜单的「桌宠形象」子菜单（全平铺托盘菜单下为「桌宠形象…」对话框）还可从 16 套开源小猫皮肤（芝麻酥、齐司礼、糯米团、pink小咪、白手套小黑猫等，来自 KuroCat 皮肤工坊社区，见文末致谢）中任选，选择会保存到 `pet.json` 的 `skin` 键、经 `pet.sock` 实时切换正在运行的桌宠并暂停自动切换；选「自动（随输入法皮肤）」恢复自动，也可用 `qingwu-pet --set-skin <id>` 切换
+- **两套形象自动切换**：默认是经典黑猫「梧小喵」；当前输入法皮肤为 `qingwu-2027`「青梧新岁」时，自动换成新小猫「梧小咪·青梧新岁」——朱红帽盖配奶白口鼻与大围脖（胸前整片奶白，头和身体自然连成一只圆润小猫）、左耳朱红、右耳与尾尖鎏金、金色额纹与金色尾环、青玉色眼睛、暖色细描边，搭配红色描边 / Enter / Esc 键帽的朱红键盘与红色鼠标；切回其它皮肤恢复「梧小喵」。`QINGWU_PET_THEME=default|newyear` 可临时强制，`qingwu-pet --check` 报告 `theme=` / `skin=` / `pet_skin=`。托盘菜单与桌宠右键菜单的「桌宠形象」子菜单（全平铺托盘菜单下为「桌宠形象…」对话框）还可从 16 套开源小猫皮肤（芝麻酥、齐司礼、糯米团、pink小咪、白手套小黑猫等，来自 KuroCat 皮肤工坊社区，见文末致谢）以及独立渲染的「鲸鱼娘·大肥鱼」中任选；手动选择会保存到 `pet.json` 的 `skin` 键、经 `pet.sock` 实时切换正在运行的桌宠并暂停自动切换，选「自动（随输入法皮肤）」恢复随 `qingwu-2027` 自动换装；鲸鱼娘仅手动启用，不影响黑猫 / 梧小咪的自动切换，也可用 `qingwu-pet --set-skin <auto|black|mimi|whale|id>`（`dafeiyu` 为 `whale` 别名）切换
+- **鲸鱼娘·大肥鱼**：独立渲染分支（不进入 `.kurocat` 小猫系统），4 张 MIT 精灵（待机 / 眨眼 / 害羞 / 开心，`data/pet/whale/`）配合程序绘制的女仆袖套、圆手与蓝色鲸尾，并复用红金键盘与鼠标；眼睛跟随鼠标、打字时圆手落在键帽上、右键由鲸尾拍击并溅起水波与水花、连续快速打字泛起腮红并进入开心表情、上屏开心、点击 / 摸头害羞（连续摸头变开心）、空闲随机眨眼；只在青梧输入时响应，绝不监听全局键盘
 - 小猫基于 KuroCat 开源渲染器与正式 `.kurocat` / `.kurokb` 皮肤格式绘制（`data/pet/qingwu-mimi.kurocat` / `.kurokb`，在 KuroCat 官方 MIT 示例「曲线分区 · 胖橘白」（`skins/samples/curve-regions-demo.kurocat`）基础上重新配色并调整为红金新岁造型，使用 U 形曲线分区、描边与圆润体型参数，不靠手绘替代模型，也没有帽子）；窗口、拖动、菜单与输入联动均为青梧自有实现；完整署名与许可见文末「参考项目与致谢」
 - 渲染器按输出尺寸缓存键帽静态图形，鼠标查询与透明点击区按需刷新，减少驻留 CPU 与逐帧绘制开销
 - 按住拖动换位置，单击摸头；右键菜单可调大小（75% / 100% / 125%）、暂停动画、退出
@@ -83,6 +84,7 @@
 
 <p align="center">
   <img src="docs/images/qingwu-pet.png" width="240" alt="青梧新岁桌宠梧小咪" />
+  <img src="docs/images/qingwu-pet-whale.png" width="240" alt="开源桌宠鲸鱼娘大肥鱼" />
 </p>
 
 ---
@@ -91,7 +93,7 @@
 
 [在线查看输入法效果](https://zizhennini.github.io/qingwu-ime/) · [演示页面源码](docs/qingwu-ime-linux.html)
 
-演示页是独立的静态 HTML（打字动画 + 候选窗 + 桌面桌宠 + 主题轮播 + 托盘菜单），已同步换上「青梧新岁」朱漆红金主题、音符 / 烟花与金边印章装饰，在「青梧新岁」皮肤下让红金小猫「梧小咪」跟着敲键盘，并在场景中演示切换到「糯米团」「pink小咪」等开源小猫与托盘「桌宠形象」菜单，无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
+演示页是独立的静态 HTML（打字动画 + 候选窗 + 桌面桌宠 + 主题轮播 + 托盘菜单），已同步换上「青梧新岁」朱漆红金主题、音符 / 烟花与金边印章装饰，在「青梧新岁」皮肤下让红金小猫「梧小咪」跟着敲键盘，并在场景中轮播「鲸鱼娘·大肥鱼」「糯米团」「pink小咪」等开源形象与托盘「桌宠形象」菜单，无需构建；推送到 `main` 时 GitHub Actions 会自动把 `docs/` 发布到 GitHub Pages。
 
 ### ⌨️ 输入与候选窗
 
@@ -342,7 +344,7 @@ qingwu-config --export - | ssh other 'qingwu-config --import -'
 备份与恢复                      ▸ 导出 / 导入配置与词库
 桌宠                           显示 / 隐藏桌宠
 桌宠形象                        ▸ 自动（随输入法皮肤）/ 梧小喵·黑猫 / 梧小咪·青梧新岁 /
-                                  开源小猫（16）▸ 16 套社区小猫（点选即时切换）
+                                  鲸鱼娘·大肥鱼 / 开源小猫（16）▸ 16 套社区小猫（点选即时切换）
 皮肤                            ▸ 默认 + 13 套青梧皮肤（共 14 项）、深浅色跟随、
                                   浅色 / 深色映射
 2027 新岁特效                    ▸ 关闭 / 音符 / 烟花 / 音符 + 烟花
@@ -444,8 +446,8 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # fcitx5 机器
 | `config_backup` | `qingwu-config` 的 JSON 导出 / 合并导入 / 整体替换 / 标准输入输出（含深浅色跟随、2027 特效样式、标点成对、繁体中文、`enable_memory`、`enable_bigram`、`enable_mixed` 与 10 位模糊音掩码，拒绝非法值） |
 | `user_dict` | `qingwu-config --list-user / --remove-user / --clear-user`、`#remove` 增量指令与 `#replace` 快照、移除后合并导入的顺序重放、待生效语义与空词库提示 |
 | `pet_notify` | 桌宠事件通道：按键 / 上屏各一条数据报，桌宠未运行时静默忽略 |
-| `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏、任意 `.kurocat` 加载）、位置 / 大小 / 形象配置、按帧采样与点击区节流、青梧新岁皮肤识别与「梧小咪」换装渲染、16 套开源小猫目录与切换菜单、socket 与退出流程；缺 Gtk 时跳过 |
-| `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑、嵌套 / 全平铺菜单结构（平铺菜单行数不超过 1080p 工作区且无嵌套子菜单），以及「诊断信息…」共用的 `--check` 报告与清理用户词库的成功 / 失败 / 缺少工具路径；缺 Gtk / AppIndicator 时跳过 |
+| `pet_ui` | 桌宠渲染库绑定（按键/指针/上屏、任意 `.kurocat` 加载）、位置 / 大小 / 形象配置、按帧采样与点击区节流、青梧新岁皮肤识别与「梧小咪」换装渲染、16 套开源小猫目录与切换菜单、鲸鱼娘精灵加载 / 四表情 / 视线 / 上屏开心 / 摸头害羞 / 右键甩尾水花 / 连续打字腮红与 `--set-skin whale`（别名 `dafeiyu`）与 `--check`、socket 与退出流程；缺 Gtk 时跳过 |
+| `theme_follow` | 托盘深浅色跟随的皮肤选择逻辑、嵌套 / 全平铺菜单与形象对话框目录（含鲸鱼娘与 `dafeiyu` 归一化）、「诊断信息…」共用的 `--check` 报告与清理用户词库的成功 / 失败 / 缺少工具路径；缺 Gtk / AppIndicator 时跳过 |
 | `theme_audit` | 只读审计 13 套 Fcitx 4 皮肤与 Fcitx 5 主题：UTF-8 无 BOM、中英文名称与描述、`RespectDPI` / `ScaleWithDPI`、9-patch 边距与 `ShadowPad + PanelRadius` / 胶囊圆角 / `ContentMargin` 几何一致，以及 Fcitx 5 正文 / 拼音 / 首候选胶囊与 Fcitx 4 输入文字 / 提示对比度 ≥ 4.5；缺 Pillow 时跳过 |
 | `skin_fx_notify` | `qingwu-2027` 特效通道：按键 / 上屏数据报携带光标矩形，托盘未运行时静默忽略 |
 | `skin_fx` | 2027 特效：fx.sock 协议、X11 零宽插入光标与光标矩形回退 / 屏幕夹取、仅 `qingwu-2027` 皮肤启用、四种样式、粒子生命周期 / 上限 / 确定性 Cairo 渲染、透明点击穿透与 socket 清理；缺 Gtk / AppIndicator / Cairo 时跳过 |
@@ -561,6 +563,9 @@ qingwu-ime/
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | 输入法框架、classic-ui 主题格式、testfrontend 端到端测试设施 |
 | [青简输入法](https://github.com/qingjian-team/qingjian) | 5 套经典配色皮肤（`qingwu-qingjian*`）的移植来源；青梧专属主题的圆角卡片风格亦受其启发 |
 | [KuroCat](https://github.com/chanke17/KuroCat) | 桌宠的 MIT Cairo 渲染器、CatPhysics 与 `.kurocat` / `.kurokb` 皮肤解析；「梧小咪」由该 MIT 示例 `curve-regions-demo.kurocat` 重新配色改编（署名见 `third_party/kurocat/NOTICE.txt` 与 `data/pet/NOTICE.txt`） |
+| [qianyiai/KuroCat](https://github.com/qianyiai/KuroCat) | dafeiyu「鲸鱼娘·大肥鱼」的 MIT 精灵（`notail_*.webp`）与渲染实现（DaFeiYuRenderer）；青梧将其精灵转为 PNG 并移植为独立渲染分支（见 `data/pet/whale/NOTICE.txt`） |
+| [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) | 鲸鱼娘「大肥鱼 / 溟月」的源动画素材与角色设计说明（MIT 运行时精灵） |
+| [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu) | 重新打包 `dsh-pet` 的 MIT 运行时精灵（`assets/pet/`，不含 `legacy/` 受限帧）与上游许可说明 |
 | [rime-ice](https://github.com/iDvel/rime-ice) | 词库数据来源（GPL-3.0-only） |
 | [nlohmann/json](https://github.com/nlohmann/json) | `src/core/config.cpp` 的 JSON 解析（MIT） |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | 青梧专属主题在留白、圆角与实色胶囊高亮层次上的设计参考（MIT，未直接复用资源） |
@@ -585,6 +590,10 @@ qingwu-ime/
 | 糯米团 | 枪破层云 | 蓝山双布偶猫 | 干饭小猫 |
 | 怪物猎人：旅人・伊卡鲁 | ichenpipi | Togawa Sakicat | 602tuan |
 | 星期日小不点猫猫 | youmeng | 奶蛙 | hh |
+
+### 鲸鱼娘·大肥鱼（大肥鱼 / 溟月）
+
+`data/pet/whale/` 中的 4 张精灵（`notail_idle.png` / `notail_blink.png` / `notail_shy.png` / `notail_happy2.png`）由 [qianyiai/KuroCat](https://github.com/qianyiai/KuroCat) 的 MIT 许可 dafeiyu 实现与精灵无损转制为 PNG，源动画素材来自 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)，经 [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu) 重新打包（只含 MIT 运行时帧，不含 `legacy/` 受限素材）。角色「溟月」原作由 **上善无形（@上善无形）** 创作，DeepSeek 女仆装 redesign 由 **ZipZipPipe（@ZipZipPipe）** 完成；上游对角色设计相关声明为 CC BY-NC-SA 4.0，青梧仅使用明确以 MIT 发布的运行时精灵并保留全部署名，如再分发或改编角色形象请同时遵守上游角色设计声明。完整署名链、许可与转换说明见 `data/pet/whale/NOTICE.txt` 与 `data/pet/whale/LICENSE-MIT.txt`；青梧自有的鲸鱼娘渲染分支与互动代码按项目整体 GPL-3.0-only 分发。
 
 ### 从知意输入法复用的资产
 

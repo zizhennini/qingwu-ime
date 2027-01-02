@@ -10,6 +10,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import types
@@ -262,6 +263,11 @@ def check_pet_skin_selection(pet):
             self._look = "file:" + str(path)
             return True
 
+        def set_whale(self):
+            self.calls.append(("whale",))
+            self._look = "whale"
+            return True
+
     class FakeWindow:
         def __init__(self):
             self._region_dirty = False
@@ -286,6 +292,21 @@ def check_pet_skin_selection(pet):
               app.window._region_dirty,
               "community selection loads the file and refreshes the region")
 
+        app.window._region_dirty = False
+        check(app.select_skin("whale", save=False) is True and
+              app.skin_choice == "whale" and
+              app.config.get("skin") == "whale" and
+              app.cat.calls[-1] == ("whale",) and
+              app.window._region_dirty,
+              "selecting the whale-girl loads the native companion")
+        check(app.refresh_theme(force=True) is False,
+              "the whale-girl is manual and pauses auto switching")
+        app.window._region_dirty = False
+        check(app.select_skin("dafeiyu", save=False) is True and
+              app.skin_choice == "whale" and
+              app.config.get("skin") == "whale" and
+              app.cat.calls[-1] == ("whale",),
+              "dafeiyu is accepted as an alias for whale")
         app.window._region_dirty = False
         check(app.select_skin("black", save=False) is True and
               app.cat.calls[-1] == ("theme", False),
@@ -327,6 +348,226 @@ def check_skin_socket(pet):
     watcher.sock = FakeSock()
     watcher._readable(0, 0)
     check(seen == ["nuomituan"], "skin datagram reaches the skin callback")
+
+
+def check_whale_companion(pet, lib):
+    """鲸鱼娘·大肥鱼: bundled sprites, four expressions and input reactions."""
+    root = Path(__file__).resolve().parent.parent
+    whale_dir = root / "data" / "pet" / "whale"
+    for name in ("notail_idle.png", "notail_blink.png", "notail_shy.png",
+                 "notail_happy2.png", "LICENSE-MIT.txt", "NOTICE.txt"):
+        check((whale_dir / name).is_file(),
+              "whale asset directory bundles %s" % name)
+    notice = (whale_dir / "NOTICE.txt").read_text(encoding="utf-8")
+    check(all(name in notice for name in (
+              "上善无形", "ZipZipPipe", "PC2005-cloud/dsh-pet",
+              "qianyiai/KuroCat", "QCYTSN/dsh-dafeiyu")),
+          "whale NOTICE keeps the complete attribution chain")
+
+    check(pet.WHALE_SKIN == "whale" and
+          pet.WHALE_DISPLAY_NAME == "鲸鱼娘·大肥鱼" and
+          pet.pet_display_name("whale") == "鲸鱼娘·大肥鱼",
+          "the whale look has its display name")
+    check(pet.normalize_skin_choice("dafeiyu") == "whale" and
+          pet.pet_skin_choice_valid("dafeiyu") and
+          "whale" in pet.pet_skin_ids(),
+          "whale is a valid manual pet look with the dafeiyu alias")
+    check(pet.pet_display_name("whale") != pet.pet_display_name("mimi"),
+          "whale is distinct from the New Year kitten")
+    check(all(pet.normalize_skin_choice(s["id"]) == s["id"]
+              for s in pet.load_pet_skins()),
+          "whale support keeps every community kitten id valid")
+
+    cat = pet.Cat(lib)
+    size = cat.width
+    buf = ctypes.create_string_buffer(size * size * 4)
+
+    def frame(dt=1 / 30):
+        cat.tick(dt)
+        cat.render(buf, size, size)
+        return buf.raw
+
+    cat.set_theme(False)
+    classic = frame()
+    cat.set_theme(True)
+    mimi = frame()
+    check(cat.set_whale() is True, "the native renderer switches to whale")
+    check(cat.skin_name() == "鲸鱼娘·大肥鱼",
+          "the native renderer reports the whale display name")
+    check(cat.lib.qingwu_pet_get_kind() == 2,
+          "the whale uses its own render kind")
+    cat.pointer(120.0, 90.0, 1 / 30)
+    idle = frame()
+    opaque = sum(1 for i in range(3, len(idle), 4) if idle[i])
+    check(idle != classic and idle != mimi and opaque > size * size // 8,
+          "the whale draws a distinct visible sprite in the 240x240 viewport")
+    check(cat.expression() == 0, "the whale starts in the idle expression")
+
+    # Idle: random blink every 4.5 - 7.2 s, using the neutral blink composite.
+    blink_frame = None
+    for _ in range(600):
+        frame()
+        if cat.expression() == 1:
+            cat.render(buf, size, size)
+            blink_frame = buf.raw
+            break
+    check(blink_frame is not None,
+          "idle whale blinks after a few seconds")
+    if blink_frame is not None:
+        check(blink_frame != idle, "blink draws a visibly different frame")
+    for _ in range(30):
+        frame()
+        if cat.expression() == 0:
+            break
+    check(cat.expression() == 0, "the blink expression returns to idle")
+
+    # Pointer gaze: raw pointer left/right moves the Live2D eyes.
+    for _ in range(24):
+        cat.pointer(8.0, 90.0, 1 / 30)
+        frame()
+    cat.render(buf, size, size)
+    look_left = buf.raw
+    for _ in range(24):
+        cat.pointer(232.0, 90.0, 1 / 30)
+        frame()
+    cat.render(buf, size, size)
+    look_right = buf.raw
+    check(look_left != look_right,
+          "whale eye gaze follows the pointer across the viewport")
+
+    # Commit: happy expression for ~1.5s, then back to idle/blink.
+    cat.commit()
+    frame()
+    check(cat.expression() == 3,
+          "commit triggers the happy expression")
+    cat.render(buf, size, size)
+    happy = buf.raw
+    check(happy != idle and happy != blink_frame,
+          "happy uses its own expression frame")
+    for _ in range(90):
+        frame()
+        if cat.expression() in (0, 1):
+            break
+    for _ in range(40):
+        if cat.expression() == 0:
+            break
+        frame()
+    check(cat.expression() == 0, "commit happiness eases back to idle")
+
+    # Pet: first click is shy, a repeated click turns happy.
+    cat.pet()
+    frame()
+    check(cat.expression() == 2, "click/pet triggers the shy expression")
+    cat.render(buf, size, size)
+    shy = buf.raw
+    check(shy != idle and shy != happy, "shy uses its own expression frame")
+    cat.pet()
+    frame()
+    check(cat.expression() == 3, "repeated petting turns shy into happy")
+
+    # Fresh whale state for the typing / tail checks.
+    cat.set_theme(True)
+    check(cat.set_whale() is True, "switching back to whale resets the look")
+    check(cat.expression() == 0, "reset whale starts idle")
+    cat.pointer(120.0, 90.0, 1 / 30)
+    check(cat.whale_metrics() is not None,
+          "whale debug metrics are available")
+    check(cat.whale_metrics()[0] < 0.05, "blush starts clear")
+
+    # Right-edge key: tail slap + water ripple/splash.
+    cat.key(ord("q"))
+    frame()
+    metrics = cat.whale_metrics()
+    check(metrics is not None and metrics[1] > 0.3,
+          "a right-edge key brings the whale tail forward to slap")
+    check(metrics is not None and metrics[2] >= 2,
+          "the tail slap spawns water ripples")
+    cat.render(buf, size, size)
+    slapped = buf.raw
+    check(slapped != idle, "the tail slap changes the rendered frame")
+    for _ in range(36):
+        frame()
+    check(cat.whale_metrics()[1] < 0.2,
+          "the tail settles back after the slap")
+
+    # Left/middle key: a round hand hits the key.
+    cat.key(ord("h"))
+    frame()
+    check(cat.whale_metrics()[1] < 0.2,
+          "a middle key is hit by a hand, not the tail")
+    cat.render(buf, size, size)
+    check(buf.raw != idle, "a key press moves the chibi hand")
+
+    # Continuous typing: heat -> blush -> happy mood tier.
+    for index in range(120):
+        cat.key(ord("h") if index % 2 else ord("j"))
+        frame()
+        if index % 15 == 0:
+            cat.render(buf, size, size)
+    blush, _, _ = cat.whale_metrics()
+    check(blush > 0.5, "continuous typing raises cheek blush")
+    check(cat.expression() == 3,
+          "sustained fast typing reaches the happy mood")
+    cat.render(buf, size, size)
+    check(buf.raw != idle, "blushed/happy whale renders with extra details")
+    for _ in range(330):
+        frame()
+    blush, _, _ = cat.whale_metrics()
+    check(blush < 0.45, "blush cools down after typing stops")
+    check(cat.expression() in (0, 1),
+          "mood cools back to idle/blink after typing stops")
+
+    # Returning to cats still works after the whale.
+    cat.set_theme(True)
+    check(cat.lib.qingwu_pet_get_kind() == 1 and
+          cat.skin_name() != "鲸鱼娘·大肥鱼",
+          "the native renderer can return to the kitten after whale")
+    check(cat.set_whale() is True and
+          cat.lib.qingwu_pet_get_kind() == 2,
+          "whale can be selected again after a cat look")
+
+
+def check_whale_cli(pet):
+    """--set-skin whale / dafeiyu and --check work with an isolated HOME."""
+    script = Path(__file__).resolve().parent.parent / "scripts" / "qingwu-pet"
+    root = Path(__file__).resolve().parent.parent
+    with tempfile.TemporaryDirectory(prefix="qingwu-whale-cli-") as tmp:
+        home = Path(tmp)
+        env = dict(os.environ)
+        env["HOME"] = str(home)
+        env.pop("XDG_CONFIG_HOME", None)
+        env.pop("XDG_RUNTIME_DIR", None)
+        env.pop("QINGWU_PET_SOCKET", None)
+        env["QINGWU_PET_DATA_DIR"] = str(root / "data" / "pet")
+        env["QINGWU_PET_THEME"] = "newyear"
+        result = subprocess.run(
+            [sys.executable, str(script), "--set-skin", "whale"],
+            env=env, capture_output=True, text=True, timeout=30)
+        check(result.returncode == 0 and "鲸鱼娘·大肥鱼" in result.stdout,
+              "--set-skin whale reports the whale display name")
+        config_path = home / ".config" / "qingwu" / "pet.json"
+        saved = json.loads(config_path.read_text(encoding="utf-8"))
+        check(saved.get("skin") == "whale",
+              "--set-skin whale persists skin=whale")
+        config_path.write_text(json.dumps(
+            {"x": 171, "y": 362, "scale": 1.25, "skin": "dafeiyu"}),
+            encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(script), "--check"],
+            env=env, capture_output=True, text=True, timeout=30)
+        check(result.returncode == 0 and
+              "pet=鲸鱼娘·大肥鱼" in result.stdout and
+              "pet_skin=whale" in result.stdout,
+              "--check reports the whale display name and dafeiyu alias")
+        result = subprocess.run(
+            [sys.executable, str(script), "--set-skin", "not-a-skin"],
+            env=env, capture_output=True, text=True, timeout=30)
+        check(result.returncode == 2 and "whale" in result.stderr,
+              "unknown --set-skin values list whale as an option")
+    # Right-click menu source keeps the whale entry alongside built-ins.
+    source = script.read_text(encoding="utf-8")
+    check("WHALE_DISPLAY_NAME, WHALE_SKIN" in source,
+          "pet right-click look menu includes the whale entry")
 
 
 def check_keymap(lib):
@@ -731,6 +972,8 @@ def main():
     check_pet_app_theme(pet)
     check_open_source_skins(pet, lib)
     check_pet_skin_selection(pet)
+    check_whale_companion(pet, lib)
+    check_whale_cli(pet)
     check_skin_socket(pet)
     check_keymap(lib)
     check_frame_interval(pet)

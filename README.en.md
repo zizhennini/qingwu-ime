@@ -74,7 +74,8 @@
 ### 🐱 Desktop pet
 
 - `qingwu-pet` sits in the bottom-right corner after login and only reacts to typing **inside Qingwu** — breathing and blinking when idle, eyes and head following the pointer with 2.4x amplified motion, the matching paw landing on the key that was actually pressed, a tail flick on commit, and a nap after a long pause
-- **Two looks that switch automatically**: the default is the classic black cat 梧小喵; when the active input-method skin is `qingwu-2027` (青梧新岁), it switches to the new kitten 梧小咪·青梧新岁 — a cinnabar hood with a cream-white muzzle and chest bib (so the head and body read as one chubby kitten), red left ear, gold right ear and tail tip, gold forehead marks and tail ring, jade eyes and a warm fine outline, a cinnabar keyboard with red-bordered keys and red Enter/Esc keys, and a red mouse; switching to any other skin restores 梧小喵. Use `QINGWU_PET_THEME=default|newyear` to force a look; `qingwu-pet --check` reports `theme=` / `skin=` / `pet_skin=`. The tray menu and the pet’s right-click menu both have a “桌宠形象” submenu (a “桌宠形象…” dialog in the flat tray fallback) listing 16 open-source kitten skins from the KuroCat Skin Workshop community (芝麻酥, 齐司礼, 糯米团, pink小咪, 白手套小黑猫 and more — see the acknowledgements); a manual choice is saved as `skin` in `pet.json`, switches the running pet over `pet.sock` immediately and pauses auto-switching; “自动（随输入法皮肤）” restores auto mode, and `qingwu-pet --set-skin <id>` switches it too
+- **Two looks that switch automatically**: the default is the classic black cat 梧小喵; when the active input-method skin is `qingwu-2027` (青梧新岁), it switches to the new kitten 梧小咪·青梧新岁 — a cinnabar hood with a cream-white muzzle and chest bib (so the head and body read as one chubby kitten), red left ear, gold right ear and tail tip, gold forehead marks and tail ring, jade eyes and a warm fine outline, a cinnabar keyboard with red-bordered keys and red Enter/Esc keys, and a red mouse; switching to any other skin restores 梧小喵. Use `QINGWU_PET_THEME=default|newyear` to force a look; `qingwu-pet --check` reports `theme=` / `skin=` / `pet_skin=`. The tray menu and the pet’s right-click menu both have a “桌宠形象” submenu (a “桌宠形象…” dialog in the flat tray fallback) listing 16 open-source kitten skins from the KuroCat Skin Workshop community (芝麻酥, 齐司礼, 糯米团, pink小咪, 白手套小黑猫 and more — see the acknowledgements) plus the separately rendered whale-girl 鲸鱼娘·大肥鱼; a manual choice is saved as `skin` in `pet.json`, switches the running pet over `pet.sock` immediately and pauses auto-switching; “自动（随输入法皮肤）” restores auto mode (the whale is manual-only and never changes the `qingwu-2027` auto switching), and `qingwu-pet --set-skin <auto|black|mimi|whale|id>` switches it too (`dafeiyu` is an alias for `whale`)
+- **Whale-girl 鲸鱼娘·大肥鱼**: a separate render branch (never part of the `.kurocat` cat system) using four MIT sprites (idle / blink / shy / happy in `data/pet/whale/`) with procedurally drawn maid sleeves, round hands and a blue whale tail over the shared red-gold keyboard and mouse; her eyes follow the pointer, her round hands land on keys while typing, the tail slaps right-edge keys with ripples and water splashes, sustained fast typing raises cheek blush and a happy mood, commits trigger a happy reaction, click / petting triggers shy (repeated petting turns happy), and she blinks randomly when idle — reacting only to Qingwu input, never global keyboard input
 - The kitten is drawn through KuroCat's open-source renderer and official `.kurocat` / `.kurokb` skin format (`data/pet/qingwu-mimi.kurocat` / `.kurokb`, adapted and recoloured from KuroCat's MIT-licensed official example `skins/samples/curve-regions-demo.kurocat`, using U-shaped curved regions, outline and a chubby kitten shape rather than hand-drawn anatomy, with no hat); the window, dragging, menu and input plumbing are Qingwu's own. Full attribution and licenses are in the acknowledgements at the end of this file
 - The renderer caches static keycap masks at the output scale, and pointer queries and transparent click regions refresh on demand, reducing resident CPU and per-frame drawing cost
 - Drag to move, click to pet it; the right-click menu offers 75% / 100% / 125% sizes, pause and quit
@@ -83,6 +84,7 @@
 
 <p align="center">
   <img src="docs/images/qingwu-pet.png" width="240" alt="Qingwu New Year 2027 desktop pet 梧小咪" />
+  <img src="docs/images/qingwu-pet-whale.png" width="240" alt="Open-source desktop pet whale-girl 鲸鱼娘·大肥鱼" />
 </p>
 
 ---
@@ -91,7 +93,7 @@
 
 [View the live demo](https://zizhennini.github.io/qingwu-ime/) · [Demo source](docs/qingwu-ime-linux.html)
 
-The demo is a standalone static HTML page (typing animation, candidate window, desktop pet, theme carousel and tray menu) dressed in the lacquer-red / gold Qingwu New Year 2027 look with notes, fireworks and a gold seal; under the Qingwu New Year 2027 skin the red-gold kitten “梧小咪” taps along while typing, with no build step. Pushing to `main` publishes `docs/` to GitHub Pages through GitHub Actions.
+The demo is a standalone static HTML page (typing animation, candidate window, desktop pet, theme carousel and tray menu) dressed in the lacquer-red / gold Qingwu New Year 2027 look with notes, fireworks and a gold seal; under the Qingwu New Year 2027 skin the red-gold kitten “梧小咪” taps along while typing, and the scene rotates through 鲸鱼娘·大肥鱼, 糯米团, pink小咪 and the tray “桌宠形象” menu, with no build step. Pushing to `main` publishes `docs/` to GitHub Pages through GitHub Actions.
 
 ### ⌨️ Typing and candidates
 
@@ -343,7 +345,8 @@ The tray's “Export config and dictionary… / Import config and dictionary…�
 备份与恢复                      ▸ Export / import config and dictionary
 桌宠                            Desktop pet (show / hide)
 桌宠形象                        ▸ Auto (follow input-method skin) / 梧小喵 black cat /
-                                  梧小咪 New Year kitten / Open-source kittens (16)
+                                  梧小咪 New Year kitten / 鲸鱼娘·大肥鱼 whale-girl /
+                                  Open-source kittens (16)
 皮肤                            ▸ Default + 13 Qingwu skins (14 entries), light/dark following,
                                   light/dark mappings
 2027 新岁特效                    ▸ Off / Notes / Fireworks / Notes + Fireworks
@@ -449,7 +452,7 @@ cmake -S . -B build-fc5 -DQINGWU_ENABLE_FCITX4=OFF   # Fcitx 5 machine
 | `skin_fx_notify` | `qingwu-2027` effect channel: key / commit datagrams carry the cursor rect and are silently dropped when the tray is not running |
 | `skin_fx` | 2027 effects: fx.sock protocol, zero-width X11 caret rects plus cursor-rect fallback and screen clamping, `qingwu-2027`-only gating, all four styles, particle lifetime / cap / deterministic Cairo frames, click-through and socket cleanup; skipped without Gtk / AppIndicator / Cairo |
 | `pet_notify` | Pet event channel: one datagram per key (with keysym) and per commit, silent when no pet is listening |
-| `pet_ui` | Renderer binding (keys / pointer / commit, arbitrary `.kurocat` loading), position / scale / look config, frame-boundary pointer sampling and click-region throttling, Qingwu New Year 2027 skin detection and the 梧小咪 look, the 16-kitten catalog and switching menus, socket and shutdown; skipped without Gtk |
+| `pet_ui` | Renderer binding (keys / pointer / commit, arbitrary `.kurocat` loading), position / scale / look config, frame-boundary pointer sampling and click-region throttling, Qingwu New Year 2027 skin detection and the 梧小咪 look, the 16-kitten catalog and switching menus, whale sprite loading / four expressions / gaze / commit happy / pet shy-happy / right-edge tail slap and splashes / typing blush and `--set-skin whale` (`dafeiyu` alias) and `--check`, socket and shutdown; skipped without Gtk |
 | `fcitx_candidate_abi` | Fcitx 4 candidate ABI contract (Fcitx 4 builds only) |
 | `fcitx5_end_to_end` | Real fcitx5 addon in-process end to end: activation, composition, number/mouse selection, paging, Backspace, Esc, punctuation, quick symbols, local toolbox (`-` / `=` as calculator operators while still paging outside it, RMB uppercase, Unicode, UUID), take-character-from-word, paired brackets, Caps Lock, live double-pinyin and fuzzy-pinyin switching, traditional output live toggle (candidate list and commits), config hot reload (inotify and `reloadConfig` paths), staged user-dictionary hot reload, shortcuts (application shortcut passthrough plus composing undo / redo / paging / clear), `Ctrl+Space` deactivation/reactivation |
 
@@ -562,6 +565,9 @@ Skins are partly derived from [qingjian](https://github.com/qingjian-team/qingji
 | [Fcitx](https://github.com/fcitx/fcitx) / [Fcitx 5](https://github.com/fcitx/fcitx5) | Input method framework, classic-ui theme format, testfrontend end-to-end test infrastructure |
 | [Qingjian IME](https://github.com/qingjian-team/qingjian) | Source of the five classic-palette skins (`qingwu-qingjian*`); its rounded-card style also inspired the Qingwu originals |
 | [KuroCat](https://github.com/chanke17/KuroCat) | MIT Cairo renderer, CatPhysics and `.kurocat` / `.kurokb` skin parsing for the desktop pet; 梧小咪 is recoloured from that MIT example `curve-regions-demo.kurocat` (attribution in `third_party/kurocat/NOTICE.txt` and `data/pet/NOTICE.txt`) |
+| [qianyiai/KuroCat](https://github.com/qianyiai/KuroCat) | MIT dafeiyu sprites (`notail_*.webp`) and renderer implementation (DaFeiYuRenderer) for the whale-girl 鲸鱼娘·大肥鱼; Qingwu converts the sprites to PNG and ports the behaviour as an independent render branch (see `data/pet/whale/NOTICE.txt`) |
+| [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) | Source animation assets and character design notes for the whale-girl 大肥鱼 / 溟月 (MIT runtime sprites) |
+| [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu) | Repackaged `dsh-pet` MIT runtime sprites (`assets/pet/`, excluding restricted `legacy/` frames) and upstream license notice |
 | [rime-ice](https://github.com/iDvel/rime-ice) | Dictionary data source (GPL-3.0-only) |
 | [nlohmann/json](https://github.com/nlohmann/json) | JSON parsing in `src/core/config.cpp` (MIT) |
 | [Fcitx5 Material Color](https://github.com/hosxy/Fcitx5-Material-Color) | Design reference for spacing, corners and solid capsule highlight hierarchy in the Qingwu originals (MIT, no assets reused) |
@@ -586,6 +592,10 @@ These 16 `.kurocat` desktop-pet skins are community submissions from [KuroCat Sk
 | 糯米团 | 枪破层云 | 蓝山双布偶猫 | 干饭小猫 |
 | 怪物猎人：旅人・伊卡鲁 | ichenpipi | Togawa Sakicat | 602tuan |
 | 星期日小不点猫猫 | youmeng | 奶蛙 | hh |
+
+### Whale-girl 鲸鱼娘·大肥鱼 (大肥鱼 / 溟月)
+
+The four sprites in `data/pet/whale/` (`notail_idle.png`, `notail_blink.png`, `notail_shy.png`, `notail_happy2.png`) are converted losslessly to PNG from the MIT-licensed dafeiyu sprites and implementation in [qianyiai/KuroCat](https://github.com/qianyiai/KuroCat); the source animation assets come from [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) and were repackaged by [QCYTSN/dsh-dafeiyu](https://github.com/QCYTSN/dsh-dafeiyu) (MIT runtime frames only, no restricted `legacy/` assets). The original character 溟月 was created by **上善无形 (@上善无形)** and the DeepSeek maid redesign by **ZipZipPipe (@ZipZipPipe)**; upstream marks the character-design statement as CC BY-NC-SA 4.0, while Qingwu uses only sprites explicitly released under MIT and keeps every attribution — if you redistribute or adapt the character, comply with both the upstream character-design statement and the MIT license. The full attribution chain, license and conversion notes are in `data/pet/whale/NOTICE.txt` and `data/pet/whale/LICENSE-MIT.txt`; Qingwu's own whale render branch and interaction code are distributed under the project's GPL-3.0-only license.
 
 ### Assets reused from Zhiyi IME
 

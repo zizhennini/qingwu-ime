@@ -20,3 +20,8 @@ deck, gold wheel).
 The 16 community `.kurocat` skins bundled under `skins/` are submitted works
 from KuroCat Skin Workshop community authors; see `skins/NOTICE.txt` for the
 per-skin title, author, source URL and license notice.
+
+`whale/` holds the separately rendered whale-girl companion 「鲸鱼娘·大肥鱼」:
+four MIT-licensed sprites converted to PNG from qianyiai/KuroCat's dafeiyu
+assets plus the upstream attribution chain, license and conversion notes in
+`whale/NOTICE.txt` and `whale/LICENSE-MIT.txt`.

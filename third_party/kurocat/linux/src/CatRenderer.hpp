@@ -1031,6 +1031,17 @@ public:
         cairo_restore(cr);
     }
 
+    // Qingwu IME: alternate companion renderers (such as the whale-girl) reuse
+    // the exact same mouse + keyboard deck as the cats.
+    static void drawDesktopAccessories(cairo_t* cr, const CatPhysics& physics,
+                                       const CatSettings& settings,
+                                       const KeyboardSkinSpec& kbSkin) {
+        drawMouse(cr, physics, kbSkin);
+        drawKeyboard(cr, physics, kbSkin, settings.eyeTheme,
+                     settings.showKeyLegends, settings.showsKeyboardMarquee(),
+                     settings.flipHorizontal);
+    }
+
 private:
     static bool& whiteOutlineEnabled() {
         static thread_local bool enabled = true;

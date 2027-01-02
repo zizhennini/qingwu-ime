@@ -366,11 +366,38 @@ def pet_skin_by_id(slug, skins=None):
     return None
 
 
+WHALE_SKIN = "whale"
+WHALE_DISPLAY_NAME = "鲸鱼娘·大肥鱼"
+SKIN_ALIASES = {"dafeiyu": WHALE_SKIN}
+
+
+def normalize_skin_choice(choice):
+    """Normalize user-facing aliases (e.g. --set-skin dafeiyu)."""
+    if not isinstance(choice, str):
+        return ""
+    choice = choice.strip()
+    return SKIN_ALIASES.get(choice.lower(), choice)
+
+
+def pet_skin_ids(skins=None):
+    if skins is None:
+        skins = load_pet_skins()
+    return ("auto", "black", "mimi", WHALE_SKIN) + tuple(
+        skin["id"] for skin in skins)
+
+
+def pet_skin_choice_valid(choice, skins=None):
+    return normalize_skin_choice(choice) in pet_skin_ids(skins)
+
+
 def pet_display_name(choice, newyear=None, skins=None):
+    choice = normalize_skin_choice(choice)
     if choice == "black":
         return "梧小喵·黑猫"
     if choice == "mimi":
         return "梧小咪·青梧新岁"
+    if choice == WHALE_SKIN:
+        return WHALE_DISPLAY_NAME
     if choice == "auto":
         if newyear is None:
             newyear = newyear_theme_active()
@@ -432,6 +459,20 @@ class Cat:
             self.lib.qingwu_pet_set_skin_file.restype = ctypes.c_int
             if hasattr(self.lib, "qingwu_pet_get_skin_name"):
                 self.lib.qingwu_pet_get_skin_name.restype = ctypes.c_char_p
+        self.has_whale_api = hasattr(self.lib, "qingwu_pet_set_whale")
+        if self.has_whale_api:
+            self.lib.qingwu_pet_set_whale.argtypes = []
+            self.lib.qingwu_pet_set_whale.restype = ctypes.c_int
+        self.has_expression_api = hasattr(self.lib,
+                                          "qingwu_pet_get_expression")
+        if self.has_expression_api:
+            self.lib.qingwu_pet_get_expression.restype = ctypes.c_int
+        if hasattr(self.lib, "qingwu_pet_whale_metrics"):
+            self.lib.qingwu_pet_whale_metrics.argtypes = [
+                ctypes.POINTER(ctypes.c_double),
+                ctypes.POINTER(ctypes.c_double),
+                ctypes.POINTER(ctypes.c_int)]
+            self.lib.qingwu_pet_whale_metrics.restype = ctypes.c_int
         self.theme_newyear = False
         self._look = "black"
         self.lib.qingwu_cat_init()
@@ -462,6 +503,33 @@ class Cat:
         self._look = "file:" + str(path)
         self.theme_newyear = False
         return True
+
+    def set_whale(self):
+        """Switch to the native whale-girl companion 鲸鱼娘·大肥鱼."""
+        if not getattr(self, "has_whale_api", False):
+            return False
+        if not self.lib.qingwu_pet_set_whale():
+            return False
+        self._look = WHALE_SKIN
+        self.theme_newyear = False
+        return True
+
+    def expression(self):
+        """0 idle, 1 blink, 2 shy, 3 happy, -1 when unavailable/not whale."""
+        if getattr(self, "has_expression_api", False):
+            return int(self.lib.qingwu_pet_get_expression())
+        return -1
+
+    def whale_metrics(self):
+        """Return (blush, tail_phase, ripples) for the whale companion."""
+        blush = ctypes.c_double()
+        tail_phase = ctypes.c_double()
+        ripples = ctypes.c_int()
+        if not self.lib.qingwu_pet_whale_metrics(
+                ctypes.byref(blush), ctypes.byref(tail_phase),
+                ctypes.byref(ripples)):
+            return None
+        return blush.value, tail_phase.value, ripples.value
 
     def skin_name(self):
         if getattr(self, "has_skin_api", False) and hasattr(
@@ -792,6 +860,7 @@ class PetWindow(Gtk.Window):
         add_skin_radio(skin_menu, "自动（随输入法皮肤）", "auto")
         add_skin_radio(skin_menu, "梧小喵·黑猫", "black")
         add_skin_radio(skin_menu, "梧小咪·青梧新岁", "mimi")
+        add_skin_radio(skin_menu, WHALE_DISPLAY_NAME, WHALE_SKIN)
         community = load_pet_skins()
         if community:
             skin_menu.append(Gtk.SeparatorMenuItem())
@@ -887,14 +956,16 @@ class PetApp:
         self.quitting = False
         self.theme_active = None
         self.last_theme_check = 0.0
-        choice = self.config.get("skin", "auto")
-        if choice not in ("auto", "black", "mimi") and pet_skin_by_id(choice) is None:
+        choice = normalize_skin_choice(self.config.get("skin", "auto"))
+        if not pet_skin_choice_valid(choice):
             choice = "auto"
         self.skin_choice = choice
         if choice == "auto":
             self.refresh_theme(force=True)
-        else:
-            self.apply_manual_skin(choice)
+        elif not self.apply_manual_skin(choice):
+            LOG.warning("无法加载桌宠形象，回退自动：%s", choice)
+            self.skin_choice = "auto"
+            self.refresh_theme(force=True)
 
     def refresh_theme(self, force=False, now=None):
         """Follow the active Fcitx skin: qingwu-2027 shows 梧小咪."""
@@ -917,7 +988,8 @@ class PetApp:
         return True
 
     def apply_manual_skin(self, choice):
-        """Apply a manually selected pet look (classic / mimi / community)."""
+        """Apply a manually selected look (classic / mimi / whale / community)."""
+        choice = normalize_skin_choice(choice)
         if choice == "black":
             self.cat.set_theme(False)
             LOG.info("桌宠切换：梧小喵·黑猫")
@@ -925,6 +997,12 @@ class PetApp:
         if choice == "mimi":
             self.cat.set_theme(True)
             LOG.info("桌宠切换：梧小咪·青梧新岁")
+            return True
+        if choice == WHALE_SKIN:
+            if not self.cat.set_whale():
+                LOG.warning("无法加载桌宠形象：鲸鱼娘·大肥鱼")
+                return False
+            LOG.info("桌宠切换：%s", WHALE_DISPLAY_NAME)
             return True
         skin = pet_skin_by_id(choice)
         if skin is None or not self.cat.set_skin_file(skin["path"]):
@@ -940,8 +1018,8 @@ class PetApp:
     def select_skin(self, choice, save=True):
         """Switch the desktop pet look and persist it in pet.json."""
         catalog = load_pet_skins()
-        if choice not in ("auto", "black", "mimi") and pet_skin_by_id(
-                choice, catalog) is None:
+        choice = normalize_skin_choice(choice)
+        if not pet_skin_choice_valid(choice, catalog):
             return False
         self.skin_choice = choice
         if choice == "auto":
@@ -1104,8 +1182,8 @@ def describe(lib_path=None):
             finally:
                 os.close(lock)
     newyear = newyear_theme_active()
-    choice = config.get("skin", "auto")
-    if choice not in ("auto", "black", "mimi") and pet_skin_by_id(choice) is None:
+    choice = normalize_skin_choice(config.get("skin", "auto"))
+    if not pet_skin_choice_valid(choice):
         choice = "auto"
     print("pet=%s lib=%s view=%dx%d" % (
         pet_display_name(choice, newyear), cat.path, cat.width, cat.height))
@@ -1131,16 +1209,15 @@ def main():
         return describe()
     if args in (["--help"], ["-h"]):
         print("用法：qingwu-pet [--check | --quit | --set-skin <形象>]")
-        print("形象：auto | black | mimi | 皮肤 id（如 nuomituan）")
+        print("形象：auto | black | mimi | whale（别名 dafeiyu）| 皮肤 id（如 nuomituan）")
         return 0
     if len(args) == 2 and args[0] == "--set-skin":
-        choice = args[1].strip()
         catalog = load_pet_skins()
-        if choice not in ("auto", "black", "mimi") and pet_skin_by_id(
-                choice, catalog) is None:
-            print("未知桌宠形象：%s" % choice, file=sys.stderr)
-            print("可选：auto, black, mimi, %s" %
-                  ", ".join(s["id"] for s in catalog), file=sys.stderr)
+        choice = normalize_skin_choice(args[1])
+        if not pet_skin_choice_valid(choice, catalog):
+            print("未知桌宠形象：%s" % args[1], file=sys.stderr)
+            print("可选：%s" %
+                  ", ".join(pet_skin_ids(catalog)), file=sys.stderr)
             return 2
         config = load_config()
         config["skin"] = choice
