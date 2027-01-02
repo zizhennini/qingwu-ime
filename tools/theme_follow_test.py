@@ -830,7 +830,17 @@ def check_pet_skin_menu(tray):
                   "tray normalizes a hand-edited 蓝女仆 config to mimi-maid-blue")
 
             # Flat-fallback dialog builds every radio from the same base list.
+            # Creating Gtk widgets without a display segfaults, so skip the
+            # dialog check on headless CI runners.
+            gtk_display_ready = False
             if Gtk is not None:
+                try:
+                    gtk_display_ready = Gtk.init_check()
+                    if isinstance(gtk_display_ready, tuple):
+                        gtk_display_ready = gtk_display_ready[0]
+                except Exception:
+                    gtk_display_ready = False
+            if gtk_display_ready:
                 class FakeDialog:
                     def __init__(self):
                         self.qingwu_body = Gtk.Box(
