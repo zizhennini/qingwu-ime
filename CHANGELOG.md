@@ -4,7 +4,7 @@
 版本对应的章节，作为 GitHub Release 的“更新内容”。打标签前请先在本文件补上该
 版本的摘要；缺失时工作流会退化为按提交列表生成。
 
-## [Unreleased]
+## [0.3.0] - 2027-01-02 · 青梧新岁
 
 ### 新增
 
@@ -15,8 +15,6 @@
 - **桌宠可选开源小猫皮肤（16 套）**：托盘菜单（嵌套模式在「桌宠」下方新增「桌宠形象」子菜单，全平铺回退模式为「桌宠形象…」对话框，`sync_menu` 同步当前选择与标签）与桌宠右键菜单均加入「桌宠形象」切换项，除「自动（随输入法皮肤）」「梧小喵·黑猫」「梧小咪·青梧新岁」外，还可选择随包分发的 16 套 KuroCat 皮肤工坊社区小猫皮肤（芝麻酥、齐司礼、燕尾服奶牛猫、心动奶牛猫、拉普兰德、最屌的jiojio、白手套小黑猫、元咪、pink小咪、喜马拉雅猫、糯米团、蓝山双布偶猫、怪物猎人：旅人・伊卡鲁、Togawa Sakicat、星期日小不点猫猫、奶蛙，`data/pet/skins/*.kurocat` 与 `index.json`，作者与来源见 `data/pet/skins/NOTICE.txt` 和 README 文末致谢）。手动选择写入 `~/.config/qingwu/pet.json` 的 `skin` 键并暂停自动换装，选回「自动」后继续随 `qingwu-2027` 切换；新增 `qingwu-pet --set-skin <auto|black|mimi|id>`（经 `pet.sock` 的 `skin` 数据报实时切换），`--check` 增加 `pet_skin=`；渲染库新增 `qingwu_pet_set_skin_file(const char*)` / `qingwu_pet_get_skin_name()`，键盘沿用朱红红金方案；`tools/pet_test.py` 覆盖 16 套皮肤解析、手动选择与 socket 切换；演示页场景 3 轮播「梧小咪 / 糯米团 / pink小咪」并新增托盘「桌宠形象」行，README / README.en 与 `input/themes/tray` 截图同步更新。
 
 - **青梧新岁桌宠「梧小咪·青梧新岁」**：当前输入法皮肤为 `qingwu-2027`「青梧新岁」时，桌宠自动切换为新的红金小猫「梧小咪」——在 KuroCat 官方 MIT 示例「曲线分区 · 胖橘白」（`skins/samples/curve-regions-demo.kurocat`）基础上重新配色并调整：朱红帽盖 + 奶白口鼻与大围脖（胸前整片奶白，头身过渡自然）、左耳朱红、右耳与尾尖鎏金、金色额纹与金色尾环、青玉色眼睛、暖色细描边，采用更圆润的胖猫体型参数（`bodyWidth 1.22`、`headScale 1.06`、`cheekFullness 1.12`）；键盘为朱红底座、红色键帽描边与红 Enter / Esc 键、金色滚轮，鼠标为红色；切回其它皮肤自动恢复经典黑猫「梧小喵」。`data/pet/qingwu-mimi.kurokb` 为青梧自有键盘皮肤，不靠手绘替代模型；位置 / 大小配置 `~/.config/qingwu/pet.json` 保持不变。`scripts/qingwu-pet --check` 增加 `theme=` / `skin=`，支持 `QINGWU_PET_THEME=default|newyear` 强制外观；`tools/pet_test.py` 覆盖皮肤识别、渲染切换与点击区刷新；README / README.en、演示页桌宠与 `docs/images/qingwu-pet.{png,webp}` 同步更新。
-
-## [0.3.0] - 2027-01-01 · 青梧新岁
 
 ### 变更
 
