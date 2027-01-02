@@ -1,0 +1,2 @@
+# key	relative_png	duration_ms
+idle	idle/000.png	1000

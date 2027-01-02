@@ -1,0 +1,8 @@
+# key	relative_png	duration_ms
+awake	awake.png	1000
+blink	blink.png	140
+drowsy	drowsy.png	1000
+sleep	sleep.png	1000
+startle	startle.png	700
+wave	wave_1.png	320
+wave	wave_2.png	420

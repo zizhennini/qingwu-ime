@@ -368,14 +368,50 @@ def pet_skin_by_id(slug, skins=None):
 
 WHALE_SKIN = "whale"
 WHALE_DISPLAY_NAME = "鲸鱼娘·大肥鱼"
-# Keyboard-free native pets, rendered procedurally by libqingwu-pet-cat.
-# Each entry: (id, display name, aliases accepted on the CLI and in pet.json).
-PURE_PETS = (
-    ("bird", "团雀·青团", ("qingtuan", "tuanque", "青团", "团雀")),
-    ("red-panda", "小熊猫·栗子", ("redpanda", "lizi", "栗子")),
-    ("shiba", "柴犬·布丁", ("buding", "布丁")),
-    ("bunny", "云兔·麻薯", ("mashu", "麻薯")),
+# Keyboard-free pure whale-girl pets "纯鲸鱼娘（无键盘）", rendered by
+# libqingwu-pet-cat from bundled community 二创 art (no keyboard or mouse in
+# frame). Four distinct art styles plus ten Mimi outfits; every entry is
+# (id, display name, aliases accepted on the CLI and in pet.json).
+PURE_PET_GROUPS = (
+    ("二创画风", (
+        ("whale-classic", "鲸鱼娘·沧海（经典女仆）",
+         ("canghai", "classic", "maid", "whale-maid", "purewhale",
+          "pure-whale", "沧海", "经典女仆", "女仆")),
+        ("whale-pillow", "鲸鱼娘·抱枕（连帽卫衣）",
+         ("pillow", "plush", "whale-plush", "baozhen", "抱枕",
+          "抱枕鲸鱼娘", "连帽卫衣")),
+        ("whale-pixel", "鲸鱼娘·像素（像素动画）",
+         ("pixel", "pixel-whale", "xiangsu", "像素", "像素鲸娘",
+          "鲸娘像素")),
+        ("whale-watercolor", "鲸鱼娘·水彩（手绘捧杯）",
+         ("watercolor", "handdrawn", "oleapcrow", "shuicai", "水彩",
+          "手绘", "手绘水彩", "捧杯")),
+    )),
+    ("Mimi 换装（10 套）", (
+        ("mimi-knit-home", "鲸鱼娘·居家针织",
+         ("mimi-knit", "knit", "knit_home", "居家针织", "针织")),
+        ("mimi-school-uniform", "鲸鱼娘·学院制服",
+         ("mimi-school", "school", "school_uniform", "学院制服", "制服")),
+        ("mimi-winter-scarf", "鲸鱼娘·冬日围巾",
+         ("mimi-winter", "winter", "winter_scarf", "冬日围巾", "围巾")),
+        ("mimi-rain-coat", "鲸鱼娘·雨天雨衣",
+         ("mimi-rain", "rain", "rain_coat", "雨天雨衣", "雨衣")),
+        ("mimi-pajama", "鲸鱼娘·晚安睡衣",
+         ("pajama", "晚安睡衣", "睡衣")),
+        ("mimi-summer-dress", "鲸鱼娘·夏日连衣裙",
+         ("mimi-summer", "summer", "summer_dress", "夏日连衣裙", "连衣裙")),
+        ("mimi-festive-red", "鲸鱼娘·节日红裙",
+         ("mimi-festive", "festive", "festive_red", "节日红裙", "红裙")),
+        ("mimi-sporty", "鲸鱼娘·运动休闲",
+         ("mimi-sport", "sport", "sporty", "运动休闲", "运动服")),
+        ("mimi-maid-blue", "鲸鱼娘·深海女仆",
+         ("mimi-maid", "maid_blue", "深海女仆", "蓝女仆")),
+        ("mimi-star-night", "鲸鱼娘·星夜披风",
+         ("mimi-star", "star", "star_night", "星夜披风", "披风")),
+    )),
 )
+PURE_PETS = tuple(item for _group, _entries in PURE_PET_GROUPS
+                  for item in _entries)
 PURE_PET_IDS = tuple(item[0] for item in PURE_PETS)
 PURE_PET_NAMES = {item[0]: item[1] for item in PURE_PETS}
 SKIN_ALIASES = {"dafeiyu": WHALE_SKIN}
@@ -547,7 +583,7 @@ class Cat:
         return True
 
     def set_pure_pet(self, pet_id):
-        """Switch to a keyboard-free native pet (bird/red-panda/shiba/bunny)."""
+        """Switch to a keyboard-free pure whale-girl look (whale-classic / whale-pillow / whale-pixel / whale-watercolor / mimi-*)."""
         if not getattr(self, "has_pure_pet_api", False):
             return False
         if not self.lib.qingwu_pet_set_pure_pet(str(pet_id).encode("utf-8")):
@@ -925,10 +961,21 @@ class PetWindow(Gtk.Window):
         add_skin_radio(skin_menu, "梧小咪·青梧新岁", "mimi")
         add_skin_radio(skin_menu, WHALE_DISPLAY_NAME, WHALE_SKIN)
         skin_menu.append(Gtk.SeparatorMenuItem())
-        pure_item = Gtk.MenuItem(label="纯桌宠（无键盘）")
+        pure_item = Gtk.MenuItem(label="纯鲸鱼娘（无键盘）")
         pure_menu = Gtk.Menu()
-        for pet_id, label, _aliases in PURE_PETS:
-            add_skin_radio(pure_menu, label, pet_id)
+        for group_index, (group_label, entries) in enumerate(PURE_PET_GROUPS):
+            if group_index:
+                pure_menu.append(Gtk.SeparatorMenuItem())
+            if group_index == 0:
+                for pet_id, label, _aliases in entries:
+                    add_skin_radio(pure_menu, label, pet_id)
+            else:
+                group_item = Gtk.MenuItem(label=group_label)
+                group_menu = Gtk.Menu()
+                for pet_id, label, _aliases in entries:
+                    add_skin_radio(group_menu, label, pet_id)
+                group_item.set_submenu(group_menu)
+                pure_menu.append(group_item)
         pure_item.set_submenu(pure_menu)
         skin_menu.append(pure_item)
         community = load_pet_skins()
@@ -1078,7 +1125,7 @@ class PetApp:
             if not self.cat.set_pure_pet(choice):
                 LOG.warning("无法加载桌宠形象：%s", PURE_PET_NAMES[choice])
                 return False
-            LOG.info("桌宠切换：%s（纯桌宠）", PURE_PET_NAMES[choice])
+            LOG.info("桌宠切换：%s（纯鲸鱼娘）", PURE_PET_NAMES[choice])
             return True
         skin = pet_skin_by_id(choice)
         if skin is None or not self.cat.set_skin_file(skin["path"]):
@@ -1286,7 +1333,12 @@ def main():
     if args in (["--help"], ["-h"]):
         print("用法：qingwu-pet [--check | --quit | --set-skin <形象>]")
         print("形象：auto | black | mimi | whale（别名 dafeiyu）| "
-              "纯桌宠 bird/red-panda/shiba/bunny（别名 qingtuan/lizi/buding/mashu）"
+              "纯鲸鱼娘 whale-classic/whale-pillow/whale-pixel/whale-watercolor"
+              "（别名 canghai/pillow/pixel/watercolor）| "
+              "Mimi 换装 mimi-knit-home/mimi-school-uniform/mimi-winter-scarf/"
+              "mimi-rain-coat/mimi-pajama/mimi-summer-dress/mimi-festive-red/"
+              "mimi-sporty/mimi-maid-blue/mimi-star-night"
+              "（别名 针织/制服/围巾/雨衣/睡衣/连衣裙/红裙/运动服/蓝女仆/披风）"
               "| 皮肤 id（如 nuomituan）")
         return 0
     if len(args) == 2 and args[0] == "--set-skin":

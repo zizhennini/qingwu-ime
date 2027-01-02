@@ -592,21 +592,38 @@ def check_menu_structure(tray):
         check("自动（随输入法皮肤）" in pet_labels and
               "梧小咪·青梧新岁" in pet_labels and
               "鲸鱼娘·大肥鱼" in pet_labels and
-              "纯桌宠（无键盘）" in pet_labels and
+              "纯鲸鱼娘（无键盘）" in pet_labels and
               any(label.startswith("开源小猫（") for label in pet_labels),
-              "nested pet-look submenu lists built-ins, whale, pure pets and community kittens")
+              "nested pet-look submenu lists built-ins, whale, pure whale-girls and community kittens")
         pure_children = [item for item in
                          submenus["桌宠形象"].get_children()
                          if isinstance(item, Gtk.MenuItem) and
-                         item.get_label() == "纯桌宠（无键盘）"]
-        pure_labels = []
+                         item.get_label() == "纯鲸鱼娘（无键盘）"]
+        pure_items = []
         if pure_children and pure_children[0].get_submenu() is not None:
-            pure_labels = [item.get_label() for item in
-                           pure_children[0].get_submenu().get_children()
+            pure_items = pure_children[0].get_submenu().get_children()
+        style_labels = [item.get_label() for item in pure_items
+                        if isinstance(item, Gtk.MenuItem) and
+                        not isinstance(item, Gtk.SeparatorMenuItem) and
+                        item.get_submenu() is None]
+        mimi_groups = [item for item in pure_items
+                       if isinstance(item, Gtk.MenuItem) and
+                       item.get_submenu() is not None]
+        mimi_labels = []
+        if len(mimi_groups) == 1 and mimi_groups[0].get_label() == "Mimi 换装（10 套）":
+            mimi_labels = [item.get_label() for item in
+                           mimi_groups[0].get_submenu().get_children()
                            if isinstance(item, Gtk.MenuItem)]
-        check(pure_labels == ["团雀·青团", "小熊猫·栗子",
-                              "柴犬·布丁", "云兔·麻薯"],
-              "nested pure-pet submenu lists all four keyboard-free pets")
+        check(style_labels == ["鲸鱼娘·沧海（经典女仆）",
+                               "鲸鱼娘·抱枕（连帽卫衣）",
+                               "鲸鱼娘·像素（像素动画）",
+                               "鲸鱼娘·水彩（手绘捧杯）"] and
+              len(mimi_labels) == 10 and
+              "鲸鱼娘·居家针织" in mimi_labels and
+              "鲸鱼娘·星夜披风" in mimi_labels and
+              any(isinstance(item, Gtk.SeparatorMenuItem)
+                  for item in pure_items),
+              "nested pure-whale submenu groups 4 styles and 10 Mimi outfits")
         option_labels = [item.get_label() for item in
                          submenus["输入选项"].get_children()
                          if isinstance(item, Gtk.MenuItem)]
@@ -707,8 +724,10 @@ def check_pet_skin_menu(tray):
     options = dict(tray.pet_skin_options())
     check(len(skins) >= 16 and "nuomituan" in {s["id"] for s in skins},
           "tray finds all 16 community kitten skins")
-    pure_skins = (("bird", "团雀·青团"), ("red-panda", "小熊猫·栗子"),
-                  ("shiba", "柴犬·布丁"), ("bunny", "云兔·麻薯"))
+    pure_groups = getattr(tray, "PET_PURE_GROUPS", ())
+    pure_skins = tuple((value, label)
+                       for _group, entries in pure_groups
+                       for value, label, _aliases in entries)
     check("auto" in options and "black" in options and "mimi" in options and
           options.get("whale") == "鲸鱼娘·大肥鱼" and
           any(value == "nuomituan" for value in options),
@@ -717,17 +736,30 @@ def check_pet_skin_menu(tray):
           tray.pet_choice_label("whale") == "鲸鱼娘·大肥鱼" and
           tray.normalize_pet_choice("dafeiyu") == "whale",
           "tray exposes the whale look and dafeiyu alias")
-    check(tuple(tray.PET_PURE_SKINS) == pure_skins and
+    check(len(pure_groups) == 2 and len(pure_groups[0][1]) == 4 and
+          len(pure_groups[1][1]) == 10 and
+          tuple(tray.PET_PURE_SKINS) == pure_skins and
           all(options.get(value) == label and
               tray.pet_choice_label(value) == label
               for value, label in pure_skins),
-          "tray pet-look options include the four keyboard-free pure pets")
+          "tray pet-look options include 4 pure styles + 10 Mimi outfits")
     check(all(tray.normalize_pet_choice(alias) == value
               for alias, value in (
-                  ("qingtuan", "bird"), ("lizi", "red-panda"),
-                  ("redpanda", "red-panda"), ("buding", "shiba"),
-                  ("mashu", "bunny"), ("麻薯", "bunny"))),
-          "tray exposes pure-pet aliases")
+                  ("canghai", "whale-classic"),
+                  ("pillow", "whale-pillow"),
+                  ("pixel", "whale-pixel"),
+                  ("watercolor", "whale-watercolor"),
+                  ("针织", "mimi-knit-home"),
+                  ("school", "mimi-school-uniform"),
+                  ("围巾", "mimi-winter-scarf"),
+                  ("rain", "mimi-rain-coat"),
+                  ("睡衣", "mimi-pajama"),
+                  ("summer", "mimi-summer-dress"),
+                  ("红裙", "mimi-festive-red"),
+                  ("sport", "mimi-sporty"),
+                  ("蓝女仆", "mimi-maid-blue"),
+                  ("披风", "mimi-star-night"))),
+          "tray exposes pure whale-girl aliases")
     with tempfile.TemporaryDirectory(prefix="qingwu-pet-menu-") as tmp:
         old_config = tray.PET_CONFIG
         old_sock = tray.socket.socket
@@ -781,20 +813,21 @@ def check_pet_skin_menu(tray):
                 encoding="utf-8")
             check(tray.pet_load_choice() == "whale",
                   "tray normalizes a hand-edited dafeiyu config to whale")
-            check(tray.switch_pet_skin("lizi") is True,
-                  "tray accepts the lizi pure-pet alias")
+            check(tray.switch_pet_skin("pillow") is True,
+                  "tray accepts the pillow pure-whale alias")
             saved = json.loads(tray.PET_CONFIG.read_text(encoding="utf-8"))
             check(saved == {"x": 11, "y": 22, "scale": 1.25,
-                            "skin": "red-panda"} and
-                  sent[-1][0] == b"skin red-panda" and
-                  tray.pet_load_choice() == "red-panda" and
-                  tray.pet_choice_label("red-panda") == "小熊猫·栗子",
-                  "tray normalizes lizi to red-panda before saving/notifying")
+                            "skin": "whale-pillow"} and
+                  sent[-1][0] == b"skin whale-pillow" and
+                  tray.pet_load_choice() == "whale-pillow" and
+                  tray.pet_choice_label("whale-pillow") ==
+                  "鲸鱼娘·抱枕（连帽卫衣）",
+                  "tray normalizes pillow to whale-pillow before saving/notifying")
             tray.PET_CONFIG.write_text(json.dumps(
-                {"x": 11, "y": 22, "scale": 1.25, "skin": "mashu"}),
+                {"x": 11, "y": 22, "scale": 1.25, "skin": "蓝女仆"}),
                 encoding="utf-8")
-            check(tray.pet_load_choice() == "bunny",
-                  "tray normalizes a hand-edited mashu config to bunny")
+            check(tray.pet_load_choice() == "mimi-maid-blue",
+                  "tray normalizes a hand-edited 蓝女仆 config to mimi-maid-blue")
 
             # Flat-fallback dialog builds every radio from the same base list.
             if Gtk is not None:
@@ -828,10 +861,12 @@ def check_pet_skin_menu(tray):
                 check("鲸鱼娘·大肥鱼" in flat_labels and
                       "梧小咪·青梧新岁" in flat_labels and
                       "自动（随输入法皮肤）" in flat_labels and
-                      "纯桌宠（无键盘）" in flat_labels and
+                      "纯鲸鱼娘（无键盘）" in flat_labels and
+                      "二创画风" in flat_labels and
+                      "Mimi 换装（10 套）" in flat_labels and
                       all(label in flat_labels
                           for _value, label in pure_skins),
-                      "flat pet-look dialog lists whale and pure pets alongside built-ins")
+                      "flat pet-look dialog lists whale and 14 pure whale-girls alongside built-ins")
             check(tray.switch_pet_skin("not-a-skin") is False,
                   "tray rejects unknown pet looks")
         finally:

@@ -1061,6 +1061,53 @@ void drawWhaleLiveEyes(cairo_t* cr, double gazeX, double gazeY,
     }
 }
 
+void drawWhaleCheeks(cairo_t* cr, double blush, double drawW, double drawH) {
+    // Soft watercolor cheek blush strictly below her eyes.
+    if (blush > 0.08) {
+        const double rX = (11.5 + blush * 4.5) * (kWhaleNativeW / drawW);
+        const double rY = (6.2 + blush * 2.2) * (kWhaleNativeH / drawH);
+        const double cheeksX[2] = {0.372 * kWhaleNativeW,
+                                   0.616 * kWhaleNativeW};
+        const double cheekY = 0.562 * kWhaleNativeH;
+        for (double chx : cheeksX) {
+            cairo_save(cr);
+            cairo_translate(cr, chx, cheekY);
+            cairo_scale(cr, rX, rY);
+            cairo_pattern_t* grad =
+                cairo_pattern_create_radial(0.0, 0.0, 0.08, 0.0, 0.0, 1.0);
+            cairo_pattern_add_color_stop_rgba(
+                grad, 0.0, 255 / 255.0, 110 / 255.0, 148 / 255.0,
+                blush * 0.46);
+            cairo_pattern_add_color_stop_rgba(
+                grad, 0.55, 255 / 255.0, 138 / 255.0, 170 / 255.0,
+                blush * 0.22);
+            cairo_pattern_add_color_stop_rgba(
+                grad, 1.0, 255 / 255.0, 140 / 255.0, 170 / 255.0, 0.0);
+            cairo_set_source(cr, grad);
+            cairo_arc(cr, 0.0, 0.0, 1.0, 0.0, 2.0 * kWhalePI);
+            cairo_fill(cr);
+            cairo_pattern_destroy(grad);
+            cairo_restore(cr);
+
+            if (blush > 0.52) {
+                const double lineA =
+                    std::min(1.0, (blush - 0.52) / 0.40) * 0.36;
+                cairo_save(cr);
+                cairo_set_source_rgba(cr, 235 / 255.0, 88 / 255.0,
+                                      132 / 255.0, lineA);
+                cairo_set_line_width(cr, 1.05);
+                cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+                for (double ox : {-3.4, 0.0, 3.4}) {
+                    cairo_move_to(cr, chx + ox - 0.9, cheekY + 1.8);
+                    cairo_line_to(cr, chx + ox + 1.0, cheekY - 1.5);
+                }
+                cairo_stroke(cr);
+                cairo_restore(cr);
+            }
+        }
+    }
+}
+
 void drawWhaleBody(cairo_t* cr, const WhaleState& s, const WhaleGeom& g) {
     const int expr = whaleExpression(s);
     cairo_surface_t* surf = g_whaleSprites.idle;
@@ -1093,56 +1140,54 @@ void drawWhaleBody(cairo_t* cr, const WhaleState& s, const WhaleGeom& g) {
         drawWhaleLiveEyes(cr, s.eyeGazeX, s.eyeGazeY, g_whaleSprites.bangs);
     }
 
-    // Soft watercolor cheek blush strictly below her eyes.
-    if (s.blush > 0.08) {
-        const double rX = (11.5 + s.blush * 4.5) * (kWhaleNativeW / g.drawW);
-        const double rY = (6.2 + s.blush * 2.2) * (kWhaleNativeH / g.drawH);
-        const double cheeksX[2] = {0.372 * kWhaleNativeW,
-                                   0.616 * kWhaleNativeW};
-        const double cheekY = 0.562 * kWhaleNativeH;
-        for (double chx : cheeksX) {
-            cairo_save(cr);
-            cairo_translate(cr, chx, cheekY);
-            cairo_scale(cr, rX, rY);
-            cairo_pattern_t* grad =
-                cairo_pattern_create_radial(0.0, 0.0, 0.08, 0.0, 0.0, 1.0);
-            cairo_pattern_add_color_stop_rgba(
-                grad, 0.0, 255 / 255.0, 110 / 255.0, 148 / 255.0,
-                s.blush * 0.46);
-            cairo_pattern_add_color_stop_rgba(
-                grad, 0.55, 255 / 255.0, 138 / 255.0, 170 / 255.0,
-                s.blush * 0.22);
-            cairo_pattern_add_color_stop_rgba(
-                grad, 1.0, 255 / 255.0, 140 / 255.0, 170 / 255.0, 0.0);
-            cairo_set_source(cr, grad);
-            cairo_arc(cr, 0.0, 0.0, 1.0, 0.0, 2.0 * kWhalePI);
-            cairo_fill(cr);
-            cairo_pattern_destroy(grad);
-            cairo_restore(cr);
-
-            if (s.blush > 0.52) {
-                const double lineA =
-                    std::min(1.0, (s.blush - 0.52) / 0.40) * 0.36;
-                cairo_save(cr);
-                cairo_set_source_rgba(cr, 235 / 255.0, 88 / 255.0,
-                                      132 / 255.0, lineA);
-                cairo_set_line_width(cr, 1.05);
-                cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-                for (double ox : {-3.4, 0.0, 3.4}) {
-                    cairo_move_to(cr, chx + ox - 0.9, cheekY + 1.8);
-                    cairo_line_to(cr, chx + ox + 1.0, cheekY - 1.5);
-                }
-                cairo_stroke(cr);
-                cairo_restore(cr);
-            }
-        }
-    }
+    drawWhaleCheeks(cr, s.blush, g.drawW, g.drawH);
     cairo_restore(cr);
+}
+
+// Colour palette shared by the procedural whale tail and maid sleeves. The
+// keyboard whale uses the original ocean-blue defaults; the pure whale-girl
+// variants pass a recoloured palette so tail, flukes and sleeves match their
+// tinted sprite.
+struct WhalePalette {
+    uint32_t stem[4];
+    uint32_t stemEdge;
+    uint32_t stemHi;
+    uint32_t fluke[4];
+    uint32_t flukeEdge;
+    uint32_t flukeLine;
+    uint32_t flukeHi;
+    uint32_t sleeve[3];
+    uint32_t sleeveEdge;
+    uint32_t heart;
+    uint32_t sparkle;
+};
+
+constexpr WhalePalette kBlueWhalePalette = {
+    {0x182244, 0x1d3269, 0x2957a4, 0x52b2eb},
+    0x16203d,
+    0xaae8ff,
+    {0x96ecff, 0x4ba8e6, 0x26539e, 0x182f68},
+    0x151f3b,
+    0xd7f8ff,
+    0xe6fcff,
+    {0x1f223b, 0x272b4b, 0x31365e},
+    0x181a2e,
+    0xff8fb1,
+    0xffd66b,
+};
+
+void whaleSetRgb(cairo_t* cr, uint32_t rgb, double alpha) {
+    cairo_set_source_rgba(cr, ((rgb >> 16) & 0xff) / 255.0,
+                          ((rgb >> 8) & 0xff) / 255.0,
+                          (rgb & 0xff) / 255.0, alpha);
 }
 
 void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
                    double tipY, double slapPhase, double wagAngle,
-                   double logicalW, bool front) {
+                   double logicalW, bool front,
+                   const WhalePalette* pal = nullptr,
+                   double flukeSquash = -1.0) {
+    const WhalePalette& pc = pal ? *pal : kBlueWhalePalette;
     const double idleCtrlX = rootX + 52.0;
     const double idleCtrlY = rootY - 6.0;
     const double crossLeft =
@@ -1197,14 +1242,17 @@ void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
 
     cairo_pattern_t* stemGrad =
         cairo_pattern_create_linear(rootX, rootY, tipX, tipY);
-    cairo_pattern_add_color_stop_rgba(stemGrad, 0.0, 24 / 255.0,
-                                      34 / 255.0, 68 / 255.0, 0.92);
-    cairo_pattern_add_color_stop_rgb(stemGrad, 0.18, 0x1d / 255.0,
-                                     0x32 / 255.0, 0x69 / 255.0);
-    cairo_pattern_add_color_stop_rgb(stemGrad, 0.55, 0x29 / 255.0,
-                                     0x57 / 255.0, 0xa4 / 255.0);
-    cairo_pattern_add_color_stop_rgb(stemGrad, 1.0, 0x52 / 255.0,
-                                     0xb2 / 255.0, 0xeb / 255.0);
+    {
+        const double stops[4] = {0.0, 0.18, 0.55, 1.0};
+        const double alphas[4] = {0.92, 1.0, 1.0, 1.0};
+        for (int i = 0; i < 4; ++i) {
+            cairo_pattern_add_color_stop_rgba(
+                stemGrad, stops[i],
+                ((pc.stem[i] >> 16) & 0xff) / 255.0,
+                ((pc.stem[i] >> 8) & 0xff) / 255.0,
+                (pc.stem[i] & 0xff) / 255.0, alphas[i]);
+        }
+    }
     cairo_set_source(cr, stemGrad);
     cairo_move_to(cr, pts[startIdx].x + pts[startIdx].nx * pts[startIdx].r,
                   pts[startIdx].y + pts[startIdx].ny * pts[startIdx].r);
@@ -1221,7 +1269,7 @@ void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
     cairo_pattern_destroy(stemGrad);
 
     const int edgeStart = std::max(1, startIdx);
-    cairo_set_source_rgb(cr, 0x16 / 255.0, 0x20 / 255.0, 0x3d / 255.0);
+    whaleSetRgb(cr, pc.stemEdge, 1.0);
     cairo_set_line_width(cr, 2.4);
     cairo_move_to(cr, pts[edgeStart].x + pts[edgeStart].nx * pts[edgeStart].r,
                   pts[edgeStart].y + pts[edgeStart].ny * pts[edgeStart].r);
@@ -1239,7 +1287,7 @@ void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
     cairo_stroke(cr);
 
     const int hlStart = std::max(2, startIdx);
-    cairo_set_source_rgba(cr, 170 / 255.0, 232 / 255.0, 255 / 255.0, 0.48);
+    whaleSetRgb(cr, pc.stemHi, 0.48);
     cairo_set_line_width(cr, 3.0);
     cairo_move_to(cr, pts[hlStart].x + pts[hlStart].nx * (pts[hlStart].r * 0.35),
                   pts[hlStart].y + pts[hlStart].ny * (pts[hlStart].r * 0.35));
@@ -1257,21 +1305,23 @@ void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
     cairo_save(cr);
     cairo_translate(cr, tipX, tipY);
     cairo_rotate(cr, tipAng);
-    const double sq = g_whale.tail.squash;
+    const double sq = flukeSquash >= 0.0 ? flukeSquash : g_whale.tail.squash;
     const double scaleMult = 1.05 + slapPhase * 0.10;
     cairo_scale(cr, scaleMult * (1.0 + sq * 0.16),
                 scaleMult * (1.0 - sq * 0.10));
 
     cairo_pattern_t* flukeGrad =
         cairo_pattern_create_radial(-6.0, 0.0, 2.0, 4.0, 0.0, 28.0);
-    cairo_pattern_add_color_stop_rgb(flukeGrad, 0.0, 0x96 / 255.0,
-                                     0xec / 255.0, 0xff / 255.0);
-    cairo_pattern_add_color_stop_rgb(flukeGrad, 0.38, 0x4b / 255.0,
-                                     0xa8 / 255.0, 0xe6 / 255.0);
-    cairo_pattern_add_color_stop_rgb(flukeGrad, 0.78, 0x26 / 255.0,
-                                     0x53 / 255.0, 0x9e / 255.0);
-    cairo_pattern_add_color_stop_rgb(flukeGrad, 1.0, 0x18 / 255.0,
-                                     0x2f / 255.0, 0x68 / 255.0);
+    {
+        const double stops[4] = {0.0, 0.38, 0.78, 1.0};
+        for (int i = 0; i < 4; ++i) {
+            cairo_pattern_add_color_stop_rgb(
+                flukeGrad, stops[i],
+                ((pc.fluke[i] >> 16) & 0xff) / 255.0,
+                ((pc.fluke[i] >> 8) & 0xff) / 255.0,
+                (pc.fluke[i] & 0xff) / 255.0);
+        }
+    }
     cairo_set_source(cr, flukeGrad);
     cairo_move_to(cr, -13.0, -4.0);
     cairo_curve_to(cr, -8.0, -19.0, 8.0, -30.0, 19.0, -23.0);
@@ -1281,11 +1331,11 @@ void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
     cairo_close_path(cr);
     cairo_fill_preserve(cr);
     cairo_pattern_destroy(flukeGrad);
-    cairo_set_source_rgb(cr, 0x15 / 255.0, 0x1f / 255.0, 0x3b / 255.0);
+    whaleSetRgb(cr, pc.flukeEdge, 1.0);
     cairo_set_line_width(cr, 2.4);
     cairo_stroke(cr);
 
-    cairo_set_source_rgba(cr, 215 / 255.0, 248 / 255.0, 255 / 255.0, 0.65);
+    whaleSetRgb(cr, pc.flukeLine, 0.65);
     cairo_set_line_width(cr, 1.6);
     cairo_move_to(cr, -8.0, -2.0);
     whaleQuadratic(cr, 2.0, -11.0, 13.0, -17.0);
@@ -1297,7 +1347,7 @@ void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
     whaleQuadratic(cr, 1.0, 6.0, 8.0, 9.0);
     cairo_stroke(cr);
 
-    cairo_set_source_rgba(cr, 230 / 255.0, 252 / 255.0, 255 / 255.0, 0.55);
+    whaleSetRgb(cr, pc.flukeHi, 0.55);
     cairo_save(cr);
     cairo_translate(cr, -4.0, -7.0);
     cairo_rotate(cr, -0.45);
@@ -1310,7 +1360,9 @@ void drawWhaleTail(cairo_t* cr, double rootX, double rootY, double tipX,
 }
 
 void drawWhaleArm(cairo_t* cr, double sx, double sy, double targetX,
-                  double targetY, bool left, double squash, double maxLen) {
+                  double targetY, bool left, double squash, double maxLen,
+                  const WhalePalette* pal = nullptr) {
+    const WhalePalette& pc = pal ? *pal : kBlueWhalePalette;
     const double dx = targetX - sx;
     const double dy = targetY - sy;
     const double rawLen = std::max(1.0, std::hypot(dx, dy));
@@ -1334,12 +1386,16 @@ void drawWhaleArm(cairo_t* cr, double sx, double sy, double targetX,
 
     cairo_save(cr);
     cairo_pattern_t* grad = cairo_pattern_create_linear(sx, sy, wx, wy);
-    cairo_pattern_add_color_stop_rgb(grad, 0.0, 0x1f / 255.0,
-                                     0x22 / 255.0, 0x3b / 255.0);
-    cairo_pattern_add_color_stop_rgb(grad, 0.65, 0x27 / 255.0,
-                                     0x2b / 255.0, 0x4b / 255.0);
-    cairo_pattern_add_color_stop_rgb(grad, 1.0, 0x31 / 255.0,
-                                     0x36 / 255.0, 0x5e / 255.0);
+    {
+        const double stops[3] = {0.0, 0.65, 1.0};
+        for (int i = 0; i < 3; ++i) {
+            cairo_pattern_add_color_stop_rgb(
+                grad, stops[i],
+                ((pc.sleeve[i] >> 16) & 0xff) / 255.0,
+                ((pc.sleeve[i] >> 8) & 0xff) / 255.0,
+                (pc.sleeve[i] & 0xff) / 255.0);
+        }
+    }
     cairo_set_source(cr, grad);
     cairo_move_to(cr, sx + nx * rSh, sy + ny * rSh);
     whaleQuadratic(cr, midX + nx * 11.0, midY + ny * 11.0,
@@ -1353,7 +1409,7 @@ void drawWhaleArm(cairo_t* cr, double sx, double sy, double targetX,
     cairo_fill(cr);
     cairo_pattern_destroy(grad);
 
-    cairo_set_source_rgb(cr, 0x18 / 255.0, 0x1a / 255.0, 0x2e / 255.0);
+    whaleSetRgb(cr, pc.sleeveEdge, 1.0);
     cairo_set_line_width(cr, 2.4);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
     cairo_move_to(cr, sx + nx * rSh, sy + ny * rSh);
@@ -1524,30 +1580,350 @@ void drawWhale(cairo_t* cr) {
     }
 }
 
+
 // ---------------------------------------------------------------------------
-// Keyboard-free pure desktop pets "纯桌宠（无键盘）"
+// Keyboard-free pure whale-girl desktop pets "纯鲸鱼娘（无键盘）"
 //
-// Four original Qingwu mascots drawn procedurally with Cairo: no third-party
-// sprites, no keyboard and no mouse. They share one gaze / blink / expression /
-// typing-heat state machine, while each keeps its own silhouette and motion:
-//   团雀·青团 (bird), 小熊猫·栗子 (red-panda), 柴犬·布丁 (shiba),
-//   云兔·麻薯 (bunny).
+// Four independent community 二创 styles plus ten distinct Mimi outfits. Every
+// style is drawn without any keyboard or mouse in frame, while the separate
+// keyboard companion 鲸鱼娘·大肥鱼 remains untouched:
+//   * whale-classic    MIT runtime sprites, classic maid (procedural tail/arms)
+//   * whale-pillow     CC BY 4.0 Er1c0v0, hoodie sitting with whale plush
+//   * whale-pixel      BSD-3-Clause lhh010, pixel-art GIF frames
+//   * whale-watercolor BSD-3-Clause OleapCrow, hand-drawn cup illustration
+//   * mimi-*           MIT milkuovo/mekos2772, ten outfits with idle loops
 // ---------------------------------------------------------------------------
 
 constexpr double kPurePI = 3.14159265358979323846;
-constexpr int kPurePetCount = 4;
+constexpr int kPurePetCount = 14;
+
+enum PureStyle {
+    kPureClassic = 0,
+    kPurePillow,
+    kPurePixel,
+    kPureWatercolor,
+    kPureMimi,
+};
 
 struct PurePetDef {
     const char* id;
     const char* name;
+    int style;
+    const char* pack;  // directory under data/pet/pure, empty for classic
 };
 
 constexpr PurePetDef kPurePetDefs[kPurePetCount] = {
-    {"bird", "团雀·青团"},
-    {"red-panda", "小熊猫·栗子"},
-    {"shiba", "柴犬·布丁"},
-    {"bunny", "云兔·麻薯"},
+    {"whale-classic", "鲸鱼娘·沧海（经典女仆）", kPureClassic, ""},
+    {"whale-pillow", "鲸鱼娘·抱枕（连帽卫衣）", kPurePillow, "pillow"},
+    {"whale-pixel", "鲸鱼娘·像素（像素动画）", kPurePixel, "pixel"},
+    {"whale-watercolor", "鲸鱼娘·水彩（手绘捧杯）", kPureWatercolor,
+     "watercolor"},
+    {"mimi-knit-home", "鲸鱼娘·居家针织", kPureMimi, "mimi/knit_home"},
+    {"mimi-school-uniform", "鲸鱼娘·学院制服", kPureMimi,
+     "mimi/school_uniform"},
+    {"mimi-winter-scarf", "鲸鱼娘·冬日围巾", kPureMimi, "mimi/winter_scarf"},
+    {"mimi-rain-coat", "鲸鱼娘·雨天雨衣", kPureMimi, "mimi/rain_coat"},
+    {"mimi-pajama", "鲸鱼娘·晚安睡衣", kPureMimi, "mimi/pajama"},
+    {"mimi-summer-dress", "鲸鱼娘·夏日连衣裙", kPureMimi,
+     "mimi/summer_dress"},
+    {"mimi-festive-red", "鲸鱼娘·节日红裙", kPureMimi, "mimi/festive_red"},
+    {"mimi-sporty", "鲸鱼娘·运动休闲", kPureMimi, "mimi/sporty"},
+    {"mimi-maid-blue", "鲸鱼娘·深海女仆", kPureMimi, "mimi/maid_blue"},
+    {"mimi-star-night", "鲸鱼娘·星夜披风", kPureMimi, "mimi/star_night"},
 };
+
+struct PureAlias {
+    const char* alias;
+    const char* id;
+};
+
+constexpr PureAlias kPureAliases[] = {
+    {"canghai", "whale-classic"},
+    {"classic", "whale-classic"},
+    {"maid", "whale-classic"},
+    {"whale-maid", "whale-classic"},
+    {"purewhale", "whale-classic"},
+    {"pure-whale", "whale-classic"},
+    {"沧海", "whale-classic"},
+    {"经典女仆", "whale-classic"},
+    {"女仆", "whale-classic"},
+    {"pillow", "whale-pillow"},
+    {"plush", "whale-pillow"},
+    {"whale-plush", "whale-pillow"},
+    {"baozhen", "whale-pillow"},
+    {"抱枕", "whale-pillow"},
+    {"抱枕鲸鱼娘", "whale-pillow"},
+    {"连帽卫衣", "whale-pillow"},
+    {"pixel", "whale-pixel"},
+    {"pixel-whale", "whale-pixel"},
+    {"xiangsu", "whale-pixel"},
+    {"像素", "whale-pixel"},
+    {"像素鲸娘", "whale-pixel"},
+    {"鲸娘像素", "whale-pixel"},
+    {"watercolor", "whale-watercolor"},
+    {"handdrawn", "whale-watercolor"},
+    {"oleapcrow", "whale-watercolor"},
+    {"shuicai", "whale-watercolor"},
+    {"水彩", "whale-watercolor"},
+    {"手绘", "whale-watercolor"},
+    {"手绘水彩", "whale-watercolor"},
+    {"捧杯", "whale-watercolor"},
+    {"knit", "mimi-knit-home"},
+    {"mimi-knit", "mimi-knit-home"},
+    {"knit_home", "mimi-knit-home"},
+    {"居家针织", "mimi-knit-home"},
+    {"针织", "mimi-knit-home"},
+    {"school", "mimi-school-uniform"},
+    {"mimi-school", "mimi-school-uniform"},
+    {"school_uniform", "mimi-school-uniform"},
+    {"学院制服", "mimi-school-uniform"},
+    {"制服", "mimi-school-uniform"},
+    {"winter", "mimi-winter-scarf"},
+    {"mimi-winter", "mimi-winter-scarf"},
+    {"winter_scarf", "mimi-winter-scarf"},
+    {"冬日围巾", "mimi-winter-scarf"},
+    {"围巾", "mimi-winter-scarf"},
+    {"rain", "mimi-rain-coat"},
+    {"mimi-rain", "mimi-rain-coat"},
+    {"rain_coat", "mimi-rain-coat"},
+    {"雨天雨衣", "mimi-rain-coat"},
+    {"雨衣", "mimi-rain-coat"},
+    {"mimi-pajama", "mimi-pajama"},
+    {"pajama", "mimi-pajama"},
+    {"晚安睡衣", "mimi-pajama"},
+    {"睡衣", "mimi-pajama"},
+    {"summer", "mimi-summer-dress"},
+    {"mimi-summer", "mimi-summer-dress"},
+    {"summer_dress", "mimi-summer-dress"},
+    {"夏日连衣裙", "mimi-summer-dress"},
+    {"连衣裙", "mimi-summer-dress"},
+    {"festive", "mimi-festive-red"},
+    {"mimi-festive", "mimi-festive-red"},
+    {"festive_red", "mimi-festive-red"},
+    {"节日红裙", "mimi-festive-red"},
+    {"红裙", "mimi-festive-red"},
+    {"sport", "mimi-sporty"},
+    {"mimi-sport", "mimi-sporty"},
+    {"sporty", "mimi-sporty"},
+    {"运动休闲", "mimi-sporty"},
+    {"运动服", "mimi-sporty"},
+    {"mimi-maid", "mimi-maid-blue"},
+    {"maid_blue", "mimi-maid-blue"},
+    {"深海女仆", "mimi-maid-blue"},
+    {"蓝女仆", "mimi-maid-blue"},
+    {"star", "mimi-star-night"},
+    {"mimi-star", "mimi-star-night"},
+    {"star_night", "mimi-star-night"},
+    {"星夜披风", "mimi-star-night"},
+    {"披风", "mimi-star-night"},
+};
+
+struct PureFrame {
+    cairo_surface_t* surface = nullptr;
+    double duration = 0.1;
+};
+
+struct PureAnim {
+    std::string key;
+    std::vector<PureFrame> frames;
+    double total = 0.0;
+};
+
+struct PurePack {
+    bool tried = false;
+    bool ready = false;
+    std::vector<PureAnim> anims;
+};
+
+PurePack g_purePacks[kPurePetCount];
+
+constexpr double pureStepSeconds(double ms) { return ms / 1000.0; }
+
+cairo_surface_t* loadPurePng(const std::string& path) {
+    cairo_surface_t* raw = cairo_image_surface_create_from_png(path.c_str());
+    if (!raw) return nullptr;
+    if (cairo_surface_status(raw) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(raw);
+        return nullptr;
+    }
+    const int w = cairo_image_surface_get_width(raw);
+    const int h = cairo_image_surface_get_height(raw);
+    if (w <= 0 || h <= 0) {
+        cairo_surface_destroy(raw);
+        return nullptr;
+    }
+    cairo_surface_t* out =
+        cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    if (cairo_surface_status(out) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(out);
+        cairo_surface_destroy(raw);
+        return nullptr;
+    }
+    cairo_t* cr = cairo_create(out);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    cairo_paint(cr);
+    cairo_set_source_surface(cr, raw, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
+    cairo_paint(cr);
+    cairo_destroy(cr);
+    cairo_surface_destroy(raw);
+    cairo_surface_flush(out);
+    return out;
+}
+
+void destroyPurePack(PurePack& pack) {
+    for (PureAnim& anim : pack.anims) {
+        for (PureFrame& frame : anim.frames) {
+            if (frame.surface) cairo_surface_destroy(frame.surface);
+            frame.surface = nullptr;
+        }
+    }
+    pack.anims.clear();
+    pack.ready = false;
+}
+
+void unloadOtherPurePacks(int keep) {
+    for (int i = 0; i < kPurePetCount; ++i) {
+        if (i == keep) continue;
+        if (g_purePacks[i].ready || !g_purePacks[i].anims.empty() ||
+            g_purePacks[i].tried) {
+            destroyPurePack(g_purePacks[i]);
+            g_purePacks[i].tried = false;
+        }
+    }
+}
+
+bool loadPurePack(PurePack& pack, const std::string& dir) {
+    const std::string text = readFile(dir + "/manifest.txt");
+    if (text.empty()) return false;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        std::size_t eol = text.find('\n', pos);
+        if (eol == std::string::npos) eol = text.size();
+        std::string line = text.substr(pos, eol - pos);
+        pos = eol + 1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        const std::size_t t1 = line.find('\t');
+        if (t1 == std::string::npos) continue;
+        const std::size_t t2 = line.find('\t', t1 + 1);
+        if (t2 == std::string::npos) continue;
+        const std::string key = line.substr(0, t1);
+        const std::string rel = line.substr(t1 + 1, t2 - t1 - 1);
+        double duration = std::atof(line.substr(t2 + 1).c_str()) / 1000.0;
+        if (duration <= 0.0) duration = 0.1;
+        cairo_surface_t* surf = loadPurePng(dir + "/" + rel);
+        if (!surf) {
+            std::fprintf(stderr, "qingwu-pet: 无法加载素材 %s/%s\n",
+                         dir.c_str(), rel.c_str());
+            return false;
+        }
+        PureAnim* anim = nullptr;
+        for (PureAnim& candidate : pack.anims) {
+            if (candidate.key == key) {
+                anim = &candidate;
+                break;
+            }
+        }
+        if (!anim) {
+            pack.anims.push_back(PureAnim());
+            anim = &pack.anims.back();
+            anim->key = key;
+        }
+        PureFrame frame;
+        frame.surface = surf;
+        frame.duration = duration;
+        anim->total += duration;
+        anim->frames.push_back(frame);
+    }
+    return !pack.anims.empty();
+}
+
+const PureAnim* findPureAnim(const PurePack& pack, const char* key) {
+    if (!key) return nullptr;
+    for (const PureAnim& anim : pack.anims) {
+        if (anim.key == key) return &anim;
+    }
+    return nullptr;
+}
+
+bool requirePureAnims(const PurePack& pack, std::initializer_list<const char*> keys) {
+    for (const char* key : keys) {
+        if (!findPureAnim(pack, key)) {
+            std::fprintf(stderr, "qingwu-pet: 纯鲸鱼娘素材缺少 %s\n", key);
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string locatePureRoot() {
+    std::vector<std::string> dirs;
+    if (const char* override_dir = std::getenv("QINGWU_PET_DATA_DIR")) {
+        if (*override_dir) dirs.push_back(override_dir);
+    }
+    dirs.push_back("/usr/share/qingwu/pet");
+    dirs.push_back("/usr/local/share/qingwu/pet");
+#ifdef QINGWU_PET_DATA_SOURCE
+    dirs.push_back(QINGWU_PET_DATA_SOURCE);
+#endif
+    for (const std::string& dir : dirs) {
+        const std::string candidate = dir + "/pure";
+        if (!readFile(candidate + "/pixel/manifest.txt").empty()) {
+            return candidate;
+        }
+    }
+    return "";
+}
+
+bool ensurePurePack(int index) {
+    if (index < 0 || index >= kPurePetCount) return false;
+    const PurePetDef& def = kPurePetDefs[index];
+    if (def.style == kPureClassic) return ensureWhaleSprites();
+    PurePack& pack = g_purePacks[index];
+    if (pack.ready) return true;
+    if (pack.tried) return false;
+    pack.tried = true;
+    const std::string root = locatePureRoot();
+    if (root.empty()) {
+        std::fprintf(stderr, "qingwu-pet: 未找到纯鲸鱼娘素材 data/pet/pure\n");
+        return false;
+    }
+    const std::string dir = root + "/" + def.pack;
+    PurePack loading;
+    bool ok = loadPurePack(loading, dir);
+    if (ok) {
+        switch (def.style) {
+            case kPurePillow:
+                ok = requirePureAnims(
+                    loading, {"awake", "blink", "drowsy", "sleep", "startle",
+                              "wave"});
+                break;
+            case kPurePixel:
+                ok = requirePureAnims(
+                    loading, {"idle", "look", "spout", "thinking", "sleep",
+                              "waking", "tickle", "happy", "thumbsup"});
+                break;
+            case kPureWatercolor:
+                ok = requirePureAnims(loading, {"idle"});
+                break;
+            case kPureMimi:
+                ok = requirePureAnims(loading, {"idle", "wave", "shy"});
+                break;
+            default:
+                break;
+        }
+    }
+    if (!ok) {
+        destroyPurePack(loading);
+        return false;
+    }
+    pack.anims = std::move(loading.anims);
+    pack.ready = true;
+    if (def.style != kPureClassic) unloadOtherPurePacks(index);
+    return true;
+}
 
 struct PureParticle {
     double x = 0.0;
@@ -1592,6 +1968,18 @@ struct PurePetState {
     bool nextTapLeft = true;
     std::vector<PureParticle> particles;
     uint32_t rng = 0x51a7c0deu;
+    // Per-animation bookkeeping used by the frame-backed styles.
+    int animExpr = 0;
+    double exprChangedAt = 0.0;
+    double sleepStartedAt = 0.0;
+    double wakeStartedAt = -1000.0;
+    double wakeUntil = -1000.0;
+    double specialStartedAt = -1000.0;
+    double specialUntil = -1000.0;
+    std::string specialKey;
+    double nextFidgetAt = 7.0;
+    bool nextFidgetLook = true;
+    bool happyIsCommit = false;
 };
 
 PurePetState g_purePet;
@@ -1607,19 +1995,12 @@ int purePetIndexForId(const char* id) {
     for (int i = 0; i < kPurePetCount; ++i) {
         if (std::strcmp(kPurePetDefs[i].id, id) == 0) return i;
     }
-    if (std::strcmp(id, "qingtuan") == 0 || std::strcmp(id, "tuanque") == 0 ||
-        std::strcmp(id, "团雀") == 0 || std::strcmp(id, "青团") == 0) {
-        return 0;
-    }
-    if (std::strcmp(id, "redpanda") == 0 || std::strcmp(id, "lizi") == 0 ||
-        std::strcmp(id, "栗子") == 0) {
-        return 1;
-    }
-    if (std::strcmp(id, "buding") == 0 || std::strcmp(id, "布丁") == 0) {
-        return 2;
-    }
-    if (std::strcmp(id, "mashu") == 0 || std::strcmp(id, "麻薯") == 0) {
-        return 3;
+    for (const PureAlias& alias : kPureAliases) {
+        if (std::strcmp(alias.alias, id) == 0) {
+            for (int i = 0; i < kPurePetCount; ++i) {
+                if (std::strcmp(kPurePetDefs[i].id, alias.id) == 0) return i;
+            }
+        }
     }
     return -1;
 }
@@ -1630,6 +2011,7 @@ void pureResetState(int index) {
                     static_cast<uint32_t>((index + 1) * 2654435761u);
     g_purePet.nextBlinkAt = 2.6 + pureRand(g_purePet) * 3.0;
     g_purePet.lastActivityAt = 0.0;
+    g_purePet.nextFidgetAt = 5.0 + pureRand(g_purePet) * 5.0;
 }
 
 int pureExpression(const PurePetState& s) {
@@ -1654,8 +2036,7 @@ void pureSpawnParticle(PurePetState& s, double x, double y, int kind,
     s.particles.push_back(p);
     if (s.particles.size() > 56) {
         s.particles.erase(s.particles.begin(),
-                          s.particles.begin() +
-                              (s.particles.size() - 56));
+                          s.particles.begin() + (s.particles.size() - 56));
     }
 }
 
@@ -1663,6 +2044,9 @@ void pureWake(PurePetState& s, double bounce) {
     s.lastActivityAt = s.time;
     if (s.sleeping) {
         s.sleeping = false;
+        s.wakeStartedAt = s.time;
+        s.wakeUntil = s.time + 1.05;
+        s.specialUntil = -1000.0;
         s.bounceVel = std::min(s.bounceVel, bounce);
     }
 }
@@ -1692,6 +2076,7 @@ void pureOnCommit() {
     PurePetState& s = g_purePet;
     pureWake(s, -70.0);
     s.happyUntil = s.time + 1.6;
+    s.happyIsCommit = true;
     s.bounceVel = std::min(s.bounceVel, -150.0);
     s.keyPulse = std::min(1.6, s.keyPulse + 0.9);
     s.earPulse = std::min(1.4, s.earPulse + 1.0);
@@ -1712,6 +2097,7 @@ void pureOnPet() {
     if (s.time - s.lastPetAt < 1.15) {
         // Repeated petting turns the shy reaction into a happy one.
         s.happyUntil = s.time + 1.5;
+        s.happyIsCommit = false;
         s.shyUntil = std::min(s.shyUntil, s.time + 0.15);
         for (int i = 0; i < 2; ++i) {
             pureSpawnParticle(s, 120.0, 112.0, 0, false);
@@ -1753,10 +2139,8 @@ void pureTick(double dt) {
     while (!s.keyTimes.empty() && s.time - s.keyTimes.front() > 2.8) {
         s.keyTimes.erase(s.keyTimes.begin());
     }
-    const double typingCPS =
-        static_cast<double>(s.keyTimes.size()) / 2.8;
-    const double heatTarget =
-        std::clamp((typingCPS - 2.4) / 5.4, 0.0, 1.0);
+    const double typingCPS = static_cast<double>(s.keyTimes.size()) / 2.8;
+    const double heatTarget = std::clamp((typingCPS - 2.4) / 5.4, 0.0, 1.0);
     if (heatTarget > s.typingHeat) {
         s.typingHeat +=
             (heatTarget - s.typingHeat) * (1.0 - std::exp(-2.2 * dt));
@@ -1775,6 +2159,7 @@ void pureTick(double dt) {
         if (s.typingHeat >= 0.78 && dwell >= 1.8) {
             s.moodTier = 2;
             s.moodChangedAt = s.time;
+            s.happyIsCommit = false;
         } else if (s.typingHeat < 0.22 && dwell >= 2.2) {
             s.moodTier = 0;
             s.moodChangedAt = s.time;
@@ -1783,6 +2168,7 @@ void pureTick(double dt) {
         if (s.typingHeat < 0.55 && dwell >= 2.2) {
             s.moodTier = 1;
             s.moodChangedAt = s.time;
+            s.happyIsCommit = false;
         }
     }
 
@@ -1793,6 +2179,7 @@ void pureTick(double dt) {
     if (!s.sleeping && s.time - s.lastActivityAt > 24.0 &&
         !happyNow && !shyNow && s.typingHeat < 0.08) {
         s.sleeping = true;
+        s.sleepStartedAt = s.time;
         s.blinkUntil = 0.0;
     }
 
@@ -1813,10 +2200,8 @@ void pureTick(double dt) {
     s.eyeClose += (eyeTarget - s.eyeClose) * (1.0 - std::exp(-30.0 * dt));
 
     // Gaze: follow the pointer unless happy (eyes closed) or shy (glance away).
-    double gazeTx =
-        std::clamp((s.pointerX - 120.0) / 72.0, -1.0, 1.0) * 3.3;
-    double gazeTy =
-        std::clamp((s.pointerY - 126.0) / 62.0, -1.0, 1.0) * 2.6;
+    double gazeTx = std::clamp((s.pointerX - 120.0) / 72.0, -1.0, 1.0) * 3.3;
+    double gazeTy = std::clamp((s.pointerY - 126.0) / 62.0, -1.0, 1.0) * 2.6;
     if (!s.havePointer) {
         gazeTx = 0.0;
         gazeTy = 0.0;
@@ -1846,8 +2231,7 @@ void pureTick(double dt) {
     const int steps = std::max(1, static_cast<int>(std::ceil(dt * 240.0)));
     const double h = dt / steps;
     for (int i = 0; i < steps; ++i) {
-        const double bounceAcc =
-            -s.bounceY * 165.0 - s.bounceVel * 12.5;
+        const double bounceAcc = -s.bounceY * 165.0 - s.bounceVel * 12.5;
         s.bounceVel += bounceAcc * h;
         s.bounceY += s.bounceVel * h;
         const double tiltAcc =
@@ -1878,41 +2262,27 @@ void pureTick(double dt) {
         pureRand(s) < 1.0 - std::exp(-2.4 * dt)) {
         pureSpawnParticle(s, 120.0, 108.0, 0, false);
     }
+
+    const int curExpr = pureExpression(s);
+    if (curExpr != s.animExpr) {
+        s.animExpr = curExpr;
+        s.exprChangedAt = s.time;
+    }
+
+    // Pixel whale-girl occasionally plays her idle-look and water-spout
+    // animations while calm, just like the upstream pixel action set.
+    if (g_purePetIndex >= 0 && g_purePetIndex < kPurePetCount &&
+        kPurePetDefs[g_purePetIndex].style == kPurePixel &&
+        !s.sleeping && curExpr == 0 && s.time >= s.nextFidgetAt) {
+        s.specialKey = s.nextFidgetLook ? "look" : "spout";
+        s.nextFidgetLook = !s.nextFidgetLook;
+        s.specialStartedAt = s.time;
+        s.specialUntil = s.time + (s.specialKey == "look" ? 3.29 : 2.47);
+        s.nextFidgetAt = s.specialUntil + 5.0 + pureRand(s) * 5.0;
+    }
 }
 
 // --- Pure-pet Cairo drawing ------------------------------------------------
-
-struct PurePose {
-    int kind = 0;
-    double time = 0.0;
-    double gazeX = 0.0;
-    double gazeY = 0.0;
-    double eyeClose = 0.0;
-    double bounceY = 0.0;
-    double keyPulse = 0.0;
-    double earPulse = 0.0;
-    double tailPhase = 0.0;
-    double blush = 0.0;
-    double blushStrength = 0.0;
-    int expr = 0;
-    bool sleeping = false;
-};
-
-struct PurePt {
-    double x = 0.0;
-    double y = 0.0;
-};
-
-PurePt pureCubicPoint(double t, double x0, double y0, double x1, double y1,
-                      double x2, double y2, double x3, double y3) {
-    const double u = 1.0 - t;
-    PurePt p;
-    p.x = u * u * u * x0 + 3.0 * u * u * t * x1 +
-          3.0 * u * t * t * x2 + t * t * t * x3;
-    p.y = u * u * u * y0 + 3.0 * u * u * t * y1 +
-          3.0 * u * t * t * y2 + t * t * t * y3;
-    return p;
-}
 
 void pureEllipse(cairo_t* cr, double cx, double cy, double rx, double ry) {
     cairo_save(cr);
@@ -1926,117 +2296,6 @@ void pureSetHex(cairo_t* cr, uint32_t color, double alpha = 1.0) {
     cairo_set_source_rgba(cr, ((color >> 16) & 0xff) / 255.0,
                           ((color >> 8) & 0xff) / 255.0,
                           (color & 0xff) / 255.0, alpha);
-}
-
-void pureSetLinear(cairo_t* cr, double x0, double y0, double x1, double y1,
-                   uint32_t c0, uint32_t c1, double a0 = 1.0,
-                   double a1 = 1.0) {
-    cairo_pattern_t* pat = cairo_pattern_create_linear(x0, y0, x1, y1);
-    cairo_pattern_add_color_stop_rgba(
-        pat, 0.0, ((c0 >> 16) & 0xff) / 255.0,
-        ((c0 >> 8) & 0xff) / 255.0, (c0 & 0xff) / 255.0, a0);
-    cairo_pattern_add_color_stop_rgba(
-        pat, 1.0, ((c1 >> 16) & 0xff) / 255.0,
-        ((c1 >> 8) & 0xff) / 255.0, (c1 & 0xff) / 255.0, a1);
-    cairo_set_source(cr, pat);
-    cairo_pattern_destroy(pat);
-}
-
-void pureStrokePath(cairo_t* cr, uint32_t outline, double width) {
-    pureSetHex(cr, outline);
-    cairo_set_line_width(cr, width);
-    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    cairo_stroke(cr);
-}
-
-void pureBlushSpot(cairo_t* cr, double cx, double cy, double rx, double ry,
-                   double strength) {
-    if (strength <= 0.02) return;
-    cairo_save(cr);
-    cairo_translate(cr, cx, cy);
-    cairo_scale(cr, 1.0, ry / rx);
-    cairo_pattern_t* pat = cairo_pattern_create_radial(
-        0.0, 0.0, rx * 0.15, 0.0, 0.0, rx);
-    cairo_pattern_add_color_stop_rgba(
-        pat, 0.0, 0xff / 255.0, 0x7f / 255.0, 0x8e / 255.0,
-        std::clamp(strength, 0.0, 1.0) * 0.62);
-    cairo_pattern_add_color_stop_rgba(
-        pat, 0.65, 0xff / 255.0, 0x7f / 255.0, 0x8e / 255.0,
-        std::clamp(strength, 0.0, 1.0) * 0.30);
-    cairo_pattern_add_color_stop_rgba(pat, 1.0, 0xff / 255.0,
-                                      0x7f / 255.0, 0x8e / 255.0, 0.0);
-    cairo_set_source(cr, pat);
-    cairo_arc(cr, 0.0, 0.0, rx, 0.0, 2.0 * kPurePI);
-    cairo_fill(cr);
-    cairo_pattern_destroy(pat);
-    cairo_restore(cr);
-    if (strength > 0.48) {
-        pureSetHex(cr, 0xe85f79, std::clamp((strength - 0.45) * 1.1, 0.0, 0.7));
-        cairo_set_line_width(cr, 1.5);
-        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-        for (int i = -1; i <= 1; ++i) {
-            const double ox = i * 4.5;
-            cairo_move_to(cr, cx + ox - 2.0, cy + 3.5);
-            cairo_line_to(cr, cx + ox + 2.0, cy - 3.5);
-            cairo_stroke(cr);
-        }
-    }
-}
-
-void pureDrawCheek(cairo_t* cr, double cx, double cy, double rx, double ry,
-                   double strength) {
-    pureBlushSpot(cr, cx, cy, rx, ry, strength);
-}
-
-void pureDrawEye(cairo_t* cr, double cx, double cy, double rx, double ry,
-                 const PurePose& p, uint32_t outline, uint32_t iris) {
-    if (p.expr == 3) {
-        // Happy closed arcs (^ ^).
-        pureSetHex(cr, outline);
-        cairo_set_line_width(cr, 2.9);
-        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-        cairo_move_to(cr, cx - rx, cy + ry * 0.12);
-        cairo_curve_to(cr, cx - rx * 0.62, cy - ry * 0.74,
-                       cx + rx * 0.62, cy - ry * 0.74,
-                       cx + rx, cy + ry * 0.12);
-        cairo_stroke(cr);
-        return;
-    }
-    const bool closed = p.sleeping || p.eyeClose > 0.68;
-    if (closed) {
-        pureSetHex(cr, outline);
-        cairo_set_line_width(cr, 2.8);
-        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-        const double depth = p.sleeping ? 0.5 : 0.4;
-        cairo_move_to(cr, cx - rx, cy + 1.0);
-        cairo_curve_to(cr, cx - rx * 0.45, cy + ry * depth,
-                       cx + rx * 0.45, cy + ry * depth,
-                       cx + rx, cy + 1.0);
-        cairo_stroke(cr);
-        return;
-    }
-    const double open = std::clamp(1.0 - p.eyeClose * 0.9, 0.1, 1.0);
-    pureEllipse(cr, cx, cy, rx, ry * open);
-    pureSetHex(cr, outline);
-    cairo_fill(cr);
-    const double ix = cx + p.gazeX * 0.62;
-    const double iy = cy + p.gazeY * 0.52;
-    pureEllipse(cr, ix, iy, rx * 0.70, ry * 0.76 * open);
-    pureSetHex(cr, iris);
-    cairo_fill(cr);
-    pureEllipse(cr, ix + p.gazeX * 0.12, iy + p.gazeY * 0.12,
-                rx * 0.34, ry * 0.40 * open);
-    pureSetHex(cr, outline, 0.92);
-    cairo_fill(cr);
-    pureEllipse(cr, ix - rx * 0.26, iy - ry * 0.30 * open,
-                rx * 0.27, ry * 0.23 * open);
-    pureSetHex(cr, 0xffffff, 0.96);
-    cairo_fill(cr);
-    pureEllipse(cr, ix + rx * 0.28, iy + ry * 0.30 * open,
-                rx * 0.12, ry * 0.11 * open);
-    pureSetHex(cr, 0xffffff, 0.72);
-    cairo_fill(cr);
 }
 
 void pureHeartPath(cairo_t* cr, double x, double y, double s) {
@@ -2075,675 +2334,17 @@ void pureDrawZ(cairo_t* cr, double x, double y, double s, double alpha) {
     cairo_stroke(cr);
 }
 
-void pureHeadHighlight(cairo_t* cr, double cx, double cy, double rx,
-                       double ry, double alpha = 0.16) {
-    cairo_save(cr);
-    cairo_translate(cr, cx, cy);
-    cairo_rotate(cr, -0.55);
-    cairo_scale(cr, 1.0, 0.42);
-    cairo_arc(cr, 0.0, 0.0, rx, 0.0, 2.0 * kPurePI);
-    cairo_restore(cr);
-    pureSetHex(cr, 0xffffff, alpha);
-    cairo_fill(cr);
-}
-
-// --- 团雀·青团 (bird) -------------------------------------------------------
-
-void pureDrawBird(cairo_t* cr, const PurePose& p) {
-    const uint32_t outline = 0x245c57;
-    const bool happy = p.expr == 3;
-    const bool shy = p.expr == 2;
-
-    // Tail feathers behind the round body.
-    cairo_save(cr);
-    cairo_translate(cr, 154.0, 190.0);
-    cairo_rotate(cr, std::sin(p.tailPhase) * (happy ? 0.16 : 0.075) +
-                         p.keyPulse * 0.05);
-    cairo_translate(cr, -154.0, -190.0);
-    for (int i = 0; i < 3; ++i) {
-        cairo_save(cr);
-        cairo_translate(cr, 152.0, 192.0);
-        cairo_rotate(cr, (i - 1) * 0.19 - 0.04);
-        cairo_move_to(cr, 0.0, -9.0);
-        cairo_curve_to(cr, 22.0, -10.0, 38.0, -4.0, 48.0, 2.0);
-        cairo_curve_to(cr, 38.0, 8.0, 18.0, 10.0, 0.0, 7.0);
-        cairo_close_path(cr);
-        pureSetLinear(cr, 0.0, -10.0, 48.0, 8.0, 0x43a894, 0x2b776b);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.4);
-        cairo_restore(cr);
-    }
-    cairo_restore(cr);
-
-    // Wings: little flippers that flutter on keys and cheer when happy.
-    auto wing = [&](double side) {
-        cairo_save(cr);
-        cairo_translate(cr, 120.0 + side * 44.0, 154.0);
-        const double flap =
-            happy ? (0.24 + std::sin(p.time * 8.0 +
-                                     (side > 0.0 ? 0.0 : 1.3)) * 0.30)
-                  : (std::sin(p.time * 2.4 + (side > 0.0 ? 0.0 : 0.8)) *
-                         0.045 +
-                     p.earPulse * 0.18);
-        cairo_rotate(cr, -flap);
-        cairo_scale(cr, side, 1.0);
-        cairo_move_to(cr, 0.0, -10.0);
-        cairo_curve_to(cr, 17.0, -8.0, 31.0, 8.0, 30.0, 27.0);
-        cairo_curve_to(cr, 19.0, 33.0, 5.0, 23.0, -3.0, 11.0);
-        cairo_close_path(cr);
-        pureSetLinear(cr, 0.0, -8.0, 20.0, 32.0, 0x49b9a2, 0x2e8f7e);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.4);
-        pureSetHex(cr, 0x1f7368, 0.42);
-        cairo_set_line_width(cr, 1.4);
-        cairo_move_to(cr, 7.0, 4.0);
-        cairo_curve_to(cr, 14.0, 8.0, 18.0, 16.0, 18.0, 24.0);
-        cairo_stroke(cr);
-        cairo_restore(cr);
-    };
-    wing(-1.0);
-    wing(1.0);
-
-    // Little orange feet peeking out below the body.
-    pureSetHex(cr, 0xf2a63b);
-    cairo_set_line_width(cr, 3.0);
-    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-    for (int side = -1; side <= 1; side += 2) {
-        const double bx = 120.0 + side * 14.0;
-        for (int toe = -1; toe <= 1; ++toe) {
-            cairo_move_to(cr, bx + toe * 3.0, 209.5);
-            cairo_line_to(cr, bx + toe * 4.2, 217.0);
-            cairo_stroke(cr);
-        }
-    }
-
-    // Plump teal body.
-    cairo_move_to(cr, 120.0, 94.0);
-    cairo_curve_to(cr, 157.0, 94.0, 180.0, 124.0, 180.0, 158.0);
-    cairo_curve_to(cr, 180.0, 190.0, 154.0, 212.0, 120.0, 212.0);
-    cairo_curve_to(cr, 86.0, 212.0, 60.0, 190.0, 60.0, 158.0);
-    cairo_curve_to(cr, 60.0, 124.0, 83.0, 94.0, 120.0, 94.0);
-    cairo_close_path(cr);
-    pureSetLinear(cr, 0.0, 96.0, 0.0, 212.0, 0x6ad6bc, 0x38a18d);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, outline, 2.6);
-
-    // Cream belly.
-    pureEllipse(cr, 120.0, 180.0, 34.0, 27.0);
-    pureSetLinear(cr, 0.0, 153.0, 0.0, 207.0, 0xfff8e8, 0xf3ddb9);
-    cairo_fill(cr);
-
-    // Head highlight.
-    pureHeadHighlight(cr, 86.0, 113.0, 16.0, 10.0, 0.15);
-
-    // Crest feathers on top.
-    cairo_save(cr);
-    cairo_translate(cr, 120.0, 97.0);
-    cairo_rotate(cr, (std::sin(p.time * 2.3) * 0.045 + p.earPulse * 0.10) *
-                         (shy ? -1.2 : 1.0));
-    for (int i = 0; i < 3; ++i) {
-        cairo_save(cr);
-        cairo_rotate(cr, (i - 1) * 0.27 + (i == 1 ? 0.0 : -0.08));
-        const double len = i == 1 ? 30.0 : 23.0;
-        cairo_move_to(cr, 0.0, 4.0);
-        cairo_curve_to(cr, -7.0, -8.0, -5.0, -len + 9.0, 0.0, -len);
-        cairo_curve_to(cr, 5.0, -len + 9.0, 7.0, -8.0, 0.0, 4.0);
-        cairo_close_path(cr);
-        pureSetLinear(cr, 0.0, -len, 0.0, 4.0, 0x54c2aa, 0x2f8e7d);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.2);
-        pureEllipse(cr, 0.0, -len + 6.0, 3.1, 4.6);
-        pureSetHex(cr, 0xf6c65c);
-        cairo_fill(cr);
-        cairo_restore(cr);
-    }
-    cairo_restore(cr);
-
-    // Cheeks and eyes.
-    pureDrawCheek(cr, 83.0, 151.0, 16.0, 9.5, p.blushStrength);
-    pureDrawCheek(cr, 157.0, 151.0, 16.0, 9.5, p.blushStrength);
-    pureDrawEye(cr, 98.0, 131.0, 9.6, 11.6, p, 0x223845, 0x2a99a0);
-    pureDrawEye(cr, 142.0, 131.0, 9.6, 11.6, p, 0x223845, 0x2a99a0);
-
-    // Beak: diamond-shaped gold beak; happy opens into a little singing mouth.
-    if (happy) {
-        pureEllipse(cr, 120.0, 156.0, 8.5, 7.0);
-        pureSetHex(cr, 0x9b3f45);
-        cairo_fill(cr);
-        pureEllipse(cr, 120.0, 159.5, 4.6, 2.9);
-        pureSetHex(cr, 0xf58b91);
-        cairo_fill(cr);
-    }
-    cairo_move_to(cr, 120.0, 140.0);
-    cairo_curve_to(cr, 127.0, 140.5, 135.0, 144.5, 137.0, 148.0);
-    cairo_curve_to(cr, 131.0, 151.5, 125.0, 152.5, 120.0, 151.5);
-    cairo_curve_to(cr, 115.0, 152.5, 109.0, 151.5, 103.0, 148.0);
-    cairo_curve_to(cr, 105.0, 144.5, 113.0, 140.5, 120.0, 140.0);
-    cairo_close_path(cr);
-    pureSetLinear(cr, 0.0, 140.0, 0.0, 153.0, 0xffd475, 0xf0a53b);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, 0x8a531c, 2.2);
-    if (!happy) {
-        cairo_move_to(cr, 108.5, 151.2);
-        cairo_curve_to(cr, 113.0, 154.0, 117.0, 155.8, 120.0, 155.8);
-        cairo_curve_to(cr, 123.0, 155.8, 127.0, 154.0, 131.5, 151.2);
-        cairo_curve_to(cr, 126.0, 152.8, 114.0, 152.8, 108.5, 151.2);
-        cairo_close_path(cr);
-        pureSetHex(cr, 0xe6952f);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, 0x8a531c, 1.9);
-    }
-}
-
-// --- 小熊猫·栗子 (red panda) ------------------------------------------------
-
-void pureDrawRedPanda(cairo_t* cr, const PurePose& p) {
-    const uint32_t outline = 0x4a261c;
-    const bool happy = p.expr == 3;
-    const bool shy = p.expr == 2;
-
-    // Fluffy ringed tail behind the body.
-    const double sway = std::sin(p.tailPhase) * (happy ? 8.0 : 4.0);
-    const double rootX = 144.0, rootY = 198.0;
-    const double endX = 188.0 + sway * 0.7;
-    const double endY = 134.0 + std::cos(p.tailPhase * 1.2) * 4.0 -
-                        p.earPulse * 3.0;
-    const double c1x = 190.0, c1y = 206.0;
-    const double c2x = 214.0 + sway * 0.3, c2y = 168.0;
-    for (int pass = 0; pass < 2; ++pass) {
-        for (int i = 0; i <= 48; ++i) {
-            const double t = i / 48.0;
-            const PurePt pt = pureCubicPoint(
-                t, rootX, rootY, c1x, c1y, c2x, c2y, endX, endY);
-            const double radius = 15.5 + (10.5 - 15.5) * t;
-            pureEllipse(cr, pt.x, pt.y, radius + (pass == 0 ? 2.5 : 0.0),
-                        radius + (pass == 0 ? 2.5 : 0.0));
-            if (pass == 0) {
-                pureSetHex(cr, outline);
-            } else {
-                const int band = static_cast<int>(t * 6.2);
-                pureSetHex(cr, band % 2 == 0 ? 0xd96c3e : 0xf7e3c4);
-            }
-            cairo_fill(cr);
-        }
-    }
-
-    // Sitting round body.
-    pureEllipse(cr, 120.0, 187.0, 38.0, 30.0);
-    pureSetLinear(cr, 0.0, 157.0, 0.0, 217.0, 0xd76a3d, 0xb84c29);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, outline, 2.6);
-    pureEllipse(cr, 120.0, 188.0, 22.0, 19.0);
-    pureSetHex(cr, 0xf8e7cc);
-    cairo_fill(cr);
-
-    // Dark paws and feet.
-    for (int side = -1; side <= 1; side += 2) {
-        cairo_save(cr);
-        cairo_translate(cr, 120.0 + side * 32.0, 191.0);
-        cairo_rotate(cr, side * 0.45);
-        pureEllipse(cr, 0.0, 0.0, 8.5, 12.0);
-        cairo_restore(cr);
-        pureSetHex(cr, 0x5a3020);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.2);
-        pureEllipse(cr, 120.0 + side * 18.0, 211.0, 11.0, 7.0);
-        pureSetHex(cr, 0x5a3020);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.2);
-        pureEllipse(cr, 120.0 + side * 18.0, 212.0, 5.0, 2.6);
-        pureSetHex(cr, 0xf8e7cc, 0.85);
-        cairo_fill(cr);
-    }
-
-    // Ears behind the head.
-    for (int side = -1; side <= 1; side += 2) {
-        cairo_save(cr);
-        cairo_translate(cr, 120.0 + side * 35.0, 98.0);
-        cairo_rotate(cr, side * (shy ? 0.16 : 0.02));
-        cairo_scale(cr, side, 1.0 + p.earPulse * 0.05);
-        cairo_translate(cr, 0.0, -p.earPulse * 2.0);
-        cairo_move_to(cr, -19.0, 15.0);
-        cairo_curve_to(cr, -22.0, -5.0, -6.0, -30.0, 5.0, -28.0);
-        cairo_curve_to(cr, 16.0, -25.0, 24.0, -5.0, 20.0, 15.0);
-        cairo_close_path(cr);
-        pureSetLinear(cr, 0.0, -28.0, 0.0, 15.0, 0xdb7040, 0xb64c29);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.5);
-        cairo_move_to(cr, -10.0, 8.0);
-        cairo_curve_to(cr, -10.0, -6.0, -2.0, -18.0, 4.0, -17.0);
-        cairo_curve_to(cr, 11.0, -14.0, 14.0, -3.0, 12.0, 9.0);
-        cairo_close_path(cr);
-        pureSetHex(cr, 0xf9e3c8);
-        cairo_fill(cr);
-        cairo_restore(cr);
-    }
-
-    // Head.
-    pureEllipse(cr, 120.0, 131.0, 50.0, 43.0);
-    pureSetLinear(cr, 0.0, 90.0, 0.0, 174.0, 0xe27b4a, 0xc85a32);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, outline, 2.6);
-
-    // Cream cheeks, muzzle and eyebrow spots.
-    pureEllipse(cr, 88.0, 149.0, 22.0, 17.0);
-    pureSetHex(cr, 0xfff0d8);
-    cairo_fill(cr);
-    pureEllipse(cr, 152.0, 149.0, 22.0, 17.0);
-    pureSetHex(cr, 0xfff0d8);
-    cairo_fill(cr);
-    pureEllipse(cr, 120.0, 154.0, 21.0, 13.5);
-    pureSetHex(cr, 0xfff4e0);
-    cairo_fill(cr);
-    pureEllipse(cr, 98.0, 105.0, 6.5, 4.0);
-    pureSetHex(cr, 0xfff0d8);
-    cairo_fill(cr);
-    pureEllipse(cr, 142.0, 105.0, 6.5, 4.0);
-    pureSetHex(cr, 0xfff0d8);
-    cairo_fill(cr);
-    pureHeadHighlight(cr, 85.0, 113.0, 16.0, 10.0, 0.14);
-
-    // Cheeks and eyes.
-    pureDrawCheek(cr, 84.0, 151.0, 15.0, 9.0, p.blushStrength);
-    pureDrawCheek(cr, 156.0, 151.0, 15.0, 9.0, p.blushStrength);
-    pureDrawEye(cr, 99.0, 128.0, 9.2, 10.8, p, 0x34201a, 0xc9833f);
-    pureDrawEye(cr, 141.0, 128.0, 9.2, 10.8, p, 0x34201a, 0xc9833f);
-
-    // Nose and mouth.
-    pureEllipse(cr, 120.0, 146.0, 5.6, 4.2);
-    pureSetHex(cr, 0x3b2118);
-    cairo_fill(cr);
-    pureSetHex(cr, outline);
-    cairo_set_line_width(cr, 2.0);
-    if (happy) {
-        pureEllipse(cr, 120.0, 157.0, 8.5, 6.4);
-        pureSetHex(cr, 0x7d2f35);
-        cairo_fill(cr);
-        pureEllipse(cr, 120.0, 160.0, 4.8, 2.8);
-        pureSetHex(cr, 0xf58b91);
-        cairo_fill(cr);
-    } else {
-        cairo_move_to(cr, 120.0, 149.5);
-        cairo_line_to(cr, 120.0, 153.0);
-        cairo_move_to(cr, 120.0, 153.0);
-        cairo_curve_to(cr, 115.5, 158.0, 110.5, 156.8, 108.5, 153.8);
-        cairo_move_to(cr, 120.0, 153.0);
-        cairo_curve_to(cr, 124.5, 158.0, 129.5, 156.8, 131.5, 153.8);
-        cairo_stroke(cr);
-    }
-}
-
-// --- 柴犬·布丁 (shiba) ------------------------------------------------------
-
-void pureDrawShiba(cairo_t* cr, const PurePose& p) {
-    const uint32_t outline = 0x5a3a26;
-    const bool happy = p.expr == 3;
-    const bool shy = p.expr == 2;
-
-    // Curled fluffy tail behind the body.
-    const double sway = std::sin(p.tailPhase) * (happy ? 6.0 : 3.0);
-    const double rootX = 148.0, rootY = 196.0;
-    const double endX = 180.0 + sway * 0.7;
-    const double endY = 146.0 + std::cos(p.tailPhase * 1.1) * 3.0 -
-                        p.earPulse * 2.0;
-    const double c1x = 194.0, c1y = 204.0;
-    const double c2x = 210.0 + sway * 0.3, c2y = 166.0;
-    for (int pass = 0; pass < 2; ++pass) {
-        for (int i = 0; i <= 42; ++i) {
-            const double t = i / 42.0;
-            const PurePt pt = pureCubicPoint(
-                t, rootX, rootY, c1x, c1y, c2x, c2y, endX, endY);
-            const double radius = 13.5 + (9.8 - 13.5) * t;
-            pureEllipse(cr, pt.x, pt.y, radius + (pass == 0 ? 2.4 : 0.0),
-                        radius + (pass == 0 ? 2.4 : 0.0));
-            if (pass == 0) {
-                pureSetHex(cr, outline);
-            } else {
-                pureSetHex(cr, t > 0.74 ? 0xfff2dc : 0xeeab5f);
-            }
-            cairo_fill(cr);
-        }
-    }
-
-    // Sitting body.
-    pureEllipse(cr, 120.0, 186.0, 38.0, 31.0);
-    pureSetLinear(cr, 0.0, 155.0, 0.0, 217.0, 0xf2b66c, 0xe09a4e);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, outline, 2.6);
-    pureEllipse(cr, 120.0, 179.0, 24.0, 25.0);
-    pureSetLinear(cr, 0.0, 154.0, 0.0, 204.0, 0xfff7e8, 0xf8e7cc);
-    cairo_fill(cr);
-
-    // Front paws.
-    for (int side = -1; side <= 1; side += 2) {
-        pureEllipse(cr, 120.0 + side * 19.0, 201.0, 10.5, 13.0);
-        pureSetLinear(cr, 0.0, 188.0, 0.0, 214.0, 0xeeab5f, 0xdc9145);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.3);
-        pureEllipse(cr, 120.0 + side * 19.0, 209.0, 10.0, 7.2);
-        pureSetHex(cr, 0xfff2dc);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.1);
-        pureSetHex(cr, 0xd8b891, 0.8);
-        cairo_set_line_width(cr, 1.3);
-        for (int toe = -1; toe <= 1; ++toe) {
-            cairo_move_to(cr, 120.0 + side * 19.0 + toe * 3.2, 208.0);
-            cairo_line_to(cr, 120.0 + side * 19.0 + toe * 3.2, 212.0);
-            cairo_stroke(cr);
-        }
-    }
-
-    // Pointy shiba ears behind the head.
-    for (int side = -1; side <= 1; side += 2) {
-        cairo_save(cr);
-        cairo_translate(cr, 120.0 + side * 36.0, 100.0);
-        cairo_rotate(cr, side * (shy ? 0.18 : 0.01));
-        cairo_scale(cr, side, (happy ? 1.05 : 1.0) + p.earPulse * 0.05);
-        cairo_translate(cr, 0.0, -p.earPulse * 2.5);
-        cairo_move_to(cr, -20.0, 18.0);
-        cairo_curve_to(cr, -21.0, -2.0, -11.0, -29.0, 2.0, -30.0);
-        cairo_curve_to(cr, 13.0, -30.0, 23.0, -10.0, 22.0, 14.0);
-        cairo_close_path(cr);
-        pureSetLinear(cr, 0.0, -30.0, 0.0, 18.0, 0xf4bd75, 0xdf994b);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.5);
-        cairo_move_to(cr, -10.0, 11.0);
-        cairo_curve_to(cr, -11.0, -4.0, -4.0, -18.0, 2.0, -20.0);
-        cairo_curve_to(cr, 8.0, -18.0, 13.0, -5.0, 12.0, 9.0);
-        cairo_close_path(cr);
-        pureSetHex(cr, 0xffe8cf);
-        cairo_fill(cr);
-        cairo_restore(cr);
-    }
-
-    // Head.
-    pureEllipse(cr, 120.0, 131.0, 49.0, 41.0);
-    pureSetLinear(cr, 0.0, 91.0, 0.0, 172.0, 0xf5c17c, 0xe4a04f);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, outline, 2.6);
-
-    // Cream cheeks, muzzle and eyebrow dots.
-    pureEllipse(cr, 88.0, 149.0, 22.0, 17.0);
-    pureSetHex(cr, 0xfff3e0);
-    cairo_fill(cr);
-    pureEllipse(cr, 152.0, 149.0, 22.0, 17.0);
-    pureSetHex(cr, 0xfff3e0);
-    cairo_fill(cr);
-    pureEllipse(cr, 120.0, 154.0, 21.0, 14.0);
-    pureSetHex(cr, 0xfff6e8);
-    cairo_fill(cr);
-    pureEllipse(cr, 100.0, 110.0, 6.0, 3.7);
-    pureSetHex(cr, 0xfff3e0);
-    cairo_fill(cr);
-    pureEllipse(cr, 140.0, 110.0, 6.0, 3.7);
-    pureSetHex(cr, 0xfff3e0);
-    cairo_fill(cr);
-    pureHeadHighlight(cr, 85.0, 113.0, 16.0, 10.0, 0.14);
-
-    // Cheeks and eyes.
-    pureDrawCheek(cr, 83.0, 152.0, 15.0, 9.0, p.blushStrength);
-    pureDrawCheek(cr, 157.0, 152.0, 15.0, 9.0, p.blushStrength);
-    pureDrawEye(cr, 100.0, 130.0, 8.8, 10.2, p, 0x35221b, 0x8d5a34);
-    pureDrawEye(cr, 140.0, 130.0, 8.8, 10.2, p, 0x35221b, 0x8d5a34);
-
-    // Nose and mouth.
-    pureEllipse(cr, 120.0, 146.0, 6.4, 4.5);
-    pureSetHex(cr, 0x34201a);
-    cairo_fill(cr);
-    pureEllipse(cr, 118.4, 144.6, 2.0, 1.2);
-    pureSetHex(cr, 0xffffff, 0.55);
-    cairo_fill(cr);
-    if (happy) {
-        pureEllipse(cr, 120.0, 157.0, 9.0, 6.8);
-        pureSetHex(cr, 0x7d3036);
-        cairo_fill(cr);
-        pureEllipse(cr, 120.0, 160.5, 5.2, 3.2);
-        pureSetHex(cr, 0xf58b91);
-        cairo_fill(cr);
-        pureSetHex(cr, outline);
-        cairo_set_line_width(cr, 1.8);
-        cairo_move_to(cr, 120.0, 149.5);
-        cairo_line_to(cr, 120.0, 152.5);
-        cairo_stroke(cr);
-    } else {
-        pureSetHex(cr, outline);
-        cairo_set_line_width(cr, 2.0);
-        cairo_move_to(cr, 120.0, 149.5);
-        cairo_line_to(cr, 120.0, 153.0);
-        cairo_move_to(cr, 120.0, 153.0);
-        cairo_curve_to(cr, 115.5, 158.0, 110.5, 156.8, 108.5, 153.8);
-        cairo_move_to(cr, 120.0, 153.0);
-        cairo_curve_to(cr, 124.5, 158.0, 129.5, 156.8, 131.5, 153.8);
-        cairo_stroke(cr);
-    }
-}
-
-// --- 云兔·麻薯 (lop bunny) ---------------------------------------------------
-
-void pureDrawBunny(cairo_t* cr, const PurePose& p) {
-    const uint32_t outline = 0x7a6264;
-    const bool happy = p.expr == 3;
-    const bool shy = p.expr == 2;
-
-    // Fluffy cotton tail behind the body.
-    cairo_save(cr);
-    cairo_translate(cr, 162.0 + std::sin(p.tailPhase) * (happy ? 2.5 : 1.2),
-                    197.0);
-    const double tailR[4] = {13.0, 9.0, 8.0, 7.0};
-    const double tailX[4] = {4.0, 12.0, 6.0, -3.0};
-    const double tailY[4] = {0.0, -6.0, -9.0, -7.0};
-    for (int pass = 0; pass < 2; ++pass) {
-        for (int i = 0; i < 4; ++i) {
-            pureEllipse(cr, tailX[i], tailY[i],
-                        tailR[i] + (pass == 0 ? 2.4 : 0.0),
-                        tailR[i] + (pass == 0 ? 2.4 : 0.0));
-            pureSetHex(cr, pass == 0 ? outline : 0xfffaf4);
-            cairo_fill(cr);
-        }
-    }
-    cairo_restore(cr);
-
-    // Sitting body.
-    pureEllipse(cr, 120.0, 186.0, 38.0, 31.0);
-    pureSetLinear(cr, 0.0, 155.0, 0.0, 217.0, 0xfffaf4, 0xf0e5e0);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, outline, 2.6);
-
-    // Little feet and side paws.
-    for (int side = -1; side <= 1; side += 2) {
-        cairo_save(cr);
-        cairo_translate(cr, 120.0 + side * 31.0, 189.0);
-        cairo_rotate(cr, side * 0.45);
-        pureEllipse(cr, 0.0, 0.0, 8.0, 12.5);
-        cairo_restore(cr);
-        pureSetHex(cr, 0xfffaf4);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.2);
-        pureEllipse(cr, 120.0 + side * 18.0, 210.0, 11.0, 7.2);
-        pureSetHex(cr, 0xfffaf4);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.2);
-        pureEllipse(cr, 120.0 + side * 18.0, 211.0, 5.2, 2.6);
-        pureSetHex(cr, 0xf7c6d2, 0.85);
-        cairo_fill(cr);
-    }
-
-    // Long lop ears hanging down both sides of the head.
-    for (int side = -1; side <= 1; side += 2) {
-        cairo_save(cr);
-        cairo_translate(cr, 120.0 + side * 34.0, 104.0);
-        double sway = std::sin(p.time * 2.1 +
-                               (side > 0 ? 0.6 : 0.0)) * 0.04 +
-                      p.earPulse * 0.10;
-        if (happy) sway += side * 0.10;
-        if (shy) sway += side * 0.05;
-        cairo_rotate(cr, side * sway);
-        cairo_scale(cr, side, 1.0);
-        cairo_move_to(cr, -11.0, 2.0);
-        cairo_curve_to(cr, 12.0, 6.0, 23.0, 42.0, 21.0, 76.0);
-        cairo_curve_to(cr, 19.0, 96.0, 2.0, 103.0, -8.0, 91.0);
-        cairo_curve_to(cr, -19.0, 77.0, -21.0, 34.0, -11.0, 2.0);
-        cairo_close_path(cr);
-        pureSetLinear(cr, 0.0, 2.0, 0.0, 100.0, 0xfffaf4, 0xeedfd9);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.5);
-        cairo_move_to(cr, -2.0, 13.0);
-        cairo_curve_to(cr, 8.0, 19.0, 14.0, 46.0, 12.0, 72.0);
-        cairo_curve_to(cr, 11.0, 84.0, 2.0, 88.0, -3.0, 78.0);
-        cairo_curve_to(cr, -9.0, 62.0, -10.0, 31.0, -2.0, 13.0);
-        cairo_close_path(cr);
-        pureSetLinear(cr, 0.0, 13.0, 0.0, 88.0, 0xf9cbd6, 0xf4aebe);
-        cairo_fill(cr);
-        cairo_restore(cr);
-    }
-
-    // Head.
-    pureEllipse(cr, 120.0, 131.0, 50.0, 42.0);
-    pureSetLinear(cr, 0.0, 91.0, 0.0, 173.0, 0xfffcf8, 0xf2e7e2);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, outline, 2.6);
-
-    // Fluffy top tuft.
-    for (int i = -1; i <= 1; ++i) {
-        cairo_save(cr);
-        cairo_translate(cr, 120.0 + i * 8.0, 91.0 - (i == 0 ? 4.0 : 0.0));
-        cairo_rotate(cr, i * 0.35);
-        pureEllipse(cr, 0.0, 0.0, 5.2, 7.6 + (i == 0 ? 1.4 : 0.0));
-        cairo_restore(cr);
-        pureSetHex(cr, 0xfffaf4);
-        cairo_fill_preserve(cr);
-        pureStrokePath(cr, outline, 2.1);
-    }
-    pureHeadHighlight(cr, 84.0, 114.0, 16.0, 10.0, 0.2);
-
-    // Mint bow clipped to the right ear base.
-    cairo_save(cr);
-    cairo_translate(cr, 160.0, 110.0);
-    cairo_rotate(cr, 0.28);
-    pureEllipse(cr, -7.0, 0.0, 7.5, 5.2);
-    cairo_save(cr);
-    cairo_scale(cr, 1.0, 1.0);
-    cairo_restore(cr);
-    pureSetHex(cr, 0x9fd9cf);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, 0x4f8f86, 1.8);
-    pureEllipse(cr, 7.0, 0.0, 7.5, 5.2);
-    pureSetHex(cr, 0x9fd9cf);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, 0x4f8f86, 1.8);
-    pureEllipse(cr, 0.0, 0.0, 3.2, 3.2);
-    pureSetHex(cr, 0x7ec4b9);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, 0x4f8f86, 1.6);
-    cairo_restore(cr);
-
-    // Whisker dots, cheeks and eyes.
-    pureSetHex(cr, 0xd9bfc3, 0.9);
-    const double whiskers[4][2] = {
-        {88.0, 146.0}, {92.0, 151.0}, {152.0, 146.0}, {148.0, 151.0}};
-    for (const auto& w : whiskers) {
-        pureEllipse(cr, w[0], w[1], 1.35, 1.35);
-        cairo_fill(cr);
-    }
-    pureDrawCheek(cr, 82.0, 151.0, 16.0, 9.5, p.blushStrength);
-    pureDrawCheek(cr, 158.0, 151.0, 16.0, 9.5, p.blushStrength);
-    pureDrawEye(cr, 99.0, 131.0, 9.2, 11.0, p, 0x4d3538, 0xb2707c);
-    pureDrawEye(cr, 141.0, 131.0, 9.2, 11.0, p, 0x4d3538, 0xb2707c);
-
-    // Pink nose and tiny mouth.
-    cairo_move_to(cr, 120.0, 140.5);
-    cairo_curve_to(cr, 122.8, 141.0, 124.8, 142.8, 124.5, 144.2);
-    cairo_curve_to(cr, 123.8, 146.2, 121.0, 146.8, 120.0, 146.8);
-    cairo_curve_to(cr, 119.0, 146.8, 116.2, 146.2, 115.5, 144.2);
-    cairo_curve_to(cr, 115.2, 142.8, 117.2, 141.0, 120.0, 140.5);
-    cairo_close_path(cr);
-    pureSetHex(cr, 0xf08ca0);
-    cairo_fill_preserve(cr);
-    pureStrokePath(cr, 0xc97082, 1.6);
-    if (happy) {
-        pureEllipse(cr, 120.0, 155.0, 7.8, 5.8);
-        pureSetHex(cr, 0x8a3c46);
-        cairo_fill(cr);
-        pureEllipse(cr, 120.0, 157.8, 4.4, 2.6);
-        pureSetHex(cr, 0xf7a0ac);
-        cairo_fill(cr);
-    } else {
-        pureSetHex(cr, 0x7a6264);
-        cairo_set_line_width(cr, 1.9);
-        cairo_move_to(cr, 120.0, 147.0);
-        cairo_line_to(cr, 120.0, 150.5);
-        cairo_move_to(cr, 120.0, 150.5);
-        cairo_curve_to(cr, 116.0, 155.0, 111.5, 154.0, 109.8, 151.4);
-        cairo_move_to(cr, 120.0, 150.5);
-        cairo_curve_to(cr, 124.0, 155.0, 128.5, 154.0, 130.2, 151.4);
-        cairo_stroke(cr);
-    }
-}
-
-void drawPurePet(cairo_t* cr, int kind) {
-    if (kind < 0 || kind >= kPurePetCount) return;
-    PurePetState& s = g_purePet;
-    PurePose p;
-    p.kind = kind;
-    p.time = s.time;
-    p.gazeX = s.gazeX;
-    p.gazeY = s.gazeY;
-    p.eyeClose = s.eyeClose;
-    p.bounceY = s.bounceY;
-    p.keyPulse = std::max(0.0, s.keyPulse);
-    p.earPulse = std::max(0.0, s.earPulse);
-    p.tailPhase = s.tailPhase;
-    p.blush = s.blush;
-    p.expr = pureExpression(s);
-    p.sleeping = s.sleeping;
-    p.blushStrength = std::clamp(
-        s.blush * 0.95 + (p.expr == 2 ? 0.34 : 0.0) +
-            (p.expr == 3 ? 0.24 : 0.0),
-        0.0, 1.0);
-
-    cairo_save(cr);
-    cairo_translate(cr, ViewX, ViewY);
-
-    // Soft ground shadow.
-    const double lift = std::clamp(-p.bounceY / 18.0, 0.0, 1.0);
-    pureEllipse(cr, 120.0, 219.0, 50.0 * (1.0 - lift * 0.14),
-                7.6 * (1.0 - lift * 0.14));
-    pureSetHex(cr, 0x3a2c2a, 0.13 * (1.0 - lift * 0.45));
-    cairo_fill(cr);
-
-    // Body transform: breathing, hop, squash, lean around the ground contact.
-    const double breath =
-        (s.sleeping ? std::sin(s.time * 1.5) * 1.8
-                    : std::sin(s.time * 2.7) * 1.25) +
-        (s.sleeping ? 1.5 : 0.0);
-    const double squash = std::clamp(p.keyPulse, 0.0, 1.6);
-    const double scaleX = 1.0 + squash * 0.032;
-    const double scaleY = 1.0 - squash * 0.048;
-    cairo_save(cr);
-    cairo_translate(cr, 120.0, 212.0 + p.bounceY + breath);
-    cairo_rotate(cr, s.tilt);
-    cairo_scale(cr, scaleX, scaleY);
-    cairo_translate(cr, -120.0, -212.0);
-
-    switch (kind) {
-        case 0: pureDrawBird(cr, p); break;
-        case 1: pureDrawRedPanda(cr, p); break;
-        case 2: pureDrawShiba(cr, p); break;
-        default: pureDrawBunny(cr, p); break;
-    }
-    cairo_restore(cr);
-
-    // Hearts and sparkles.
+void pureDrawParticles(cairo_t* cr, const PurePetState& s, uint32_t heart,
+                       uint32_t sparkle) {
     for (const PureParticle& pt : s.particles) {
         const double alpha = std::clamp(pt.life, 0.0, 1.0);
-        const double pop =
-            0.72 + 0.28 * std::min(1.0, (1.0 - pt.life) * 7.0);
+        const double pop = 0.72 + 0.28 * std::min(1.0, (1.0 - pt.life) * 7.0);
         if (pt.kind == 0) {
             cairo_save(cr);
             cairo_translate(cr, pt.x, pt.y);
             cairo_rotate(cr, std::sin(pt.life * 8.0 + pt.x) * 0.18);
             pureHeartPath(cr, 0.0, 0.0, 9.5 * pt.size * pop);
-            pureSetHex(cr, 0xff7f9d, alpha * 0.92);
+            pureSetHex(cr, heart, alpha * 0.92);
             cairo_fill(cr);
             pureEllipse(cr, -2.2 * pt.size, -2.4 * pt.size,
                         1.4 * pt.size, 1.1 * pt.size);
@@ -2755,7 +2356,7 @@ void drawPurePet(cairo_t* cr, int kind) {
             cairo_translate(cr, pt.x, pt.y);
             cairo_rotate(cr, pt.life * 2.4);
             pureSparklePath(cr, 0.0, 0.0, 8.0 * pt.size * pop);
-            pureSetHex(cr, 0xffd66b, alpha * 0.95);
+            pureSetHex(cr, sparkle, alpha * 0.95);
             cairo_fill(cr);
             pureEllipse(cr, 0.0, 0.0, 1.8 * pt.size, 1.8 * pt.size);
             pureSetHex(cr, 0xffffff, alpha * 0.8);
@@ -2763,20 +2364,356 @@ void drawPurePet(cairo_t* cr, int kind) {
             cairo_restore(cr);
         }
     }
+}
 
-    // Sleepy Zs when dozing after a long pause.
-    if (s.sleeping) {
-        for (int i = 0; i < 3; ++i) {
-            const double t = std::fmod(s.time * 0.22 + i / 3.0, 1.0);
-            const double alpha = std::sin(t * kPurePI) * 0.78;
-            pureDrawZ(cr, 158.0 + t * 18.0 + i * 2.0,
-                      106.0 - t * 32.0 - i * 3.0,
-                      7.0 + t * 4.0 + i * 1.3, alpha);
-        }
+void pureDrawSleepZs(cairo_t* cr, const PurePetState& s) {
+    if (!s.sleeping) return;
+    for (int i = 0; i < 3; ++i) {
+        const double t = std::fmod(s.time * 0.22 + i / 3.0, 1.0);
+        const double alpha = std::sin(t * kPurePI) * 0.78;
+        pureDrawZ(cr, 188.0 + t * 17.0 + i * 2.0,
+                  82.0 - t * 32.0 - i * 3.0, 7.0 + t * 4.0 + i * 1.3, alpha);
     }
+}
 
+void drawPureClassic(cairo_t* cr) {
+    PurePetState& s = g_purePet;
+    const WhaleSprites& sp = g_whaleSprites;
+    if (!sp.ready) return;
+    const WhalePalette& palette = kBlueWhalePalette;
+    const int expr = pureExpression(s);
+    const double blushStrength =
+        std::clamp(s.blush * 0.95 + (expr == 2 ? 0.34 : 0.0) +
+                       (expr == 3 ? 0.24 : 0.0),
+                   0.0, 1.0);
+
+    const double centerX = 128.0;
+    const double baseY = 239.0;
+    const double drawW = 198.0;
+    const double drawH = drawW * kWhaleNativeH / kWhaleNativeW;
+    const double pivotY = baseY - kWhalePivotOff;
+
+    const double breath = (s.sleeping ? std::sin(s.time * 1.4) * 1.7
+                                      : std::sin(s.time * 2.6) * 1.4) +
+                          (s.sleeping ? 1.2 : 0.0);
+    const double squash = std::clamp(std::max(0.0, s.keyPulse), 0.0, 1.6);
+    const double scaleX = 1.0 + squash * 0.022;
+    const double scaleY = 1.0 - squash * 0.034;
+
+    cairo_save(cr);
+    cairo_translate(cr, ViewX, ViewY);
+
+    // Soft ground shadow that shrinks as she hops.
+    const double lift = std::clamp(-s.bounceY / 20.0, 0.0, 1.0);
+    pureEllipse(cr, centerX, 233.0, 54.0 * (1.0 - lift * 0.14),
+                8.0 * (1.0 - lift * 0.14));
+    pureSetHex(cr, 0x3a2c3f, 0.14 * (1.0 - lift * 0.45));
+    cairo_fill(cr);
+
+    // Body transform: breathing, hop, key squash and lean around the feet.
+    cairo_save(cr);
+    cairo_translate(cr, centerX, baseY + s.bounceY * 0.72 + breath);
+    cairo_rotate(cr, s.tilt);
+    cairo_scale(cr, scaleX, scaleY);
+    cairo_translate(cr, -centerX, -baseY);
+
+    auto whalePoint = [&](double nx, double ny, double& ox, double& oy) {
+        ox = centerX + (nx - 0.5) * drawW;
+        oy = pivotY + ny * drawH - drawH + kWhalePivotOff;
+    };
+
+    // Swishing whale tail behind the body.
+    double rootX = 0.0, rootY = 0.0;
+    whalePoint(0.56, 0.785, rootX, rootY);
+    const double wob = std::sin(s.tailPhase);
+    const double tailLen = 73.0 + wob * 3.0;
+    const double tailAng = std::atan2(-38.0, 73.0) + wob * 0.24;
+    const double tipX = rootX + std::cos(tailAng) * tailLen;
+    const double tipY = rootY + std::sin(tailAng) * tailLen -
+                        std::sin(s.tailPhase * 0.5) * 1.5;
+    drawWhaleTail(cr, rootX, rootY, tipX, tipY, 0.0,
+                  std::cos(s.tailPhase) * 0.12, 240.0, false, &palette, 0.0);
+
+    // Sprite + Live2D eyes + blush, in native sprite coordinates.
+    cairo_save(cr);
+    cairo_translate(cr, centerX, pivotY);
+    cairo_translate(cr, -drawW * 0.5, -drawH + kWhalePivotOff);
+    cairo_scale(cr, drawW / kWhaleNativeW, drawH / kWhaleNativeH);
+    cairo_surface_t* surf = sp.idle;
+    if (s.sleeping) {
+        surf = sp.neutralBlink ? sp.neutralBlink : sp.blink;
+    } else if (expr == 3) {
+        surf = sp.happy;
+    } else if (expr == 2) {
+        surf = sp.shy;
+    } else if (expr == 1) {
+        surf = sp.neutralBlink ? sp.neutralBlink : sp.blink;
+    }
+    cairo_set_source_surface(cr, surf, 0.0, 0.0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+    cairo_paint(cr);
+    if (expr == 0 && !s.sleeping) {
+        drawWhaleLiveEyes(cr, s.gazeX * 0.85, s.gazeY * 0.85, sp.bangs);
+    }
+    drawWhaleCheeks(cr, blushStrength, drawW, drawH);
+    cairo_restore(cr);
+
+    // Round chibi hands and maid sleeves.
+    double shLx = 0.0, shLy = 0.0, shRx = 0.0, shRy = 0.0;
+    whalePoint(0.39, 0.653, shLx, shLy);
+    whalePoint(0.61, 0.653, shRx, shRy);
+    double drop = 47.0;
+    double out = 17.0;
+    if (expr == 3) {
+        drop = 39.0;
+        out = 20.0;
+    } else if (expr == 2) {
+        drop = 33.0;
+        out = -3.0;
+    }
+    const double handSquash = std::clamp(s.keyPulse, 0.0, 1.0);
+    drawWhaleArm(cr, shLx, shLy, shLx - out, shLy + drop, true, handSquash,
+                 120.0, &palette);
+    drawWhaleArm(cr, shRx, shRy, shRx + out, shRy + drop, false, handSquash,
+                 120.0, &palette);
+    cairo_restore(cr);
+
+    pureDrawParticles(cr, s, palette.heart, palette.sparkle);
+    pureDrawSleepZs(cr, s);
     cairo_restore(cr);
 }
+
+struct PureAnimChoice {
+    const PureAnim* anim = nullptr;
+    double elapsed = 0.0;
+    bool loop = true;
+};
+
+PureAnimChoice pureChooseAnim(const PurePetDef& def, const PurePack& pack,
+                              const PurePetState& s, int expr) {
+    auto choose = [&](const char* key, double elapsed, bool loop) {
+        PureAnimChoice choice;
+        choice.anim = findPureAnim(pack, key);
+        if (!choice.anim) choice.anim = findPureAnim(pack, "idle");
+        if (!choice.anim && !pack.anims.empty()) choice.anim = &pack.anims[0];
+        choice.elapsed = elapsed;
+        choice.loop = loop;
+        return choice;
+    };
+    const double now = s.time;
+    switch (def.style) {
+        case kPurePillow: {
+            if (s.sleeping) return choose("sleep", 0.0, false);
+            if (now < s.wakeUntil) return choose("startle", 0.0, false);
+            if (expr == 3) {
+                return choose("wave", now - s.exprChangedAt, true);
+            }
+            if (expr == 2) return choose("startle", 0.0, false);
+            if (expr == 1) return choose("blink", 0.0, false);
+            if (now - s.lastActivityAt > 14.0) {
+                return choose("drowsy", 0.0, false);
+            }
+            return choose("awake", 0.0, false);
+        }
+        case kPurePixel: {
+            if (s.sleeping) {
+                return choose("sleep", now - s.sleepStartedAt, true);
+            }
+            if (now < s.wakeUntil) {
+                return choose("waking", now - s.wakeStartedAt, false);
+            }
+            if (expr == 3) {
+                return choose(s.happyIsCommit ? "thumbsup" : "happy",
+                              now - s.exprChangedAt, false);
+            }
+            if (expr == 2) {
+                const char* key = s.time < s.shyUntil ? "tickle" : "thinking";
+                return choose(key, now - s.exprChangedAt,
+                              std::strcmp(key, "thinking") == 0);
+            }
+            if (now < s.specialUntil && !s.specialKey.empty()) {
+                return choose(s.specialKey.c_str(), now - s.specialStartedAt,
+                              false);
+            }
+            return choose("idle", now, true);
+        }
+        case kPureWatercolor:
+            return choose("idle", now, true);
+        case kPureMimi: {
+            if (expr == 3) {
+                return choose("wave", now - s.exprChangedAt, false);
+            }
+            if (expr == 2) {
+                return choose("shy", now - s.exprChangedAt, false);
+            }
+            if (s.sleeping) return choose("idle", now * 0.2, true);
+            return choose("idle", now, true);
+        }
+        default:
+            return PureAnimChoice();
+    }
+}
+
+const PureFrame* pureSampleFrame(const PureAnim& anim, double elapsed,
+                                 bool loop) {
+    if (anim.frames.empty()) return nullptr;
+    if (anim.frames.size() == 1 || anim.total <= 0.0) {
+        return &anim.frames[0];
+    }
+    double t = elapsed;
+    if (loop) {
+        t = std::fmod(elapsed, anim.total);
+        if (t < 0.0) t += anim.total;
+    } else {
+        t = std::clamp(elapsed, 0.0, anim.total - 1e-4);
+    }
+    double acc = 0.0;
+    for (const PureFrame& frame : anim.frames) {
+        acc += frame.duration;
+        if (t < acc) return &frame;
+    }
+    return &anim.frames.back();
+}
+
+void drawPureFramePet(cairo_t* cr, int kind, const PurePack& pack) {
+    const PurePetDef& def = kPurePetDefs[kind];
+    PurePetState& s = g_purePet;
+    const int expr = pureExpression(s);
+    const PureAnimChoice choice = pureChooseAnim(def, pack, s, expr);
+    if (!choice.anim) return;
+    const PureFrame* frame =
+        pureSampleFrame(*choice.anim, choice.elapsed, choice.loop);
+    if (!frame || !frame->surface) return;
+    cairo_surface_t* surf = frame->surface;
+    const int surfW = cairo_image_surface_get_width(surf);
+    const int surfH = cairo_image_surface_get_height(surf);
+    if (surfW <= 0 || surfH <= 0) return;
+
+    double drawW = 200.0;
+    double drawH = 200.0;
+    double originX = 20.0;
+    double originY = 30.0;
+    double groundY = 232.0;
+    double shadowW = 54.0;
+    double breathAmp = 1.4;
+    double breathSpeed = 2.6;
+    double tiltScale = 1.0;
+    double squashScale = 1.0;
+    bool pixelated = false;
+    uint32_t heart = 0xff8fb1;
+    uint32_t sparkle = 0xffd66b;
+
+    switch (def.style) {
+        case kPurePillow: {
+            drawH = 205.0;
+            drawW = drawH * static_cast<double>(surfW) / surfH;
+            originX = 120.0 - drawW * 0.5;
+            originY = 232.0 - drawH;
+            breathAmp = 1.7;
+            breathSpeed = 2.1;
+            shadowW = 58.0;
+            heart = 0xff7fa8;
+            sparkle = 0x8fe3ff;
+            break;
+        }
+        case kPurePixel: {
+            pixelated = true;
+            drawW = surfW * 4.0;
+            drawH = surfH * 4.0;
+            originX = 120.0 - 37.5 * 4.0;
+            originY = groundY - 61.0 * 4.0;
+            breathAmp = 0.0;
+            tiltScale = 0.0;
+            squashScale = 0.0;
+            shadowW = 54.0;
+            heart = 0xff7fa8;
+            sparkle = 0xffe066;
+            break;
+        }
+        case kPureWatercolor: {
+            drawH = 208.0;
+            drawW = drawH * static_cast<double>(surfW) / surfH;
+            originX = 120.0 - drawW * 0.5;
+            originY = 232.0 - drawH;
+            breathAmp = 1.5;
+            breathSpeed = 2.0;
+            shadowW = 48.0;
+            heart = 0xff7e95;
+            sparkle = 0xffd166;
+            break;
+        }
+        case kPureMimi: {
+            drawH = 320.0;
+            drawW = drawH * static_cast<double>(surfW) / surfH;
+            originX = 120.0 - drawW * 0.5;
+            originY = 232.0 - (372.0 / 384.0) * drawH;
+            breathAmp = 1.2;
+            breathSpeed = 2.4;
+            shadowW = 52.0;
+            heart = 0xff8fb1;
+            sparkle = 0x9fd8ff;
+            break;
+        }
+        default:
+            break;
+    }
+
+    const double breath =
+        (s.sleeping ? std::sin(s.time * breathSpeed * 0.55) * breathAmp * 1.15
+                    : std::sin(s.time * breathSpeed) * breathAmp) +
+        (s.sleeping ? breathAmp * 0.7 : 0.0);
+    const double squash =
+        std::clamp(std::max(0.0, s.keyPulse), 0.0, 1.6) * squashScale;
+    const double scaleX = 1.0 + squash * 0.022;
+    const double scaleY = 1.0 - squash * 0.034;
+
+    cairo_save(cr);
+    cairo_translate(cr, ViewX, ViewY);
+
+    const double lift = std::clamp(-s.bounceY / 20.0, 0.0, 1.0);
+    pureEllipse(cr, 120.0, groundY + 1.0,
+                shadowW * (1.0 - lift * 0.14),
+                8.0 * (1.0 - lift * 0.14));
+    pureSetHex(cr, 0x3a2c3f, 0.14 * (1.0 - lift * 0.45));
+    cairo_fill(cr);
+
+    cairo_save(cr);
+    if (pixelated) {
+        const double hop = std::round(s.bounceY * 0.72);
+        cairo_translate(cr, 0.0, hop);
+    } else {
+        cairo_translate(cr, 120.0, 232.0 + s.bounceY * 0.72 + breath);
+        cairo_rotate(cr, s.tilt * tiltScale);
+        cairo_scale(cr, scaleX, scaleY);
+        cairo_translate(cr, -120.0, -232.0);
+    }
+    cairo_save(cr);
+    cairo_translate(cr, originX, originY);
+    cairo_scale(cr, drawW / surfW, drawH / surfH);
+    cairo_set_source_surface(cr, surf, 0.0, 0.0);
+    cairo_pattern_set_filter(cairo_get_source(cr),
+                             pixelated ? CAIRO_FILTER_NEAREST
+                                       : CAIRO_FILTER_GOOD);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    cairo_restore(cr);
+
+    pureDrawParticles(cr, s, heart, sparkle);
+    pureDrawSleepZs(cr, s);
+    cairo_restore(cr);
+}
+
+void drawPurePet(cairo_t* cr, int kind) {
+    if (kind < 0 || kind >= kPurePetCount) return;
+    if (kPurePetDefs[kind].style == kPureClassic) {
+        drawPureClassic(cr);
+        return;
+    }
+    const PurePack& pack = g_purePacks[kind];
+    if (!pack.ready) return;
+    drawPureFramePet(cr, kind, pack);
+}
+
 
 }  // namespace
 
@@ -2804,14 +2741,16 @@ int qingwu_pet_set_whale(void) {
     return 1;
 }
 
-// Switch to one of the keyboard-free pure pets (bird / red-panda / shiba /
-// bunny, plus a few friendly aliases). Returns 1 on success, 0 on an unknown
-// id while keeping the current look untouched.
+// Switch to one of the 14 keyboard-free pure whale-girl looks (four distinct
+// community art styles plus ten Mimi outfits, with friendly aliases). Returns
+// 1 on success, 0 on an unknown id or missing assets while keeping the current
+// look untouched.
 int qingwu_pet_set_pure_pet(const char* id) {
     initOnce();
     ensureMimiSkin();
     const int index = purePetIndexForId(id);
     if (index < 0) return 0;
+    if (!ensurePurePack(index)) return 0;
     const bool changed = g_pet_kind != 3 || g_extraReady ||
                          g_purePetIndex != index;
     if (g_pet_kind == 3 && g_purePetIndex == index && !g_extraReady) {
@@ -2898,8 +2837,9 @@ const char* qingwu_pet_get_skin_name() {
     return "";
 }
 
-// Active keyboard-free pure pet id ("bird" / "red-panda" / "shiba" / "bunny"),
-// or "" when another look is active. Exposed for qingwu-pet's tests.
+// Active keyboard-free pure pet id ("whale-classic" / "whale-pillow" /
+// "whale-pixel" / "whale-watercolor" / "mimi-*"), or "" when another look is
+// active. Exposed for qingwu-pet's tests.
 const char* qingwu_pet_get_pure_pet() {
     initOnce();
     if (g_pet_kind != 3 || g_purePetIndex < 0 ||

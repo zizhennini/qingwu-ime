@@ -25,3 +25,11 @@ per-skin title, author, source URL and license notice.
 four MIT-licensed sprites converted to PNG from qianyiai/KuroCat's dafeiyu
 assets plus the upstream attribution chain, license and conversion notes in
 `whale/NOTICE.txt` and `whale/LICENSE-MIT.txt`.
+
+`pure/` holds the keyboard-free pure whale-girl desktop pets
+「纯鲸鱼娘（无键盘）」: four distinct community 二创 art styles (classic maid,
+hoodie-with-pillow, pixel animation, hand-drawn watercolour) plus ten Mimi
+outfits. Each style keeps its upstream license text and source commit in
+`pure/NOTICE.txt` and the matching `pure/<pack>/` directories; the pixel set
+explicitly excludes its keyboard frame and all styles are rendered without
+any keyboard or mouse in frame.

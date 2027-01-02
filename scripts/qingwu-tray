@@ -183,24 +183,57 @@ PET_SKIN_BASE = (
     ('mimi', '梧小咪·青梧新岁'),
     ('whale', '鲸鱼娘·大肥鱼'),
 )
-PET_PURE_SKINS = (
-    ('bird', '团雀·青团'),
-    ('red-panda', '小熊猫·栗子'),
-    ('shiba', '柴犬·布丁'),
-    ('bunny', '云兔·麻薯'),
+# 纯鲸鱼娘（无键盘）：四种社区二创画风 + Mimi 十套换装。
+PET_PURE_GROUPS = (
+    ('二创画风', (
+        ('whale-classic', '鲸鱼娘·沧海（经典女仆）',
+         ('canghai', 'classic', 'maid', 'whale-maid', 'purewhale',
+          'pure-whale', '沧海', '经典女仆', '女仆')),
+        ('whale-pillow', '鲸鱼娘·抱枕（连帽卫衣）',
+         ('pillow', 'plush', 'whale-plush', 'baozhen', '抱枕',
+          '抱枕鲸鱼娘', '连帽卫衣')),
+        ('whale-pixel', '鲸鱼娘·像素（像素动画）',
+         ('pixel', 'pixel-whale', 'xiangsu', '像素', '像素鲸娘',
+          '鲸娘像素')),
+        ('whale-watercolor', '鲸鱼娘·水彩（手绘捧杯）',
+         ('watercolor', 'handdrawn', 'oleapcrow', 'shuicai', '水彩',
+          '手绘', '手绘水彩', '捧杯')),
+    )),
+    ('Mimi 换装（10 套）', (
+        ('mimi-knit-home', '鲸鱼娘·居家针织',
+         ('mimi-knit', 'knit', 'knit_home', '居家针织', '针织')),
+        ('mimi-school-uniform', '鲸鱼娘·学院制服',
+         ('mimi-school', 'school', 'school_uniform', '学院制服', '制服')),
+        ('mimi-winter-scarf', '鲸鱼娘·冬日围巾',
+         ('mimi-winter', 'winter', 'winter_scarf', '冬日围巾', '围巾')),
+        ('mimi-rain-coat', '鲸鱼娘·雨天雨衣',
+         ('mimi-rain', 'rain', 'rain_coat', '雨天雨衣', '雨衣')),
+        ('mimi-pajama', '鲸鱼娘·晚安睡衣',
+         ('pajama', '晚安睡衣', '睡衣')),
+        ('mimi-summer-dress', '鲸鱼娘·夏日连衣裙',
+         ('mimi-summer', 'summer', 'summer_dress', '夏日连衣裙', '连衣裙')),
+        ('mimi-festive-red', '鲸鱼娘·节日红裙',
+         ('mimi-festive', 'festive', 'festive_red', '节日红裙', '红裙')),
+        ('mimi-sporty', '鲸鱼娘·运动休闲',
+         ('mimi-sport', 'sport', 'sporty', '运动休闲', '运动服')),
+        ('mimi-maid-blue', '鲸鱼娘·深海女仆',
+         ('mimi-maid', 'maid_blue', '深海女仆', '蓝女仆')),
+        ('mimi-star-night', '鲸鱼娘·星夜披风',
+         ('mimi-star', 'star', 'star_night', '星夜披风', '披风')),
+    )),
 )
+PET_PURE_SKINS = tuple((value, label)
+                       for _group, _entries in PET_PURE_GROUPS
+                       for value, label, _aliases in _entries)
 PET_SKIN_ALIASES = {'dafeiyu': 'whale'}
-for _pet_id, _pet_label, _pet_aliases in (
-        ('bird', '团雀·青团', ('qingtuan', 'tuanque', '青团', '团雀')),
-        ('red-panda', '小熊猫·栗子', ('redpanda', 'lizi', '栗子')),
-        ('shiba', '柴犬·布丁', ('buding', '布丁')),
-        ('bunny', '云兔·麻薯', ('mashu', '麻薯'))):
-    PET_SKIN_ALIASES[_pet_id] = _pet_id
-    PET_SKIN_ALIASES[_pet_label] = _pet_id
-    for _alias in _pet_aliases:
-        PET_SKIN_ALIASES[_alias] = _pet_id
-        PET_SKIN_ALIASES[_alias.lower()] = _pet_id
-del _pet_id, _pet_label, _pet_aliases, _alias
+for _group, _entries in PET_PURE_GROUPS:
+    for _pet_id, _pet_label, _pet_aliases in _entries:
+        PET_SKIN_ALIASES[_pet_id] = _pet_id
+        PET_SKIN_ALIASES[_pet_label] = _pet_id
+        for _alias in _pet_aliases:
+            PET_SKIN_ALIASES[_alias] = _pet_id
+            PET_SKIN_ALIASES[_alias.lower()] = _pet_id
+del _group, _entries, _pet_id, _pet_label, _pet_aliases, _alias
 
 
 def normalize_pet_choice(choice):
@@ -2575,14 +2608,31 @@ class Tray:
             pet_skin_menu.append(radio)
             self.pet_skin_items.append((radio, value))
         pet_skin_menu.append(Gtk.SeparatorMenuItem())
-        pure_root = Gtk.MenuItem(label='纯桌宠（无键盘）')
+        pure_root = Gtk.MenuItem(label='纯鲸鱼娘（无键盘）')
         pure_menu = Gtk.Menu()
-        for pure_id, pure_label in PET_PURE_SKINS:
-            radio = Gtk.RadioMenuItem(label=pure_label, group=first_pet_radio)
-            radio.connect('toggled', self.on_pet_skin, pure_id)
-            first_pet_radio = first_pet_radio or radio
-            pure_menu.append(radio)
-            self.pet_skin_items.append((radio, pure_id))
+        for group_index, (group_label, entries) in enumerate(PET_PURE_GROUPS):
+            if group_index:
+                pure_menu.append(Gtk.SeparatorMenuItem())
+            if group_index == 0:
+                for pure_id, pure_label, _aliases in entries:
+                    radio = Gtk.RadioMenuItem(label=pure_label,
+                                              group=first_pet_radio)
+                    radio.connect('toggled', self.on_pet_skin, pure_id)
+                    first_pet_radio = first_pet_radio or radio
+                    pure_menu.append(radio)
+                    self.pet_skin_items.append((radio, pure_id))
+            else:
+                group_root = Gtk.MenuItem(label=group_label)
+                group_menu = Gtk.Menu()
+                for pure_id, pure_label, _aliases in entries:
+                    radio = Gtk.RadioMenuItem(label=pure_label,
+                                              group=first_pet_radio)
+                    radio.connect('toggled', self.on_pet_skin, pure_id)
+                    first_pet_radio = first_pet_radio or radio
+                    group_menu.append(radio)
+                    self.pet_skin_items.append((radio, pure_id))
+                group_root.set_submenu(group_menu)
+                pure_menu.append(group_root)
         pure_root.set_submenu(pure_menu)
         pet_skin_menu.append(pure_root)
         community = pet_skins()
@@ -2983,7 +3033,7 @@ class Tray:
                                 self.backend.switch_im)
 
     def on_choose_pet_skin(self, _item):
-        dialog = self._new_dialog('桌宠形象', width=360, height=520,
+        dialog = self._new_dialog('桌宠形象', width=360, height=640,
                                   resizable=True)
         content = dialog.qingwu_body
         updating = [False]
@@ -3005,15 +3055,22 @@ class Tray:
             content.pack_start(radio, False, False, 2)
         sep = Gtk.Separator()
         content.pack_start(sep, False, False, 6)
-        pure_label = Gtk.Label(label='纯桌宠（无键盘）')
+        pure_label = Gtk.Label(label='纯鲸鱼娘（无键盘）')
         pure_label.set_xalign(0)
         pure_label.set_opacity(0.75)
         content.pack_start(pure_label, False, False, 2)
-        for value, label in PET_PURE_SKINS:
-            radio = Gtk.RadioButton.new_with_label_from_widget(first, label)
-            radio.set_active(value == current)
-            radios.append((value, radio))
-            content.pack_start(radio, False, False, 2)
+        for group_index, (group_label, entries) in enumerate(PET_PURE_GROUPS):
+            if group_label:
+                sub_label = Gtk.Label(label=group_label)
+                sub_label.set_xalign(0)
+                sub_label.set_opacity(0.6)
+                content.pack_start(sub_label, False, False, 2)
+            for value, label, _aliases in entries:
+                radio = Gtk.RadioButton.new_with_label_from_widget(first,
+                                                                   label)
+                radio.set_active(value == current)
+                radios.append((value, radio))
+                content.pack_start(radio, False, False, 2)
         community = pet_skins()
         if community:
             sep = Gtk.Separator()

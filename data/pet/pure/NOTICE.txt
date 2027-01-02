@@ -1,0 +1,81 @@
+青梧输入法 纯鲸鱼娘桌宠素材（无键盘）
+========================================
+
+`data/pet/pure/` holds the keyboard-free pure whale-girl desktop pets
+「纯鲸鱼娘（无键盘）」. All artwork is permissively licensed community
+二创 (fan-made) work by independent creators; Qingwu IME only converts the
+formats and renders them without any keyboard or mouse in frame. Each source
+directory keeps its upstream license text verbatim.
+
+Every source was taken from the upstream Git HEAD listed below. Frame
+manifests (`manifest.txt`) map animation keys to PNG paths and durations in
+milliseconds; the renderer only reads those keys and images.
+
+1. whale-classic 「鲸鱼娘·沧海（经典女仆）」
+   Source: existing `data/pet/whale/notail_{idle,blink,shy,happy2}.png`
+           (MIT, qianyiai/KuroCat; see `../whale/NOTICE.txt` and
+           `../whale/LICENSE-MIT.txt`).
+   Changes: no new sprite files. The pure renderer reuses the same MIT
+            sprites with the classic maid outfit, procedural tail/arms,
+            Live2D eye gaze, blush and particles, without keyboard/mouse.
+
+2. whale-pillow 「鲸鱼娘·抱枕（连帽卫衣）」
+   Upstream: https://github.com/Er1c0v0/dsh-whale-pet
+   Commit:   2e10c80abecfb66e599dac82609295659c3657de
+   Artwork license: Creative Commons Attribution 4.0 International
+            (CC BY 4.0, see `pillow/CC-BY-4.0.txt`; creator Er1c0v0).
+            Upstream code license: MIT (`pillow/LICENSE-MIT-Er1c0v0.txt`).
+            Upstream attribution: `pillow/UPSTREAM-ASSET-ATTRIBUTION.md`.
+   Files used: character/idle_pillow_{awake,blink,drowsy,sleep,startle,wave}.png
+   Changes: edge-connected near-white background removed with alpha matting
+            and fringe unblending; foreground cropped to its alpha bounding
+            box; every pose scaled to a common height and composed on a
+            384x384 transparent canvas anchored bottom-centre (wave strip
+            split into two poses); exported as `pillow/*.png` with a
+            manifest (awake/blink/drowsy/sleep/startle + 2-frame wave).
+   Not included: working/ready/blocked/need_input/idle and reference images.
+
+3. whale-pixel 「鲸鱼娘·像素（像素动画）」
+   Upstream collection: https://github.com/GHSYES/dsh-whale-girl-pet
+   Commit:   1147bae4350a6eb6e70efbc4b2c7192c54e8e6ce
+   Original pixel art: https://github.com/lhh010/dsh-ui-whale (lhh010)
+            via https://dshtui.com/pets/whale-girl-emoji/
+   Artwork license: BSD 3-Clause, Copyright (c) 2026 lhh010
+            (`pixel/LICENSE-BSD-3-Clause-lhh010.txt`,
+             `pixel/THIRD-PARTY-NOTICES.md`). Collection code: MIT (GHSYES).
+   Files used: 01-idle, 02-idle-look, 03-idle-spout, 04-thinking,
+            14-sleeping, 15-waking, 18-tickle, 21-smile-hearts,
+            22-thumbs-up GIFs (exported to 69x66 PNG frames).
+   Changes: 552x528 GIFs (8x nearest-neighbour logical 69x66 pixels, 2-value
+            alpha) decoded to 69x66 PNG frames and rendered at 4x nearest;
+            action keys mapped to idle/look/spout/thinking/sleep/waking/
+            tickle/happy/thumbsup.
+   Excluded: 05-typing.gif contains a keyboard, so it is intentionally NOT
+            bundled or rendered.
+
+4. whale-watercolor 「鲸鱼娘·水彩（手绘捧杯）」
+   Upstream: https://github.com/Gjs9178U/dsh-pet-indesktop
+   Commit:   2741abeaafa1973cf2564c2d7e1e8eb7132358ba
+   Artwork license: BSD 3-Clause, Copyright (c) 2026 Gjs9178U
+            (`watercolor/LICENSE-BSD-3-Clause-Gjs9178U.txt`).
+   Artist mark: the drawing carries an "OleapCrow" signature mark.
+   Files used: assets/skins/deepsea.png (420x409 RGBA), copied byte-for-byte
+            as `watercolor/idle/000.png`.
+   Changes: only the directory/manifest wrapper; the image itself is
+            unmodified. The other seven upstream skins are palette recolours
+            of the same drawing and are intentionally not bundled.
+
+5. Mimi outfits 「Mimi 换装（10 套）」
+   Upstream: https://github.com/mekos2772/dsh-plugin-mimi
+   Commit:   12c369df58ffef663f4b239f4105616885892008
+   Artwork license: MIT, Copyright (c) 2026 milkuovo
+            (`mimi/LICENSE-MIT.txt`; upstream repository LICENSE).
+   Presets: knit_home, school_uniform, winter_scarf, rain_coat, pajama,
+            summer_dress, festive_red, sporty, maid_blue, star_night
+            (each exported under `mimi/<preset>/`).
+   Changes: upstream 256x384 WebP frames resized to 160x240 RGBA and
+            quantized to 256-colour indexed PNG (alpha preserved);
+            idle loop keeps every 2nd of the 122 frames at 166 ms/frame
+            (61 frames); wave and shy actions sampled to 12 evenly spaced
+            frames each at 130 ms/frame, completing in ~1.56 s; extra
+            actions and the remaining presets are not bundled.
